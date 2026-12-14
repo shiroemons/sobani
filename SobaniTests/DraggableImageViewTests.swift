@@ -676,7 +676,7 @@ struct DraggableImageViewImageReplacementTests {
         let oldImage = try Self.makeImage(width: 40, height: 20)
         let newImage = try Self.makeImage(width: 30, height: 30)
         view.image = oldImage
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1))
         #expect(view.originalImage === oldImage)
 
         view.replaceImage(newImage)
@@ -697,7 +697,7 @@ struct DraggableImageViewImageReplacementTests {
         let processed = try Self.makeImage(width: 40, height: 20)
         let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
         view.image = source
-        view.cropRect = crop
+        view.applyCrop(crop)
 
         view.setOriginalImage(processed)
 
@@ -731,7 +731,7 @@ struct DraggableImageViewImageReplacementTests {
         view.image = try Self.makeImage(width: 40, height: 40)
         #expect(!view.sourceImageHasAlpha())
 
-        view.cropRect = CropRect(x: 0, y: 0, width: 1, height: 1, shape: .circle)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 1, height: 1, shape: .circle))
 
         // 表示画像（円形）には透過がある
         let mask = try #require(view.ensureAlphaMask())
@@ -743,7 +743,7 @@ struct DraggableImageViewImageReplacementTests {
     func sourceImageHasAlphaFollowsOriginalReplacementWhileCropped() throws {
         let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         view.image = try Self.makeImage(width: 40, height: 40)
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1))
         #expect(!view.sourceImageHasAlpha())
 
         view.setOriginalImage(try Self.makeImage(width: 40, height: 40, transparentRight: true))
@@ -756,13 +756,29 @@ struct DraggableImageViewImageReplacementTests {
         let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         view.image = try Self.makeImage(width: 40, height: 20)
         view.aspectRatio = 2.0
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.25, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.25, height: 1))
         // 40x20 の左 1/4 → 10x20
         #expect(abs(view.aspectRatio - 0.5) < AppConstants.floatingPointTolerance)
 
         view.resetCrop()
 
         #expect(abs(view.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test func failedCropKeepsLastSuccessfulEdit() throws {
+        let view = DraggableImageView(frame: .zero)
+        let source = try Self.makeImage(width: 40, height: 20)
+        view.image = source
+        let invalid = CropRect(x: 0, y: 0, width: .infinity, height: 1)
+        #expect(!view.applyCrop(invalid))
+        #expect(view.originalImage == nil)
+        #expect(view.cropRect == nil)
+        #expect(view.applyCrop(.full))
+        let displayed = view.image
+        #expect(!view.applyCrop(invalid))
+        #expect(view.image === displayed)
+        #expect(view.originalImage === source)
+        #expect(view.cropRect == .full)
     }
 
     @Test("releaseAlphaMaskCache 後に再評価しても透過クリックスルーが維持される")

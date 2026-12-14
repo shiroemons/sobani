@@ -44,9 +44,7 @@ final class DraggableImageView: NSImageView {
     var onSizeChanged: (() -> Void)?
     var onPositionChanged: (() -> Void)?
     var onDoubleClick: (() -> Void)?
-    var cropRect: CropRect? {
-        didSet { applyCrop() }
-    }
+    private(set) var cropRect: CropRect?
     private(set) var originalImage: NSImage? {
         didSet { cachedSourceHasAlpha = nil }
     }
@@ -219,31 +217,20 @@ final class DraggableImageView: NSImageView {
 
     // MARK: - Crop Support
 
-    private func applyCrop() {
-        guard let crop = cropRect, let original = originalImage ?? image else {
-            // cropRect が nil なら元画像と元の縦横比に戻す
-            if let original = originalImage {
-                image = original
-                originalImage = nil
-                if original.size.height > 0 {
-                    aspectRatio = original.size.width / original.size.height
-                }
-                onSizeChanged?()
-            }
-            return
-        }
-        // Save original if not already saved
-        if originalImage == nil {
-            originalImage = image
-        }
+    @discardableResult
+    func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
+        guard let original = source ?? originalImage ?? image else { return false }
         guard let cgImage = Self.extractCGImage(from: original) else {
             logger.error("Failed to get CGImage from original image for crop")
-            return
+            return false
         }
         guard let croppedCG = CropImageProcessor.applyFullCrop(to: cgImage, cropRect: crop) else {
             logger.error("CropImageProcessor.applyFullCrop returned nil")
-            return
+            return false
         }
+        // 描画に成功するまでは、直前のクロップと元画像を一緒に保つ。
+        originalImage = original
+        cropRect = crop
         let croppedImage = NSImage(
             cgImage: croppedCG,
             size: NSSize(width: croppedCG.width, height: croppedCG.height))
@@ -252,31 +239,31 @@ final class DraggableImageView: NSImageView {
             aspectRatio = CGFloat(croppedCG.width) / CGFloat(croppedCG.height)
         }
         needsDisplay = true
-        onSizeChanged?()
+        return true
     }
 
     /// 表示する画像そのものを差し替える（画像変更・ドロップ・デフォルトに戻す等）。
     ///
     /// 旧画像に対するクロップ範囲と元画像は新しい画像とは無関係なので破棄する。
-    /// `originalImage` を先に消すことで、`cropRect = nil` で旧画像が復元されないようにする。
     func replaceImage(_ newImage: NSImage) {
         originalImage = nil
         cropRect = nil
         image = newImage
     }
 
-    func setOriginalImage(_ newImage: NSImage) {
-        if cropRect != nil {
-            originalImage = newImage
-            applyCrop()
-        } else {
-            originalImage = nil
-            image = newImage
-        }
+    @discardableResult
+    func setOriginalImage(_ newImage: NSImage) -> Bool {
+        if let cropRect { return applyCrop(cropRect, source: newImage) }
+        replaceImage(newImage)
+        return true
     }
 
     func resetCrop() {
-        cropRect = nil
+        guard let originalImage else { return }
+        replaceImage(originalImage)
+        if originalImage.size.height > 0 {
+            aspectRatio = originalImage.size.width / originalImage.size.height
+        }
     }
 
     // MARK: - Testable Static Methods

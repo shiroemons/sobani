@@ -516,12 +516,13 @@ extension ImageWindow: CropEditorPanelDelegate {
         notifyStateDidChange(.crop)
     }
 
-    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) {
+    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
         let oldSize = imageView.frame.size
-        imageView.cropRect = cropRect
+        guard imageView.applyCrop(cropRect) else { return false }
         fitImageViewToAspectRatio(preservingAreaOf: oldSize)
         cropEditorController = nil
         notifyStateDidChange(.crop)
+        return true
     }
 
     /// クロップで縦横比が変わったとき、表示面積を保ったまま imageView とウィンドウを新しい縦横比に合わせる。

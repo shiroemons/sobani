@@ -66,8 +66,14 @@ extension ImageWindow {
             showBackgroundRemovalError(L("background_removal.error.save_failed"))
             return
         }
+        guard imageView.setOriginalImage(removal.image) else {
+            if !ImageManager.shared.removeRegisteredImage(named: savedName) {
+                Self.backgroundRemovalLogger.error("Failed to roll back background removal registration")
+            }
+            showBackgroundRemovalError(L("crop.apply_failed"))
+            return
+        }
         displayName = savedName
-        imageView.setOriginalImage(removal.image)
         notifyStateDidChange(.image)
     }
 

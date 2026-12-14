@@ -470,7 +470,11 @@ extension ImageWindow {
         imageView.isFlippedHorizontally = matchesImage && adjusted.isFlippedHorizontally
         imageView.rotationAngle = matchesImage ? adjusted.rotationAngle : 0
         imageView.opacityLevel = min(max(adjusted.opacityLevel, AppConstants.opacityMin), AppConstants.opacityMax)
-        imageView.cropRect = matchesImage ? adjusted.cropRect : nil
+        if matchesImage, let crop = adjusted.cropRect {
+            imageView.applyCrop(crop)
+        } else {
+            imageView.resetCrop()
+        }
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
         if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {

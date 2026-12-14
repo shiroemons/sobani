@@ -5,7 +5,7 @@ import os.log
 
 @MainActor
 protocol CropEditorPanelDelegate: AnyObject {
-    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect)
+    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool
     func cropEditorDidCancel(_ editor: CropEditorPanelController)
 }
 
@@ -258,7 +258,10 @@ final class CropEditorPanelController: NSObject {
         commitPendingInteractions()
         let finalRect = canvasView?.computeFinalCropRect() ?? currentCropRect
         currentCropRect = finalRect
-        delegate?.cropEditorDidConfirm(self, cropRect: finalRect)
+        guard delegate?.cropEditorDidConfirm(self, cropRect: finalRect) == true else {
+            AlertFactory.make(style: .warning, messageText: L("crop.apply_failed")).runModal()
+            return
+        }
         close()
     }
 

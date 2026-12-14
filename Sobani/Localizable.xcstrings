@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "crop.apply_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "切り取りを適用できません。範囲を小さくしてもう一度お試しください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not apply the crop. Try a smaller selection." } }
+      }
+    },
     "hotkey.unavailable": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "「%@」のショートカットを登録できません。別のキーを指定してください。" } },
