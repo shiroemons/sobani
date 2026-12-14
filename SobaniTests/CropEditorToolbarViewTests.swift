@@ -250,6 +250,33 @@ struct CropEditorInteractionTests {
         #expect(abs(corner - (shape == .rectangle ? center : outside)) < 0.05)
     }
 
+    @Test("傾き補正のドラッグで目盛りが動いても中央の指標は固定される")
+    func straightenRulerTracksDrag() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        var edits: [CGFloat] = []
+        ruler.onDragEnded = { [weak ruler] in
+            if let ruler { edits.append(ruler.angle) }
+        }
+        let before = try render(ruler)
+        let end = 100 - 5 * AppConstants.cropEditorRulerTickSpacing
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: end, y: 100, in: window))
+        let after = try render(ruler)
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: end, y: 100, in: window))
+        #expect(edits == [5])
+        #expect(!ruler.isInteracting)
+        // 下の目盛りがフェード中でも、黄色の指標は中央にある。
+        for bitmap in [before, after] {
+            let indicator = try #require(bitmap.colorAt(x: 100, y: 94))
+            #expect(indicator.alphaComponent > 0.7)
+            #expect(indicator.redComponent - indicator.blueComponent > 0.5)
+            #expect(indicator.greenComponent - indicator.blueComponent > 0.4)
+            #expect(try #require(bitmap.colorAt(x: 103, y: 94)).alphaComponent == 0)
+        }
+    }
+
     @Test("回転ダイヤルの針は角度の更新で時計回りに移動する")
     func dialIndicator() throws {
         let dial = RotationDialView(frame: frame)

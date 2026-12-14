@@ -87,6 +87,7 @@ final class StraightenSliderView: NSView {
 
         let minAngle = Int(AppConstants.straightenMinAngle)
         let maxAngle = Int(AppConstants.straightenMaxAngle)
+        let now = CACurrentMediaTime()
 
         for tickDeg in minAngle...maxAngle {
             let tickX = centerX + CGFloat(tickDeg) * tickSpacing + rulerOffset
@@ -99,62 +100,30 @@ final class StraightenSliderView: NSView {
             let isMajor = tickDeg % Int(AppConstants.straightenMajorTickInterval) == 0
             let isMinor = tickDeg % Int(AppConstants.straightenMinorTickInterval) == 0
 
-            var tickHeight: CGFloat
-            var lineWidth: CGFloat
-            var tickColor: CGColor
-
-            let fadeProgress: CGFloat?
+            var tickHeight = isMajor ? Self.majorTickHeight : isMinor ? Self.minorTickHeight : Self.normalTickHeight
+            var lineWidth = isMajor ? Self.majorTickWidth : isMinor ? Self.minorTickWidth : Self.normalTickWidth
+            var tickColor = NSColor.secondaryLabelColor
             if let fadeStart = fadingTicks[tickDeg] {
-                let elapsed = CACurrentMediaTime() - fadeStart
-                fadeProgress = min(
-                    CGFloat(elapsed) / Double(AppConstants.straightenFadeDuration), 1.0
-                )
-            } else {
-                fadeProgress = nil
-            }
-
-            if let progress = fadeProgress {
-                let normalHeight: CGFloat = isMajor ? Self.majorTickHeight
-                    : isMinor ? Self.minorTickHeight : Self.normalTickHeight
+                let progress = min(CGFloat(now - fadeStart) / AppConstants.straightenFadeDuration, 1)
                 tickHeight = AppConstants.straightenFadeHighlightHeight
-                    - (AppConstants.straightenFadeHighlightHeight - normalHeight) * progress
-                let normalWidth: CGFloat = isMajor ? Self.majorTickWidth
-                    : isMinor ? Self.minorTickWidth : Self.normalTickWidth
+                    - (AppConstants.straightenFadeHighlightHeight - tickHeight) * progress
                 lineWidth = AppConstants.straightenFadeHighlightWidth
-                    - (AppConstants.straightenFadeHighlightWidth - normalWidth) * progress
-                tickColor = Self.blendedTickColor(progress: progress).cgColor
-            } else if isMajor {
-                tickHeight = Self.majorTickHeight
-                lineWidth = Self.majorTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
-            } else if isMinor {
-                tickHeight = Self.minorTickHeight
-                lineWidth = Self.minorTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
-            } else {
-                tickHeight = Self.normalTickHeight
-                lineWidth = Self.normalTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
+                    - (AppConstants.straightenFadeHighlightWidth - lineWidth) * progress
+                tickColor = Self.blendedTickColor(progress: progress)
             }
 
-            context.setStrokeColor(tickColor)
+            context.setStrokeColor(tickColor.cgColor)
             context.setLineWidth(lineWidth)
             context.move(to: CGPoint(x: tickX, y: centerY - tickHeight / 2))
             context.addLine(to: CGPoint(x: tickX, y: centerY + tickHeight / 2))
             context.strokePath()
 
             // 主目盛り（15°ごと）と0°に角度ラベルを描画
-            if isMajor || tickDeg == 0 {
+            if isMajor {
                 let labelText = "\(tickDeg)°"
-                let labelColor: NSColor
-                if let progress = fadeProgress {
-                    labelColor = Self.blendedTickColor(progress: progress)
-                } else {
-                    labelColor = NSColor.secondaryLabelColor
-                }
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: Self.tickLabelFont,
-                    .foregroundColor: labelColor
+                    .foregroundColor: tickColor
                 ]
                 let attrString = NSAttributedString(string: labelText, attributes: attrs)
                 let size = attrString.size()
