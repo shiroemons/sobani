@@ -344,7 +344,7 @@ extension ImageManagerTests {
     /// 存在しないソースからの登録でnilが返されることを検証
     @Test func registerImage_CopyFailure_ReturnsNil() {
         // 存在しないソースからのコピーは nil を返すことを確認
-        let nonexistentURL = URL(fileURLWithPath: "/tmp/nonexistent_sobani_test.png")
+        let nonexistentURL = tempDirectory.appendingPathComponent("nonexistent.png")
         let result = imageManager.registerImage(from: nonexistentURL)
         #expect(result == nil)
     }

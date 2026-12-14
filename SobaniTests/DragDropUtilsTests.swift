@@ -15,45 +15,33 @@ import Testing
     /// サポート対象の各拡張子がtrueを返すことを検証
     @Test(arguments: ["png", "jpg", "jpeg", "gif", "tiff", "heic"])
     func isSupportedImageURL_SupportedFormats(ext: String) {
-        #expect(DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/test.\(ext)")))
+        #expect(DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent("test.\(ext)")))
     }
 
     /// 非サポート形式がfalseを返すことを検証
     @Test(arguments: ["txt", "pdf", "svg", "bmp"])
     func isSupportedImageURL_UnsupportedFormats(ext: String) {
-        #expect(!DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/test.\(ext)")))
+        #expect(!DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent("test.\(ext)")))
     }
 
     /// 拡張子の大文字小文字を区別しないことを検証
     @Test(arguments: ["PNG", "Jpeg", "HEIC"])
     func isSupportedImageURL_CaseInsensitive(ext: String) {
-        #expect(DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/test.\(ext)")))
+        #expect(DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent("test.\(ext)")))
     }
 
     // MARK: - filterSupportedImages Tests
 
     /// 全サポート形式のURLが全件返されることを検証
     @Test func filterSupportedImages_AllSupported() {
-        let urls = [
-            URL(fileURLWithPath: "/tmp/a.png"),
-            URL(fileURLWithPath: "/tmp/b.jpeg"),
-            URL(fileURLWithPath: "/tmp/c.gif"),
-            URL(fileURLWithPath: "/tmp/d.tiff"),
-            URL(fileURLWithPath: "/tmp/e.heic"),
-            URL(fileURLWithPath: "/tmp/f.jpg")
-        ]
+        let urls = ["a.png", "b.jpeg", "c.gif", "d.tiff", "e.heic", "f.jpg"].map { URL.temporaryDirectory.appendingPathComponent($0) }
         let result = DragDropUtils.filterSupportedImages(urls)
         #expect(result.count == 6)
     }
 
     /// サポート・非サポート混在時にサポートのみ返されることを検証
     @Test func filterSupportedImages_MixedFormats() {
-        let urls = [
-            URL(fileURLWithPath: "/tmp/a.png"),
-            URL(fileURLWithPath: "/tmp/b.txt"),
-            URL(fileURLWithPath: "/tmp/c.gif"),
-            URL(fileURLWithPath: "/tmp/d.pdf")
-        ]
+        let urls = ["a.png", "b.txt", "c.gif", "d.pdf"].map { URL.temporaryDirectory.appendingPathComponent($0) }
         let result = DragDropUtils.filterSupportedImages(urls)
         #expect(result.count == 2)
         #expect(result[0].lastPathComponent == "a.png")
@@ -68,11 +56,7 @@ import Testing
 
     /// 全非サポート形式で空配列が返されることを検証
     @Test func filterSupportedImages_AllUnsupported() {
-        let urls = [
-            URL(fileURLWithPath: "/tmp/a.txt"),
-            URL(fileURLWithPath: "/tmp/b.pdf"),
-            URL(fileURLWithPath: "/tmp/c.svg")
-        ]
+        let urls = ["a.txt", "b.pdf", "c.svg"].map { URL.temporaryDirectory.appendingPathComponent($0) }
         let result = DragDropUtils.filterSupportedImages(urls)
         #expect(result.isEmpty)
     }
@@ -81,16 +65,16 @@ import Testing
 
     /// 拡張子なしURLがfalseを返すことを検証
     @Test func isSupportedImageURL_NoExtension() {
-        #expect(!DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/imagefile")))
+        #expect(!DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent("imagefile")))
     }
 
     /// 二重拡張子(test.png.txt)がfalseを返すことを検証
     @Test func isSupportedImageURL_DoubleExtension() {
-        #expect(!DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/test.png.txt")))
+        #expect(!DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent("test.png.txt")))
     }
 
     /// 隠しファイル(.hidden.png)がtrueを返すことを検証
     @Test func isSupportedImageURL_HiddenFile() {
-        #expect(DragDropUtils.isSupportedImageURL(URL(fileURLWithPath: "/tmp/.hidden.png")))
+        #expect(DragDropUtils.isSupportedImageURL(URL.temporaryDirectory.appendingPathComponent(".hidden.png")))
     }
 }
