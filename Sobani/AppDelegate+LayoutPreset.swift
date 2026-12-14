@@ -52,7 +52,7 @@ extension AppDelegate {
     /// 現在のウィンドウをすべて閉じ、プリセットのウィンドウで置き換える。
     ///
     /// ウィンドウのないプリセットでは何もしない（全ウィンドウが閉じてアプリが終了してしまうため）。
-    func applyLayout(_ preset: LayoutPreset) {
+    func applyLayout(_ preset: LayoutPreset, images: ImageManager = .shared) {
         guard !preset.states.isEmpty else {
             layoutPresetLogger.warning("applyLayout skipped: preset '\(preset.name, privacy: .public)' has no windows")
             return
@@ -65,12 +65,14 @@ extension AppDelegate {
 
         var states = preset.states
         for index in states.indices { states[index].windowId = issueWindowId() }
-        restoreWindows(states)
+        restoreWindows(states, images: images)
         notifyWindowListDidChange(.layout)
     }
 
-    func restoreWindows(_ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current()) {
-        let windows = states.map { createImageWindow(from: $0) }
+    func restoreWindows(
+        _ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current(), images: ImageManager = .shared
+    ) {
+        let windows = states.map { createImageWindow(from: $0, in: images) }
         let resolutions = zip(windows, states).map { $0.restore(from: $1, screens: screens) }
         zOrderedWindows = windows.reversed()
         applyZOrderToWindows()
@@ -178,10 +180,13 @@ extension AppDelegate {
         createNewLayout(name: name, overwriteConfirmed: true)
     }
 
-    func createNewLayout(name rawName: String, overwriteConfirmed: Bool = false, in manager: LayoutPresetManager = .shared) {
+    func createNewLayout(
+        name rawName: String, overwriteConfirmed: Bool = false,
+        in manager: LayoutPresetManager = .shared, images: ImageManager = .shared
+    ) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
-        let defaultImageSize = ImageManager.shared.defaultImage()?.size
+        let defaultImageSize = images.defaultImage()?.size
             ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
         let windowSize = ImageWindow.calculateWindowSize(
             imageSize: defaultImageSize, maxHeight: AppConstants.defaultWindowHeight
@@ -201,7 +206,7 @@ extension AppDelegate {
         }
 
         if let preset = manager.loadPreset(named: name) {
-            applyLayout(preset)
+            applyLayout(preset, images: images)
         }
     }
 
@@ -213,9 +218,11 @@ extension AppDelegate {
         }
     }
 
-    func applySavedLayout(_ selection: LayoutPreset, in manager: LayoutPresetManager) -> Bool {
+    func applySavedLayout(
+        _ selection: LayoutPreset, in manager: LayoutPresetManager, images: ImageManager = .shared
+    ) -> Bool {
         guard let preset = manager.currentPreset(for: selection), !preset.states.isEmpty else { return false }
-        applyLayout(preset)
+        applyLayout(preset, images: images)
         return true
     }
 

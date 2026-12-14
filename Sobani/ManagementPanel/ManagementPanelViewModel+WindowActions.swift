@@ -134,11 +134,11 @@ extension ManagementPanelViewModel {
     }
 
     func applyLayout(_ preset: LayoutPreset) -> Bool {
-        appDelegate?.applySavedLayout(preset, in: presetManager) ?? false
+        appDelegate?.applySavedLayout(preset, in: presetManager, images: imageManager) ?? false
     }
 
     func createNewLayout(name: String) {
-        appDelegate?.createNewLayout(name: name, in: presetManager)
+        appDelegate?.createNewLayout(name: name, in: presetManager, images: imageManager)
     }
 
     @discardableResult

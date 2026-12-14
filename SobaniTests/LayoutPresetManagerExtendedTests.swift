@@ -7,6 +7,47 @@ extension LayoutPresetManagerTests {
 
     // MARK: - Multiple States Tests
 
+    @Test func panelCreatesAndRestoresLayoutsUsingThePreviewImageStore() throws {
+        let images = ImageManager(baseDirectory: tempDirectory)
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(
+            appDelegate: delegate, presetManager: presetManager, imageManager: images
+        )
+        defer {
+            model.setPanelVisible(false)
+            delegate.teardownStatePersistenceObservers()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 60)
+        let name = try #require(images.registerImage(source, name: UUID().uuidString))
+        defer { CroppedImageHelper.invalidateCache(forImageNamed: name) }
+        let url = try #require(images.registeredImageURL(named: name))
+        try #require(images.setCustomDefault(from: url))
+        let custom = try #require(images.defaultImage())
+        model.selectedTab = .layouts
+        model.createNewLayout(name: "  New  ")
+        let created = try #require(presetManager.loadPreset(named: "New"))
+        let initial = try #require(created.states.first)
+        #expect(initial.width == 2 * initial.height)
+        #expect(delegate.zOrderedWindows.first?.imageView.image === custom)
+
+        var state = makeState(imageName: name, width: 60, height: 60)
+        state.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(model.savePreset(name: "Cropped", states: [state]))
+        model.setPanelVisible(true)
+        let selected = try #require(model.presetBrowser.presets.first { $0.name == "Cropped" })
+        model.presetBrowser.select(selected)
+        let preview = try #require(model.presetBrowser.previews.first)
+        let pixels = try #require(images.image(named: name))
+        try #require(model.applyLayout(selected))
+        let restored = try #require(delegate.zOrderedWindows.first)
+        #expect(restored.displayName == name)
+        #expect(restored.displayName == preview.displayName)
+        #expect(restored.imageView.originalImage === pixels)
+        #expect(restored.imageView.cropRect == state.cropRect)
+        #expect(restored.imageView.image?.size == preview.image?.size)
+    }
+
     @Test func panelAppliesLatestContentsButKeepsWindowsAfterNameReuse() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)

@@ -9,8 +9,8 @@ extension AppDelegate {
     /// - Parameters:
     ///   - state: 復元元のウィンドウ状態
     /// - Returns: 設定済みの ImageWindow（restore 前）
-    func createImageWindow(from state: WindowState) -> ImageWindow {
-        let resolved = Self.resolvedImage(named: state.imageName)
+    func createImageWindow(from state: WindowState, in manager: ImageManager = .shared) -> ImageWindow {
+        let resolved = Self.resolvedImage(named: state.imageName, in: manager)
         return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId)
     }
 
