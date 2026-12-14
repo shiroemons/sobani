@@ -146,11 +146,14 @@ extension AppDelegate {
     }
 
     @objc func handleWillSleep() {
+        prepareForSleep(screens: ScreenInfo.current())
+    }
+
+    func prepareForSleep(screens: [ScreenInfo]) {
         // Wake 復元中のタイマーをキャンセル
         screenChangeDebounceTimer?.invalidate()
         // スリープしている時間はペンディングの期限に含めない（復帰時に resumeExpiry）
         screenRestorationManager.suspendExpiry()
-        let screens = ScreenInfo.current()
 
         if !wakeContext.states.isEmpty {
             // 復元の途中で再びスリープした。現在位置は macOS が退避させたままの可能性があるため
@@ -494,7 +497,7 @@ extension AppDelegate {
         let triggers = pendingSnapshotTriggers.map(\.rawValue).sorted()
         pendingSnapshotTriggers.removeAll()
         // 起動復元に追従中のウィンドウだけは、macOS の一時的な退避位置で上書きしない。
-        screenSnapshot = captureWindowStates(screens: screens, excludingLaunch: true)
+        screenSnapshot = captureWindowStates(screens: screens)
         logPositionEvent(
             "snapshot.update",
             screens: screens,
@@ -508,10 +511,11 @@ extension AppDelegate {
     ///
     /// - ペンディング中のウィンドウは退避先にいるため含めない（意図した位置はペンディングキューが持つ）
     /// - どのスクリーンとも重ならないウィンドウは、ディスプレイ基準で復元しようがないため含めない
-    private func captureWindowStates(screens: [ScreenInfo], excludingLaunch: Bool = false) -> WakeRestorationContext {
+    private func captureWindowStates(screens: [ScreenInfo]) -> WakeRestorationContext {
         var ctx = WakeRestorationContext()
         for imageWindow in zOrderedWindows where !screenRestorationManager.isPending(windowId: imageWindow.windowId) {
-            if excludingLaunch, launchContext.states[imageWindow.windowId] != nil { continue }
+            // 起動追従中は macOS が退避させた座標より保存済みのアンカーを優先する。
+            if launchContext.states[imageWindow.windowId] != nil { continue }
             ctx.capture(imageWindow, screens: screens)
         }
         return ctx

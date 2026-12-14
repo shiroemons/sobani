@@ -7,6 +7,34 @@ import Testing
 @Suite @MainActor struct DisplayAnchorRestorationTests {
     private static let tol = AppConstants.floatingPointTolerance
 
+    @Test func sleepingDuringLaunchPreservesExternalAnchorUntilReconnection() throws {
+        let delegate = AppDelegate()
+        let mainOnly = [Self.normalScreens[0]]
+        var external = Self.makeState(windowId: 1, originX: -900, originY: 100)
+        external.displayAnchor = Self.portraitAnchor
+        let local = Self.makeState(windowId: 2, originX: 200, originY: 100)
+        delegate.restoreWindows([external, local], screens: Self.normalScreens)
+        defer {
+            delegate.teardownStatePersistenceObservers()
+            delegate.cancelWakeRestoration()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let window = try #require(delegate.imageWindow(forWindowId: 1))
+        window.setImageOrigin(CGPoint(x: 100, y: 100))
+        delegate.prepareForSleep(screens: mainOnly)
+        let saved = try #require(delegate.persistableWindowStates().first { $0.windowId == 1 })
+        #expect(saved.displayAnchor == external.displayAnchor)
+        #expect(saved.frame.origin == external.frame.origin)
+        #expect(delegate.wakeContext.states[2]?.frame.origin == local.frame.origin)
+
+        delegate.processScreenChange(screens: Self.normalScreens)
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            delegate.attemptWakeRestoration(screens: Self.normalScreens)
+        }
+        #expect(!delegate.wakeContext.isRestoring)
+        #expect(window.imageFrameInScreen.origin == external.frame.origin)
+    }
+
     @Test func movingLastWakeWindowStillRestoresPreviouslyPendingWindow() throws {
         let delegate = AppDelegate()
         let mainOnly = [Self.normalScreens[0]]
