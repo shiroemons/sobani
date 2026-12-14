@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "hotkey.unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "「%@」のショートカットを登録できません。別のキーを指定してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not register a shortcut for “%@”. Choose another key." } }
+      }
+    },
     "login.approval_pending": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "承認待ちです。システム設定でログイン項目を確認" } },
@@ -1505,22 +1511,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Right-click an image to show the menu"
-          }
-        }
-      }
-    },
-    "onboarding.step2.hotkeyLabel": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Option+H"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Option+H"
           }
         }
       }

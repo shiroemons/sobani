@@ -175,6 +175,11 @@ struct SettingsView: View {
                         systemImage: "exclamationmark.triangle"
                     )
                     .foregroundStyle(.red)
+                } else {
+                    ForEach(CarbonHotkeyManager.shared.failedActions, id: \.self) { action in
+                        Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                    }
                 }
 
                 if hasNonDefaultHotkeys {

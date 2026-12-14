@@ -36,6 +36,7 @@ extension AppDelegate {
 
 extension AppDelegate {
     func performKeyboardAction(_ action: KeyboardAction) {
+        guard NSApp.modalWindow == nil, NSApp.keyWindow?.sheetParent == nil else { return }
         switch action {
         case .toggleVisibility: toggleAllWindowsVisibility()
         case .toggleScreenVisibility: toggleCurrentScreenWindowsVisibility()

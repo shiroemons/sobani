@@ -24,6 +24,9 @@ import Testing
 
     /// ファンクションキーコードが正しい表示名に変換されることを検証
     @Test func displayName_functionKeys() {
+        #expect(KeyCodeMapper.displayName(for: UInt16(kVK_F20)) == "F20")
+        #expect(KeyCodeMapper.displayName(for: UInt16(kVK_JIS_Yen)) == "¥")
+        #expect(KeyCodeMapper.displayName(for: UInt16(kVK_ANSI_Keypad1)) == "Num 1")
         #expect(KeyCodeMapper.displayName(for: 122) == "F1")   // kVK_F1 = 122
         #expect(KeyCodeMapper.displayName(for: 111) == "F12")  // kVK_F12 = 111
     }

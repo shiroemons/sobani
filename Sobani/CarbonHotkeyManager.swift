@@ -1,16 +1,19 @@
 import Carbon
 import Cocoa
+import Observation
 import os.log
 
 // MARK: - CarbonHotkeyManager
 
-@MainActor
+@MainActor @Observable
 final class CarbonHotkeyManager {
     static let shared = CarbonHotkeyManager()
     private let logger = Logger(category: "CarbonHotkeyManager")
 
     private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
     private var eventHandlerRef: EventHandlerRef?
+    private var nextID: UInt32 = 0
+    private(set) var failedActions: [AppDelegate.KeyboardAction] = []
 
     private init() {
         installCarbonEventHandler()
@@ -44,12 +47,19 @@ final class CarbonHotkeyManager {
 
     func registerAll(config: AppDelegate.HotkeyConfig) {
         unregisterAll()
+        if eventHandlerRef == nil { installCarbonEventHandler() }
+        guard eventHandlerRef != nil else {
+            failedActions = config.bindings.map(\.action)
+            return
+        }
 
-        for (index, binding) in config.bindings.enumerated() {
+        for binding in config.bindings {
+            // 再登録前にキューへ入ったイベントが新しいキー設定を発火させないようにする。
             let hotkeyID = EventHotKeyID(
                 signature: AppConstants.hotkeySignature,
-                id: UInt32(index)
+                id: nextID
             )
+            nextID &+= 1
             let carbonMods = Self.carbonModifiers(from: binding.modifiers)
 
             var hotkeyRef: EventHotKeyRef?
@@ -63,15 +73,17 @@ final class CarbonHotkeyManager {
             )
 
             if status == noErr, let ref = hotkeyRef {
-                registeredHotkeys[UInt32(index)] = (ref: ref, action: binding.action)
+                registeredHotkeys[hotkeyID.id] = (ref: ref, action: binding.action)
                 logger.debug("Registered hotkey: \(String(describing: binding.action)) (keyCode: \(binding.keyCode))")
             } else {
+                failedActions.append(binding.action)
                 logger.error("Failed to register hotkey \(String(describing: binding.action)): \(status)")
             }
         }
     }
 
     func unregisterAll() {
+        failedActions.removeAll()
         for entry in registeredHotkeys.values {
             UnregisterEventHotKey(entry.ref)
         }

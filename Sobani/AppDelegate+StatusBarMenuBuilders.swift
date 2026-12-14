@@ -8,9 +8,9 @@ extension AppDelegate {
         let toggleItem = NSMenuItem(
             title: toggleTitle,
             action: #selector(toggleAllWindowsVisibility),
-            keyEquivalent: "h"
+            keyEquivalent: ""
         )
-        toggleItem.keyEquivalentModifierMask = [.option]
+        applyShortcut(.toggleVisibility, to: toggleItem)
         toggleItem.target = self
         toggleItem.isEnabled = !zOrderedWindows.isEmpty
         toggleItem.image = menuIcon(
@@ -49,9 +49,9 @@ extension AppDelegate {
         let managementItem = NSMenuItem(
             title: L("management.title"),
             action: #selector(showManagementPanel),
-            keyEquivalent: "m"
+            keyEquivalent: ""
         )
-        managementItem.keyEquivalentModifierMask = [.option]
+        applyShortcut(.toggleManagement, to: managementItem)
         managementItem.target = self
         managementItem.tag = MenuItemTag.managementPanel.rawValue
         managementItem.image = menuIcon("macwindow.on.rectangle")
@@ -88,6 +88,19 @@ extension AppDelegate {
         quitWithoutSavingItem.target = self
         quitWithoutSavingItem.image = menuIcon("power")
         menu.addItem(quitWithoutSavingItem)
+    }
+
+    private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
+        guard HotkeySettings.isEnabled, !CarbonHotkeyManager.shared.failedActions.contains(action) else { return }
+        let code = HotkeySettings.keyCode(for: action)
+        let modifiers = HotkeySettings.modifiers(for: action)
+        let key = KeyCodeMapper.displayName(for: code)
+        if key.count == 1 && key.first?.isASCII == true {
+            item.keyEquivalent = key.lowercased()
+            item.keyEquivalentModifierMask = modifiers
+        } else {
+            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: code, modifiers: modifiers)
+        }
     }
 
     func buildAdjustmentMenuItems(
