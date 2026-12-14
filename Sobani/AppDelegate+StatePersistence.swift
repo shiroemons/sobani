@@ -57,7 +57,7 @@ extension AppDelegate {
     /// キャンセルされた後まで終了ガードが外れたままにならないようにするため。
     @objc func handleWillPowerOff() {
         powerOffRequestedAt = Date()
-        guard let count = persistNow(includingPending: true) else { return }
+        guard let count = persistNow() else { return }
         Self.persistenceLogger.notice("willPowerOff: saved \(count, privacy: .public) window states")
     }
 
@@ -139,10 +139,9 @@ extension AppDelegate {
 
     /// 現在の状態を即時保存する。
     ///
-    /// - Parameter includingPending: ペンディングキューも保存するか（終了時のみ）
-    /// - Returns: 保存したウィンドウ数
+    /// - Returns: 保存したウィンドウ数。配置を保存できなかった場合は nil。
     @discardableResult
-    func persistNow(includingPending: Bool) -> Int? {
+    func persistNow() -> Int? {
         persistDebouncer.cancel()
         guard !WindowStateManager.shared.isSaveBlocked else { return nil }
         let states = persistableWindowStates()
@@ -151,9 +150,7 @@ extension AppDelegate {
             logStates(event: "states.save", states)
             lastPersistedStates = states
         }
-        if includingPending {
-            screenRestorationManager.savePending()
-        }
+        screenRestorationManager.savePending()
         return states.count
     }
 
@@ -164,14 +161,14 @@ extension AppDelegate {
             now: Date(),
             lastScreenChangeAt: lastScreenChangeAt,
             settleInterval: AppConstants.statePersistScreenSettleInterval,
-            isRestoring: wakeContext.isActive
+            isRestoring: wakeContext.isRestoring
         )
         guard !settling else {
             // 画面構成が落ち着くまで待ってから保存し直す
             schedulePersist(after: AppConstants.statePersistScreenSettleInterval)
             return
         }
-        persistNow(includingPending: false)
+        persistNow()
     }
 
     /// 画面構成変更の直後、またはスリープ復帰の復元中かを判定する。
@@ -191,14 +188,13 @@ extension AppDelegate {
     /// 一時退避中のウィンドウは現在位置ではなく意図した位置で保存する。
     /// 優先順位: スリープ復帰の復元中 → 起動直後の復元中 → ペンディングキュー。
     func persistableWindowStates() -> [WindowState] {
+        screenRestorationManager.purgeExpired()
         var intended: [Int: WindowState] = [:]
         for entry in screenRestorationManager.pendingRestorations {
             intended[entry.windowId] = entry.originalState
         }
         intended.merge(launchContext.states) { _, launch in launch }
-        if wakeContext.isActive {
-            intended.merge(wakeContext.states) { _, wake in wake }
-        }
+        intended.merge(wakeContext.states) { _, wake in wake }
         return Self.persistableStates(current: captureCurrentWindowStates(), intendedPositions: intended)
     }
 
@@ -229,7 +225,7 @@ extension AppDelegate {
         for (imageWindow, (state, optionalResolution)) in zip(windows, zip(savedStates, resolutions)) {
             guard let resolution = optionalResolution else { continue }
             summary[resolution.anchor, default: 0] += 1
-            if state.displayAnchor != nil {
+            if resolution.anchor == .matched {
                 context.states[imageWindow.windowId] = state
             }
             if resolution.anchor == .displayMissing || resolution.wasAdjusted {
@@ -262,7 +258,7 @@ extension AppDelegate {
 
     /// 画面構成変化を受けて、アンカーのディスプレイ基準で位置を再適用する。
     func attemptLaunchRestoration() {
-        guard launchContext.isActive else { return }
+        guard launchContext.isActive, !wakeContext.isRestoring else { return }
         let screens = ScreenInfo.current()
         var applied = 0
         for imageWindow in zOrderedWindows {
@@ -277,6 +273,8 @@ extension AppDelegate {
     }
 
     func endLaunchRestoration() {
+        // 復帰完了後に期限切れの起動復元を終了する。
+        guard !wakeContext.isRestoring else { return }
         let wasRunning = launchContext.isActive
         if wasRunning {
             queueLaunchWindowsWithMissingDisplay()

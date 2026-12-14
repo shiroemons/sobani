@@ -147,9 +147,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
         let dims = Self.calculateImageDimensions(baseHeight: baseHeight, imageSize: image.size)
         let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: dims.aspectRatio)
+        let previousSize = imageView.frame.size
         imageView.replaceImage(image)
         imageView.aspectRatio = dims.aspectRatio
         adjustWindowForRotation(imageSize: clampedSize)
+        if previousSize != clampedSize { notifyStateDidChange(.size) }
         notifyStateDidChange(.image)
     }
 
@@ -300,23 +302,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     @objc func selectRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         selectRegisteredImage(named: name)
-    }
-
-    @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
-        let count = delegate?.allImageWindows.filter { $0.displayName == name }.count ?? 0
-        NSApp.activate()
-        let alert = AlertFactory.confirmation(
-            messageText: L("registered_images.delete_confirm_title"),
-            informativeText: AlertFactory.imageDeletionMessage(name: name, windowCount: count),
-            okTitle: L("registered_images.delete")
-        )
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard ImageManager.shared.removeRegisteredImage(named: name) else {
-            AlertFactory.showImageDeletionError()
-            return
-        }
-        delegate?.imageWindowDidDeleteImage(named: name)
     }
 
     @objc func resetToDefault() {

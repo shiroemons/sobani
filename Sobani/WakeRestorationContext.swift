@@ -8,6 +8,7 @@ struct WakeRestorationContext: Sendable {
     var windowOrigins: [Int: NSPoint] = [:]
     var isActive: Bool = false
     var retryCount: Int = 0
+    var isRestoring: Bool { isActive || !states.isEmpty }
 
     mutating func clear() {
         self = Self()
@@ -18,6 +19,7 @@ struct WakeRestorationContext: Sendable {
         states[windowId] = nil
         windowOrigins[windowId] = nil
         displayIDs[windowId] = nil
+        if states.isEmpty { clear() }
     }
 }
 

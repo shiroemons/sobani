@@ -7,7 +7,7 @@ import os.log
 ///
 /// 旧形式の JSON に含まれる退避先の座標（`adjustedOriginX` / `adjustedOriginY`）は使われていなかったため
 /// 保持しない（デコード時は無視される）。
-struct PendingRestoration: Codable, Sendable {
+struct PendingRestoration: Codable, Sendable, Equatable {
     let windowId: Int
     let originalState: WindowState
     let displayID: CGDirectDisplayID
@@ -69,6 +69,8 @@ final class ScreenRestorationManager {
 
     private let logger = Logger(category: "ScreenRestorationManager")
     private(set) var pendingRestorations: [PendingRestoration] = []
+    private var savedPending: [PendingRestoration]?
+    private var initialPending: [PendingRestoration] = []
     private let timeout: TimeInterval
     /// スリープ開始時刻（スリープ中の経過時間を期限に含めないため）
     private var expirySuspendedAt: Date?
@@ -92,13 +94,14 @@ final class ScreenRestorationManager {
         windowId: Int, originalState: WindowState, displayID: CGDirectDisplayID,
         preSleepScreenFrame: NSRect? = nil
     ) {
-        pendingRestorations.removeAll { $0.windowId == windowId }
+        let existing = pendingRestorations.first { $0.windowId == windowId }
+        removePending(windowId: windowId)
         // 非有限値が 1 つでもあると JSON エンコードが失敗し、キュー全体が保存されなくなるため補正しておく
         let entry = PendingRestoration(
             windowId: windowId,
             originalState: originalState.sanitizedForPersistence(),
             displayID: displayID,
-            createdAt: currentDate(),
+            createdAt: existing?.createdAt ?? currentDate(),
             preSleepScreenFrame: preSleepScreenFrame
         )
         pendingRestorations.append(entry)
@@ -164,12 +167,16 @@ final class ScreenRestorationManager {
         }
     }
 
-    func savePending() {
-        guard let url = pendingFileURL else { return }
-        JSONPersistence.save(
+    func savePending(restoringInitial: Bool = false) {
+        if restoringInitial { pendingRestorations = initialPending }
+        purgeExpired()
+        guard savedPending != pendingRestorations, let url = pendingFileURL else { return }
+        if JSONPersistence.save(
             pendingRestorations, to: url, logger: logger,
             errorMessage: "Failed to save pending restorations"
-        )
+        ) {
+            savedPending = pendingRestorations
+        }
     }
 
     func loadPending() {
@@ -182,6 +189,8 @@ final class ScreenRestorationManager {
             errorMessage: "Failed to decode pending restorations"
         ) else { return }
         pendingRestorations = loaded
+        savedPending = loaded
         purgeExpired()
+        initialPending = pendingRestorations
     }
 }

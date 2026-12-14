@@ -366,8 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if shouldSkipSave {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
             persistDebouncer.cancel()
-            WindowStateManager.shared.saveStates(statesAtLaunch)
-        } else if let count = persistNow(includingPending: true) {
+            if WindowStateManager.shared.saveStates(statesAtLaunch) {
+                screenRestorationManager.savePending(restoringInitial: true)
+            }
+        } else if let count = persistNow() {
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
         CarbonHotkeyManager.shared.teardown()

@@ -15,13 +15,10 @@ extension AppDelegate {
 
     func removeImageWindow(_ window: ImageWindow) {
         let windowId = window.windowId
-        wakeContext.release(windowId: windowId)
-        screenRestorationManager.removePending(windowId: windowId)
         window.dismiss()
         zOrderedWindows.removeAll { $0 === window }
-        // launchContext の最後の 1 枚だった場合に attemptPendingRestorations() が走るため、
-        // 削除対象を zOrderedWindows とペンディングから除いた後で解放する
-        releaseLaunchRestoration(windowId: windowId)
+        // 最後の復元対象を解放すると再配置が走るため、一覧から除いた後で解放する。
+        releaseAutomaticRestoration(windowId: windowId)
         notifyWindowListDidChange(.windowRemove)
     }
 

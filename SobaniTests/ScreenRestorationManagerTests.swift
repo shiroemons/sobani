@@ -176,6 +176,32 @@ import Testing
 
     // MARK: - Persistence
 
+    @Test func resumingPendingDoesNotRestartExpiry() {
+        let start = Date()
+        manager.currentDate = { start }
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.savePending()
+        ioManager.currentDate = { start.addingTimeInterval(200) }
+        ioManager.loadPending()
+        ioManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        ioManager.savePending()
+        #expect(!ioManager.hasPending)
+        manager.loadPending()
+        #expect(!manager.hasPending)
+    }
+
+    @Test func manualMoveCancelsPendingAndWakeRestoration() {
+        let delegate = AppDelegate()
+        delegate.screenRestorationManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        delegate.wakeContext.states[1] = makeState()
+        #expect(delegate.wakeContext.isRestoring)
+        delegate.wakeContext.isActive = true
+        delegate.releaseAutomaticRestoration(windowId: 1)
+        #expect(!delegate.wakeContext.isRestoring)
+        #expect(!delegate.screenRestorationManager.hasPending)
+    }
+
     /// 保留ファイルのURLがpending_restorations.jsonであることを検証
     @Test func pendingFileURL() {
         let url = ioManager.pendingFileURL
