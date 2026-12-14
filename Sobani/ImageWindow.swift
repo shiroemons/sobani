@@ -590,6 +590,7 @@ extension ImageWindow: AdjustmentPanelDelegate {
 @MainActor
 protocol ImageWindowDelegate: AnyObject {
     var allImageWindows: [ImageWindow] { get }
+    func applyZOrderToWindows()
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?)
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL)
     func imageWindowDidClose(_ sender: ImageWindow)

@@ -73,14 +73,19 @@ final class DraggableImageView: NSImageView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 {
+        let moveAll = event.modifierFlags.contains(.option)
+        if moveAll {
+            imageWindowDelegate?.applyZOrderToWindows()
+        } else {
+            onMouseDown?()
+        }
+        if event.clickCount >= 2 {
             isDraggingAll = false
             dragStartOrigins = []
-            onDoubleClick?()
+            if event.clickCount == 2 { onDoubleClick?() }
             return
         }
-        onMouseDown?()
-        isDraggingAll = event.modifierFlags.contains(.option)
+        isDraggingAll = moveAll
         isSnapEnabled = SnapSettings.isEnabled
 
         if isDraggingAll {

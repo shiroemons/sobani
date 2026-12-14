@@ -208,9 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// windowNumber から ImageWindow を検索
-    func imageWindow(forWindowNumber number: Int) -> ImageWindow? {
-        return zOrderedWindows.first { $0.window.windowNumber == number }
+    func imageWindow(forWindowId id: Int) -> ImageWindow? {
+        zOrderedWindows.first { $0.windowId == id }
     }
 
     func notifyWindowListDidChange(_ trigger: AppConstants.SnapshotTrigger) {
@@ -223,14 +222,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func moveWindowToFront(_ imageWindow: ImageWindow) {
         // クリックのたびに呼ばれるため、すでに最前面なら並べ替えと通知（保存・スナップショット・パネル再構築）を省く
-        guard zOrderedWindows.first !== imageWindow else { return }
+        guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
+        if zOrderedWindows.first === imageWindow {
+            if !imageWindow.isHidden { imageWindow.window.orderFront(nil) }
+            return
+        }
         zOrderedWindows = ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows)
         applyZOrderToWindows()
         notifyWindowListDidChange(.zorder)
     }
 
     func moveWindowForward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
         guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()
@@ -238,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func moveWindowBackward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
         guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()

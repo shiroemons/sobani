@@ -93,26 +93,26 @@ extension AppDelegate {
     func buildAdjustmentMenuItems(
         into submenu: NSMenu,
         for imageWindow: ImageWindow,
-        windowNumber: Int
+        windowId: Int
     ) {
         let adjustItem = NSMenuItem(
             title: L("adjust.open"),
-            action: #selector(showAdjustmentPanelByWindowNumber(_:)),
+            action: #selector(showAdjustmentPanelByWindowId(_:)),
             keyEquivalent: ""
         )
         adjustItem.target = self
-        adjustItem.tag = windowNumber
+        adjustItem.tag = windowId
         adjustItem.isEnabled = !imageWindow.isHidden
         adjustItem.image = menuIcon("slider.horizontal.3")
         submenu.addItem(adjustItem)
 
         let resetRotationItem = NSMenuItem(
             title: L("adjust.reset_rotation"),
-            action: #selector(resetRotationByWindowNumber(_:)),
+            action: #selector(resetRotationByWindowId(_:)),
             keyEquivalent: ""
         )
         resetRotationItem.target = self
-        resetRotationItem.tag = windowNumber
+        resetRotationItem.tag = windowId
         resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
             angle: imageWindow.imageView.rotationAngle
         )
@@ -121,11 +121,11 @@ extension AppDelegate {
 
         let resetOpacityItem = NSMenuItem(
             title: L("adjust.reset_opacity"),
-            action: #selector(resetOpacityByWindowNumber(_:)),
+            action: #selector(resetOpacityByWindowId(_:)),
             keyEquivalent: ""
         )
         resetOpacityItem.target = self
-        resetOpacityItem.tag = windowNumber
+        resetOpacityItem.tag = windowId
         resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
             opacity: imageWindow.imageView.opacityLevel
         )
@@ -136,11 +136,11 @@ extension AppDelegate {
 
         let resetDisplayItem = NSMenuItem(
             title: L("adjust.reset_display"),
-            action: #selector(resetDisplayByWindowNumber(_:)),
+            action: #selector(resetDisplayByWindowId(_:)),
             keyEquivalent: ""
         )
         resetDisplayItem.target = self
-        resetDisplayItem.tag = windowNumber
+        resetDisplayItem.tag = windowId
         resetDisplayItem.image = menuIcon(AppConstants.resetSymbol)
         submenu.addItem(resetDisplayItem)
     }

@@ -240,7 +240,7 @@ extension AppDelegate {
             } else if imageWindow.isGhostMode {
                 item.image = ghostIcon
             }
-            item.representedObject = imageWindow
+            item.representedObject = imageWindow.windowId
             item.submenu = buildWindowActionsSubmenu(
                 for: imageWindow,
                 orderedWindows: orderedWindows,
@@ -357,7 +357,7 @@ extension AppDelegate {
         if let container = sender.superview {
             SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
         }
-        imageWindow(forWindowNumber: sender.tag)?.applyOpacity(value)
+        imageWindow(forWindowId: sender.tag)?.applyOpacity(value)
     }
 
     @objc func perWindowGhostAlphaSliderChanged(_ sender: NSSlider) {
@@ -365,11 +365,11 @@ extension AppDelegate {
         if let container = sender.superview {
             SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
         }
-        imageWindow(forWindowNumber: sender.tag)?.setCustomGhostAlpha(value)
+        imageWindow(forWindowId: sender.tag)?.setCustomGhostAlpha(value)
     }
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setCustomGhostAlpha(sender.state == .on ? GhostModeSettings.globalAlpha : nil)
 
         guard let container = sender.superview else { return }
@@ -477,13 +477,13 @@ extension AppDelegate {
         }
     }
 
-    @objc func toggleGhostModeByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func toggleGhostModeByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setGhostMode(!imageWindow.isGhostMode)
     }
 
-    @objc func toggleHiddenByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func toggleHiddenByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setHidden(!imageWindow.isHidden)
     }
 

@@ -10,17 +10,18 @@ extension AppDelegate {
     ) -> NSMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
-        let windowNumber = imageWindow.window.windowNumber
-        let index = orderedWindows.firstIndex(where: { $0 === imageWindow }) ?? 0
-        let count = orderedWindows.count
+        let windowId = imageWindow.windowId
+        let visible = orderedWindows.filter { !$0.isHidden }
+        let index = visible.firstIndex(where: { $0 === imageWindow }) ?? 0
+        let count = visible.count
         let canReorder = MenuStateUtils.canReorder(
-            areWindowsHidden: areWindowsHidden,
+            areWindowsHidden: imageWindow.isHidden,
             windowCount: count
         )
 
         buildLayerOrderItems(
             into: submenu,
-            windowNumber: windowNumber,
+            windowId: windowId,
             index: index,
             count: count,
             canReorder: canReorder
@@ -41,12 +42,12 @@ extension AppDelegate {
 
         let flipItem = NSMenuItem(
             title: L("adjust.flip"),
-            action: #selector(toggleFlipByWindowNumber(_:)),
+            action: #selector(toggleFlipByWindowId(_:)),
             keyEquivalent: ""
         )
         flipItem.target = self
         flipItem.state = imageWindow.imageView.isFlippedHorizontally ? .on : .off
-        flipItem.tag = windowNumber
+        flipItem.tag = windowId
         flipItem.isEnabled = !imageWindow.isHidden
         flipItem.image = menuIcon("arrow.left.and.right.righttriangle.left.righttriangle.right")
         submenu.addItem(flipItem)
@@ -54,7 +55,7 @@ extension AppDelegate {
 
         submenu.addItem(NSMenuItem.separator())
 
-        buildAdjustmentMenuItems(into: submenu, for: imageWindow, windowNumber: windowNumber)
+        buildAdjustmentMenuItems(into: submenu, for: imageWindow, windowId: windowId)
         buildGhostAndBackgroundItems(into: submenu, for: imageWindow)
 
         submenu.addItem(NSMenuItem.separator())
@@ -65,21 +66,21 @@ extension AppDelegate {
             : AppConstants.hiddenWindowSymbol
         let hideItem = NSMenuItem(
             title: hideTitle,
-            action: #selector(toggleHiddenByWindowNumber(_:)),
+            action: #selector(toggleHiddenByWindowId(_:)),
             keyEquivalent: ""
         )
         hideItem.target = self
-        hideItem.tag = windowNumber
+        hideItem.tag = windowId
         hideItem.image = menuIcon(hideIcon)
         submenu.addItem(hideItem)
 
         let closeItem = NSMenuItem(
             title: L("menu.close_image"),
-            action: #selector(closeWindowByWindowNumber(_:)),
+            action: #selector(closeWindowByWindowId(_:)),
             keyEquivalent: ""
         )
         closeItem.target = self
-        closeItem.tag = windowNumber
+        closeItem.tag = windowId
         closeItem.image = menuIcon(AppConstants.closeSymbol)
         submenu.addItem(closeItem)
 
@@ -90,16 +91,16 @@ extension AppDelegate {
         into submenu: NSMenu,
         for imageWindow: ImageWindow
     ) {
-        let windowNumber = imageWindow.window.windowNumber
+        let windowId = imageWindow.windowId
         submenu.addItem(NSMenuItem.separator())
 
         let ghostItem = NSMenuItem(
             title: L("ghost.toggle"),
-            action: #selector(toggleGhostModeByWindowNumber(_:)),
+            action: #selector(toggleGhostModeByWindowId(_:)),
             keyEquivalent: ""
         )
         ghostItem.target = self
-        ghostItem.tag = windowNumber
+        ghostItem.tag = windowId
         ghostItem.state = imageWindow.isGhostMode ? .on : .off
         ghostItem.image = menuIcon(AppConstants.ghostModeSymbol)
         submenu.addItem(ghostItem)
@@ -111,11 +112,11 @@ extension AppDelegate {
         submenu.addItem(NSMenuItem.separator())
         let removeBackgroundItem = NSMenuItem(
             title: L("image.remove_background"),
-            action: #selector(removeBackgroundByWindowNumber(_:)),
+            action: #selector(removeBackgroundByWindowId(_:)),
             keyEquivalent: ""
         )
         removeBackgroundItem.target = self
-        removeBackgroundItem.tag = windowNumber
+        removeBackgroundItem.tag = windowId
         removeBackgroundItem.isEnabled = !imageWindow.isHidden && imageWindow.isRemoveBackgroundAvailable
         removeBackgroundItem.image = menuIcon("eraser.fill")
         submenu.addItem(removeBackgroundItem)
@@ -128,25 +129,25 @@ extension AppDelegate {
         let changeSubmenu = NSMenu()
         changeSubmenu.delegate = self
         changeSubmenu.autoenablesItems = false
-        let windowNumber = imageWindow.window.windowNumber
+        let windowId = imageWindow.windowId
 
         let selectItem = NSMenuItem(
             title: L("image.change_select"),
-            action: #selector(changeImageByWindowNumber(_:)),
+            action: #selector(changeImageByWindowId(_:)),
             keyEquivalent: ""
         )
         selectItem.target = self
-        selectItem.tag = windowNumber
+        selectItem.tag = windowId
         selectItem.image = menuIcon("photo")
         changeSubmenu.addItem(selectItem)
 
         let resetItem = NSMenuItem(
             title: L("image.default_reset"),
-            action: #selector(resetToDefaultByWindowNumber(_:)),
+            action: #selector(resetToDefaultByWindowId(_:)),
             keyEquivalent: ""
         )
         resetItem.target = self
-        resetItem.tag = windowNumber
+        resetItem.tag = windowId
         resetItem.isEnabled = imageWindow.displayName != AppConstants.defaultImageName
         resetItem.image = menuIcon("arrow.counterclockwise")
         changeSubmenu.addItem(resetItem)
@@ -154,9 +155,9 @@ extension AppDelegate {
         changeSubmenu.addRegisteredImageItems(
             names: imageNames,
             target: self,
-            action: #selector(selectRegisteredImageByWindowNumber(_:))
+            action: #selector(selectRegisteredImageByWindowId(_:))
         ) { item, name in
-            item.tag = windowNumber
+            item.tag = windowId
             item.state = (name == imageWindow.displayName) ? .on : .off
         }
 
@@ -165,40 +166,40 @@ extension AppDelegate {
 
     func buildLayerOrderItems(
         into menu: NSMenu,
-        windowNumber: Int,
+        windowId: Int,
         index: Int,
         count: Int,
         canReorder: Bool
     ) {
         let toFrontItem = NSMenuItem(
             title: L("window.move_to_front"),
-            action: #selector(moveWindowToFrontByWindowNumber(_:)),
+            action: #selector(moveWindowToFrontByWindowId(_:)),
             keyEquivalent: ""
         )
         toFrontItem.target = self
-        toFrontItem.tag = windowNumber
+        toFrontItem.tag = windowId
         toFrontItem.isEnabled = MenuStateUtils.canMoveForward(index: index, canReorder: canReorder)
         toFrontItem.image = menuIcon("square.3.layers.3d.top.filled")
         menu.addItem(toFrontItem)
 
         let forwardItem = NSMenuItem(
             title: L("window.move_forward"),
-            action: #selector(moveWindowForwardByWindowNumber(_:)),
+            action: #selector(moveWindowForwardByWindowId(_:)),
             keyEquivalent: ""
         )
         forwardItem.target = self
-        forwardItem.tag = windowNumber
+        forwardItem.tag = windowId
         forwardItem.isEnabled = MenuStateUtils.canMoveForward(index: index, canReorder: canReorder)
         forwardItem.image = menuIcon("chevron.up")
         menu.addItem(forwardItem)
 
         let backwardItem = NSMenuItem(
             title: L("window.move_backward"),
-            action: #selector(moveWindowBackwardByWindowNumber(_:)),
+            action: #selector(moveWindowBackwardByWindowId(_:)),
             keyEquivalent: ""
         )
         backwardItem.target = self
-        backwardItem.tag = windowNumber
+        backwardItem.tag = windowId
         backwardItem.isEnabled = MenuStateUtils.canMoveBackward(
             index: index,
             count: count,
@@ -209,11 +210,11 @@ extension AppDelegate {
 
         let toBackItem = NSMenuItem(
             title: L("window.move_to_back"),
-            action: #selector(moveWindowToBackByWindowNumber(_:)),
+            action: #selector(moveWindowToBackByWindowId(_:)),
             keyEquivalent: ""
         )
         toBackItem.target = self
-        toBackItem.tag = windowNumber
+        toBackItem.tag = windowId
         toBackItem.isEnabled = MenuStateUtils.canMoveBackward(
             index: index,
             count: count,
@@ -223,78 +224,78 @@ extension AppDelegate {
         menu.addItem(toBackItem)
     }
 
-    @objc func toggleFlipByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func toggleFlipByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.toggleFlip()
     }
 
-    @objc func showAdjustmentPanelByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func showAdjustmentPanelByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.showAdjustmentPanel()
     }
 
-    @objc func resetRotationByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func resetRotationByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.resetRotation()
     }
 
-    @objc func resetOpacityByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func resetOpacityByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.resetOpacity()
     }
 
-    @objc func resetDisplayByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func resetDisplayByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.resetDisplay()
     }
 
-    @objc func moveWindowToFrontByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func moveWindowToFrontByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         moveWindowToFront(imageWindow)
         statusItem?.menu?.cancelTracking()
     }
 
-    @objc func moveWindowForwardByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func moveWindowForwardByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         moveWindowForward(imageWindow)
         statusItem?.menu?.cancelTracking()
     }
 
-    @objc func moveWindowBackwardByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func moveWindowBackwardByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         moveWindowBackward(imageWindow)
         statusItem?.menu?.cancelTracking()
     }
 
-    @objc func moveWindowToBackByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func moveWindowToBackByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         moveWindowToBack(imageWindow)
         statusItem?.menu?.cancelTracking()
     }
 
-    @objc func closeWindowByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func closeWindowByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.closeThisWindow()
     }
 
-    @objc func removeBackgroundByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func removeBackgroundByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.removeBackground()
     }
 
-    @objc func changeImageByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func changeImageByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.changeImage()
     }
 
-    @objc func selectRegisteredImageByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag),
+    @objc func selectRegisteredImageByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag),
               let name = sender.representedObject as? String else { return }
         imageWindow.selectRegisteredImage(named: name)
     }
 
-    @objc func resetToDefaultByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func resetToDefaultByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.resetToDefault()
     }
 }

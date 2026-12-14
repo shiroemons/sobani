@@ -175,7 +175,7 @@ extension AppDelegate {
             height: checkboxSize
         )
         checkbox.state = isCustom ? .on : .off
-        checkbox.tag = imageWindow.window.windowNumber
+        checkbox.tag = imageWindow.windowId
         container.addSubview(checkbox)
 
         SliderMenuItemFactory.addSlider(
@@ -184,7 +184,7 @@ extension AppDelegate {
                 range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                 target: self,
                 action: #selector(perWindowGhostAlphaSliderChanged(_:)),
-                tag: imageWindow.window.windowNumber
+                tag: imageWindow.windowId
             ),
             to: container,
             x: checkboxX + AppConstants.ghostAlphaCheckboxTrailingGap,
@@ -204,7 +204,7 @@ extension AppDelegate {
                 range: AppConstants.opacityMin...AppConstants.opacityMax,
                 target: self,
                 action: #selector(perWindowOpacitySliderChanged(_:)),
-                tag: imageWindow.window.windowNumber
+                tag: imageWindow.windowId
             )
         )
     }
