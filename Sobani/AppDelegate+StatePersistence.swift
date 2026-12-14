@@ -57,7 +57,7 @@ extension AppDelegate {
     /// キャンセルされた後まで終了ガードが外れたままにならないようにするため。
     @objc func handleWillPowerOff() {
         powerOffRequestedAt = Date()
-        let count = persistNow(includingPending: true)
+        guard let count = persistNow(includingPending: true) else { return }
         Self.persistenceLogger.notice("willPowerOff: saved \(count, privacy: .public) window states")
     }
 
@@ -128,17 +128,27 @@ extension AppDelegate {
         }
     }
 
+    func loadInitialStates() -> [WindowState] {
+        let states = WindowStateManager.shared.loadStates()
+        if WindowStateManager.shared.isSaveBlocked {
+            NSApp.activate()
+            AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
+        }
+        return states
+    }
+
     /// 現在の状態を即時保存する。
     ///
     /// - Parameter includingPending: ペンディングキューも保存するか（終了時のみ）
     /// - Returns: 保存したウィンドウ数
     @discardableResult
-    func persistNow(includingPending: Bool) -> Int {
+    func persistNow(includingPending: Bool) -> Int? {
         persistDebouncer.cancel()
+        guard !WindowStateManager.shared.isSaveBlocked else { return nil }
         let states = persistableWindowStates()
         if states != lastPersistedStates {
+            guard WindowStateManager.shared.saveStates(states) else { return nil }
             logStates(event: "states.save", states)
-            WindowStateManager.shared.saveStates(states)
             lastPersistedStates = states
         }
         if includingPending {

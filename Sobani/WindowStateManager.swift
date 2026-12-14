@@ -323,6 +323,7 @@ final class WindowStateManager {
     static let shared = WindowStateManager()
     private let logger = Logger(category: "WindowStateManager")
     private let appSupportURL: URL?
+    private(set) var isSaveBlocked = false
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
     init(baseDirectory: URL? = nil) {
@@ -337,9 +338,10 @@ final class WindowStateManager {
     ///
     /// 非有限値などエンコードできない値は `WindowState.sanitizedForPersistence` で補正してから書き込む。
     /// - Parameter states: 保存するウィンドウ状態の配列。Z-order は配列順で表現される。
-    func saveStates(_ states: [WindowState]) {
-        guard let url = statesFileURL else { return }
-        JSONPersistence.save(
+    @discardableResult
+    func saveStates(_ states: [WindowState]) -> Bool {
+        guard !isSaveBlocked, let url = statesFileURL else { return false }
+        return JSONPersistence.save(
             WindowState.sanitizedForPersistence(states, logger: logger),
             to: url, logger: logger, errorMessage: "Failed to save window states"
         )
@@ -353,6 +355,7 @@ final class WindowStateManager {
     /// 一部だけ読み飛ばした場合は、退避後に読めた要素だけで書き直す（起動のたびに退避が増えないように）。
     /// - Returns: デコードされたウィンドウ状態の配列。
     func loadStates() -> [WindowState] {
+        isSaveBlocked = statesFileURL == nil
         guard let url = statesFileURL else { return [] }
         guard let decoded = JSONPersistence.load(
             LossyDecodableArray<WindowState>.self,
@@ -360,12 +363,15 @@ final class WindowStateManager {
             logger: logger,
             notFoundMessage: "No saved states found",
             errorMessage: "Failed to decode window states",
-            backupOnDecodeFailure: true
+            backupOnDecodeFailure: true,
+            onUnrecoverableRead: { isSaveBlocked = true }
         ) else { return [] }
         if decoded.skippedCount > 0 {
             logger.error("Skipped \(decoded.skippedCount, privacy: .public) undecodable window states")
             if JSONPersistence.backupUnreadableFile(at: url, logger: logger) != nil {
                 saveStates(decoded.elements)
+            } else {
+                isSaveBlocked = true
             }
         }
         return decoded.elements

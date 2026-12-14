@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         screenRestorationManager.loadPending()
 
-        let savedStates = WindowStateManager.shared.loadStates()
+        let savedStates = loadInitialStates()
         statesAtLaunch = savedStates
         lastPersistedStates = savedStates
         logStates(event: "states.load", savedStates)
@@ -367,8 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
             persistDebouncer.cancel()
             WindowStateManager.shared.saveStates(statesAtLaunch)
-        } else {
-            let count = persistNow(includingPending: true)
+        } else if let count = persistNow(includingPending: true) {
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
         CarbonHotkeyManager.shared.teardown()

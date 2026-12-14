@@ -425,6 +425,27 @@ import Testing
 
     // MARK: - Corrupt File Backup Tests
 
+    @Test func readFailurePreventsOverwritingUntilReload() throws {
+        let url = try #require(stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(stateManager.loadStates().isEmpty)
+        try FileManager.default.removeItem(at: url)
+        try Data("[]".utf8).write(to: url)
+        #expect(!stateManager.saveStates([makeState()]))
+        #expect(try Data(contentsOf: url) == Data("[]".utf8))
+        #expect(stateManager.loadStates().isEmpty)
+        #expect(stateManager.saveStates([makeState()]))
+    }
+
+    @Test func failedWriteCanBeRetried() throws {
+        let url = try #require(stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(!stateManager.saveStates([makeState()]))
+        try FileManager.default.removeItem(at: url)
+        #expect(stateManager.saveStates([makeState()]))
+        #expect(stateManager.loadStates() == [makeState()])
+    }
+
     /// 破損JSONで空配列が返され、元ファイルが同じ内容で退避されることを検証
     @Test func corruptedFileIsBackedUp() throws {
         let url = try #require(stateManager.statesFileURL)

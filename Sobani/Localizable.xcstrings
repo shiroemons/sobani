@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "state.save_blocked": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "保存済みの配置を読み込めないか、バックアップできませんでした。元のファイルを保護するため、今回は配置を保存しません。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sobani could not read or back up your saved positions. To protect the original file, positions will not be saved during this session." } }
+      }
+    },
     "menu.about": {
       "localizations": {
         "ja": {
