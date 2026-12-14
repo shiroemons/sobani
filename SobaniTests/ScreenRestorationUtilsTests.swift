@@ -421,6 +421,19 @@ struct ScreenRestorationUtilsScreenSearchTests {
 
     // MARK: - findTargetScreenForPending Tests
 
+    @Test func unknownDisplayPrefersSavedFrameOverCurrentOverlapOnlyWhenVisible() {
+        let screens = [mainScreen, secondaryScreen]
+        func target(x: CGFloat) -> ScreenInfo? {
+            let search = ScreenRestorationUtils.PendingScreenSearch(
+                displayID: unknownID, savedScreenFrame: secondaryScreen.frame,
+                originalRect: NSRect(x: x, y: 100, width: 200, height: 200), unknownDisplayID: unknownID
+            )
+            return ScreenRestorationUtils.findTargetScreenForPending(search, availableScreens: screens, tolerance: 100)
+        }
+        #expect(target(x: 100)?.displayID == secondaryScreen.displayID)
+        #expect(target(x: -199) == nil)
+    }
+
     @Test("findTargetScreenForPending: displayID一致で見つかる")
     func findTargetScreenForPendingByDisplayID() {
         let screens = [mainScreen, secondaryScreen]
