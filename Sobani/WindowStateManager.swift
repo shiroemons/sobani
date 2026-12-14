@@ -457,21 +457,23 @@ extension ImageWindow {
             window.makeKeyAndOrderFront(nil)
         }
 
-        imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
-        imageView.rotationAngle = adjusted.rotationAngle
+        // 登録解除後の代替画像には、元の画像に固有の加工を引き継がない。
+        let matchesImage = displayName == adjusted.imageName
+        imageView.isFlippedHorizontally = matchesImage && adjusted.isFlippedHorizontally
+        imageView.rotationAngle = matchesImage ? adjusted.rotationAngle : 0
         imageView.opacityLevel = min(max(adjusted.opacityLevel, AppConstants.opacityMin), AppConstants.opacityMax)
-        imageView.cropRect = adjusted.cropRect
+        imageView.cropRect = matchesImage ? adjusted.cropRect : nil
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
-        if !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
+        if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
             adjustWindowForRotation()
         }
 
         // AppKit resets the backing layer's affineTransform during
         // the initial window display cycle. Defer re-application
         // to the next run loop so the transform sticks.
-        if adjusted.isFlippedHorizontally
-            || !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
+        if imageView.isFlippedHorizontally
+            || !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
             DispatchQueue.main.async { @Sendable [weak self] in
                 MainActor.assumeIsolated {
                     self?.imageView.needsLayout = true

@@ -48,6 +48,14 @@ import Testing
 
     // MARK: - Multiple States Tests
 
+    @Test func countsEachReferencingLayoutOnce() {
+        let image = makeState(imageName: "cat.png")
+        #expect(presetManager.savePreset(name: "A", states: [image, image]))
+        #expect(presetManager.savePreset(name: "B", states: [image]))
+        #expect(presetManager.countPresets(using: "cat.png") == 2)
+        #expect(presetManager.countPresets(using: "dog.png") == 0)
+    }
+
     @Test func undoDoesNotOverwriteReusedName() throws {
         #expect(presetManager.savePreset(name: "Work/Home", states: [makeState()]))
         let original = try #require(presetManager.loadPreset(named: "Work/Home"))

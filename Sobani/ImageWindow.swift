@@ -304,7 +304,18 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        guard ImageManager.shared.removeRegisteredImage(named: name) else { return }
+        let count = delegate?.allImageWindows.filter { $0.displayName == name }.count ?? 0
+        NSApp.activate()
+        let alert = AlertFactory.confirmation(
+            messageText: L("registered_images.delete_confirm_title"),
+            informativeText: AlertFactory.imageDeletionMessage(name: name, windowCount: count),
+            okTitle: L("registered_images.delete")
+        )
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard ImageManager.shared.removeRegisteredImage(named: name) else {
+            AlertFactory.showImageDeletionError()
+            return
+        }
         delegate?.imageWindowDidDeleteImage(named: name)
     }
 

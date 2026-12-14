@@ -162,6 +162,12 @@ final class LayoutPresetManager {
         )
     }
 
+    func countPresets(using imageName: String) -> Int {
+        loadPresets().filter { preset in
+            preset.states.contains { $0.imageName == imageName }
+        }.count
+    }
+
     @discardableResult
     func deletePreset(named name: String) -> Bool {
         guard let url = presetFileURL(for: name), loadPreset(named: name)?.name == name else { return false }

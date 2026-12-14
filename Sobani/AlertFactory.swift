@@ -4,6 +4,17 @@ import AppKit
 
 @MainActor
 enum AlertFactory {
+    static func imageDeletionMessage(name: String, windowCount: Int) -> String {
+        String(
+            format: L("registered_images.delete_usage"),
+            name, windowCount, LayoutPresetManager.shared.countPresets(using: name)
+        )
+    }
+
+    static func showImageDeletionError() {
+        make(style: .warning, messageText: L("registered_images.delete_failed")).runModal()
+    }
+
     static func showLayoutError() {
         NSApp.activate()
         make(style: .warning, messageText: L("layout.operation_failed")).runModal()

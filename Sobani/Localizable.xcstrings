@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "registered_images.delete_usage": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "「%1$@」を削除しますか？ 使用中のウィンドウは%2$d枚、参照するレイアウトは%3$d件です。削除後はデフォルト画像が表示されます。再登録すると同名の画像が使われます。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Delete “%1$@”? It is used by %2$d window(s) and %3$d layout(s). The default image will appear until an image with the same name is registered." } }
+      }
+    },
+    "registered_images.delete_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "登録画像を削除できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not delete the registered image." } }
+      }
+    },
     "layout.operation_failed": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "レイアウトを変更できませんでした。名前の重複と保存先を確認してください。" } },

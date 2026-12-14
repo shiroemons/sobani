@@ -35,11 +35,7 @@ struct RegisteredImagesView: View {
             }
         } message: { name in
             let count = viewModel.windowCountUsingImage(named: name)
-            if count > 0 {
-                Text(String(format: L("registered_images.delete_in_use_warning"), count))
-            } else {
-                Text(L("registered_images.delete_confirm"))
-            }
+            Text(AlertFactory.imageDeletionMessage(name: name, windowCount: count))
         }
     }
 
