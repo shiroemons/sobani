@@ -127,8 +127,17 @@ extension ManagementPanelViewModel {
     }
 
     func duplicateWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        appDelegate?.createNewWindow(imageName: imageWindow.displayName)
+        guard let appDelegate, let imageWindow = findImageWindow(by: windowId) else { return }
+        let screens = ScreenInfo.current()
+        let source = WindowStateManager.captureState(from: imageWindow, screens: screens)
+        var copy = source.withPosition(
+            originX: source.originX + 20, originY: source.originY - 20, displayAnchor: nil
+        )
+        copy.windowId = appDelegate.issueWindowId()
+        copy.isHidden = false
+        let duplicate = appDelegate.createImageWindow(from: copy)
+        duplicate.restore(from: copy, screens: screens)
+        appDelegate.addImageWindow(duplicate)
     }
 
     func centerWindow(windowId: Int) {

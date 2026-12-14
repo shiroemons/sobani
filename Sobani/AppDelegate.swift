@@ -304,9 +304,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ///
     /// - Parameter imageName: 表示する画像名。`nil` または読み込めない名前の場合はデフォルト画像を使用する。
     func createNewWindow(imageName: String? = nil) {
-        if areWindowsHidden {
-            setWindowsHidden(false)
-        }
         let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName)
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
