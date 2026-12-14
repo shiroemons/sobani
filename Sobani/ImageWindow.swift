@@ -295,7 +295,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     @discardableResult
     func selectRegisteredImage(named name: String, in manager: ImageManager = .shared) -> Bool {
         guard let resolved = manager.registeredImage(named: name) else { return false }
-        if displayName == resolved.displayName, (imageView.originalImage ?? imageView.image) === resolved.image {
+        if displayName == resolved.displayName, imageView.sourceImage === resolved.image {
             return true
         }
         displayName = resolved.displayName
@@ -494,18 +494,9 @@ extension ImageWindow: FloatingMenuDelegate {
 
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
-        guard !isRemovingBackground, !isEditingCrop else { return }
+        guard !isRemovingBackground, !isEditingCrop, let sourceImage = imageView.sourceImage else { return }
         let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full)
         controller.delegate = self
-
-        let sourceImage: NSImage
-        if let original = imageView.originalImage {
-            sourceImage = original
-        } else if let current = imageView.image {
-            sourceImage = current
-        } else {
-            return
-        }
 
         controller.show(image: sourceImage, near: window)
         cropEditorController = controller

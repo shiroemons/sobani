@@ -459,7 +459,8 @@ extension ImageWindow {
     @discardableResult
     func restore(
         from state: WindowState,
-        screens: [ScreenInfo] = ScreenInfo.current()
+        screens: [ScreenInfo] = ScreenInfo.current(),
+        reusingCropFrom source: DraggableImageView? = nil
     ) -> WindowState.RestoreResolution? {
         isApplyingState = true
         defer { isApplyingState = false }
@@ -493,7 +494,7 @@ extension ImageWindow {
         imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
         imageView.rotationAngle = adjusted.rotationAngle
         applyOpacity(adjusted.opacityLevel)
-        imageView.restoreCrop(adjusted.cropRect)
+        imageView.restoreCrop(adjusted.cropRect, reusing: source)
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
         if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {

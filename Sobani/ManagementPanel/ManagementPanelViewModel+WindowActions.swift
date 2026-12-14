@@ -109,16 +109,19 @@ extension ManagementPanelViewModel {
     }
 
     func duplicateWindow(windowId: Int) {
-        guard let appDelegate, let imageWindow = findImageWindow(by: windowId) else { return }
-        let screens = ScreenInfo.current()
-        let source = WindowStateManager.captureState(from: imageWindow, screens: screens)
+        guard let appDelegate, let imageWindow = findImageWindow(by: windowId),
+              let image = imageWindow.imageView.sourceImage else { return }
+        let source = WindowStateManager.captureState(from: imageWindow, displayAnchor: nil)
         var copy = source.withPosition(
             originX: source.originX + 20, originY: source.originY - 20, displayAnchor: nil
         )
         copy.windowId = appDelegate.issueWindowId()
         copy.isHidden = false
-        let duplicate = appDelegate.createImageWindow(from: copy)
-        duplicate.restore(from: copy, screens: screens)
+        // 同名の登録画像が差し替わっていても、複製元と同じ内容を表示する。
+        let duplicate = appDelegate.makeImageWindow(
+            image: image, displayName: copy.imageName, windowId: copy.windowId
+        )
+        duplicate.restore(from: copy, reusingCropFrom: imageWindow.imageView)
         appDelegate.addImageWindows([duplicate])
     }
 

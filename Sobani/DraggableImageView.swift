@@ -62,6 +62,7 @@ final class DraggableImageView: NSImageView {
     // 復元時に描画できなかった範囲は、実表示には使わず再保存と再編集のために残す。
     private var unrenderedCrop: CropRect?
     var savedCrop: CropRect? { cropRect ?? unrenderedCrop }
+    var sourceImage: NSImage? { originalImage ?? image }
     private(set) var originalImage: NSImage? {
         didSet { cachedSourceHasAlpha = nil }
     }
@@ -231,9 +232,15 @@ final class DraggableImageView: NSImageView {
 
     // MARK: - Crop Support
 
-    func restoreCrop(_ crop: CropRect?) {
+    func restoreCrop(_ crop: CropRect?, reusing source: DraggableImageView?) {
         resetCrop()
-        guard let crop, !applyCrop(crop) else { return }
+        guard let crop else { return }
+        if let source, source.cropRect == crop, let original = source.originalImage,
+           image === original, let rendered = source.image {
+            setRenderedCrop(crop, original: original, rendered: rendered)
+            return
+        }
+        guard !applyCrop(crop) else { return }
         unrenderedCrop = crop
         if let size = image?.size, size.width > 0, size.height > 0 {
             aspectRatio = size.width / size.height
@@ -242,7 +249,7 @@ final class DraggableImageView: NSImageView {
 
     @discardableResult
     func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
-        guard let original = source ?? originalImage ?? image else { return false }
+        guard let original = source ?? sourceImage else { return false }
         if crop.isEffectivelyEqual(to: .full) {
             if source != nil {
                 replaceImage(original)
@@ -260,19 +267,23 @@ final class DraggableImageView: NSImageView {
             logger.error("CropImageProcessor.applyFullCrop returned nil")
             return false
         }
+        let croppedImage = NSImage(
+            cgImage: croppedCG,
+            size: NSSize(width: croppedCG.width, height: croppedCG.height))
+        setRenderedCrop(crop, original: original, rendered: croppedImage)
+        return true
+    }
+
+    private func setRenderedCrop(_ crop: CropRect, original: NSImage, rendered: NSImage) {
         // 描画に成功するまでは、直前のクロップと元画像を一緒に保つ。
         originalImage = original
         unrenderedCrop = nil
         cropRect = crop
-        let croppedImage = NSImage(
-            cgImage: croppedCG,
-            size: NSSize(width: croppedCG.width, height: croppedCG.height))
-        image = croppedImage
-        if CGFloat(croppedCG.height) > 0 {
-            aspectRatio = CGFloat(croppedCG.width) / CGFloat(croppedCG.height)
+        image = rendered
+        if rendered.size.height > 0 {
+            aspectRatio = rendered.size.width / rendered.size.height
         }
         needsDisplay = true
-        return true
     }
 
     /// 表示する画像そのものを差し替える（画像変更・ドロップ・デフォルトに戻す等）。

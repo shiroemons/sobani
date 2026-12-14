@@ -13,7 +13,7 @@ extension ImageWindow {
     func removeBackground(completion: (@MainActor @Sendable () -> Void)?) {
         guard !isRemovingBackground, !isEditingCrop else { return }
         // クロップ済みの表示画像ではなく元画像を処理する（クロップは結果に再適用する）
-        guard let sourceImage = imageView.originalImage ?? imageView.image else { return }
+        guard let sourceImage = imageView.sourceImage else { return }
         isRemovingBackground = true
         let token = UUID()
         backgroundRemovalToken = token
@@ -24,7 +24,7 @@ extension ImageWindow {
             self.backgroundRemovalRequest = nil
             self.hideSpinner()
             self.isRemovingBackground = false
-            guard let sourceImage, (self.imageView.originalImage ?? self.imageView.image) === sourceImage else {
+            guard let sourceImage, self.imageView.sourceImage === sourceImage else {
                 Self.backgroundRemovalLogger.notice("Discarded stale background removal result")
                 return
             }

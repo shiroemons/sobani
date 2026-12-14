@@ -437,6 +437,34 @@ import Testing
 /// 管理パネルからの削除でアプリが終了するか（確認が必要か）の判定を検証するテスト
 @Suite struct ManagementPanelDeletionTests {
 
+    @Test @MainActor func duplicateSharesDisplayedPixelsButCanResetCropIndependently() throws {
+        let delegate = AppDelegate()
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 80)
+        let original = delegate.makeImageWindow(
+            image: image, displayName: "\(UUID().uuidString).png", windowId: delegate.issueWindowId()
+        )
+        delegate.zOrderedWindows = [original]
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(original.imageView.applyCrop(crop))
+        let rendered = try #require(original.imageView.image)
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.duplicateWindow(windowId: original.windowId)
+        let copy = try #require(delegate.zOrderedWindows.first)
+        try #require(copy !== original)
+        #expect(copy.displayName == original.displayName)
+        #expect(copy.imageView.originalImage === image)
+        #expect(copy.imageView.image === rendered)
+        #expect(copy.imageView.cropRect == crop)
+        #expect(copy.imageView.aspectRatio == original.imageView.aspectRatio)
+
+        model.resetDisplay(windowId: copy.windowId)
+        #expect(copy.imageView.image === image)
+        #expect(copy.imageView.savedCrop == nil)
+        #expect(original.imageView.image === rendered)
+        #expect(original.imageView.savedCrop == crop)
+    }
+
     @Test @MainActor func duplicatePreservesEditsAndOnlyShowsCopy() throws {
         let delegate = AppDelegate()
         let state = WindowState(
