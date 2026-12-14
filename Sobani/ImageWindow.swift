@@ -32,12 +32,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     var isApplyingState = false
     private(set) var adjustmentPanelController: AdjustmentPanelController?
     var spinnerOverlay: NSProgressIndicator?
-    var isRemovingBackground = false
+    var isRemovingBackground = false {
+        didSet { notifyStateDidChange(.editing) }
+    }
     var backgroundRemovalToken = UUID()
     /// 背景除去を実行できるか（処理中でなく、元画像がまだ透過を含まない）
     var isRemoveBackgroundAvailable: Bool {
-        !isRemovingBackground && !imageView.sourceImageHasAlpha()
+        !isRemovingBackground && !isEditingCrop && !imageView.sourceImageHasAlpha()
     }
+    var isEditingCrop: Bool { cropEditorController?.isVisible == true }
     /// ゴーストモードの状態。有効時は `ignoresMouseEvents = true` になり、imageView の alpha は
     /// `opacityLevel × effectiveGhostAlpha`（ウィンドウ個別の値、なければ共通設定）になる。
     /// 無効化時は alpha がウィンドウ固有の `opacityLevel` に戻る（1.0 ではない）。
@@ -76,7 +79,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
         let container = RotatableContainer(frame: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
         container.wantsLayer = true
-        container.autoresizesSubviews = false
         container.addSubview(imageView)
         window.contentView = container
 
@@ -464,6 +466,7 @@ extension ImageWindow: FloatingMenuDelegate {
             floatingMenuController?.delegate = self
         }
         floatingMenuController?.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
+        floatingMenuController?.isCropEnabled = !isRemovingBackground
         let windowPoint = window.convertPoint(fromScreen: screenPoint)
         floatingMenuController?.currentOpacity = imageView.opacityLevel
         floatingMenuController?.show(at: windowPoint, in: window)
@@ -487,7 +490,7 @@ extension ImageWindow: FloatingMenuDelegate {
 
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
-        guard cropEditorController?.isVisible != true else { return }
+        guard !isRemovingBackground, !isEditingCrop else { return }
         let controller = CropEditorPanelController(cropRect: imageView.cropRect ?? .full)
         controller.delegate = self
 
@@ -502,6 +505,7 @@ extension ImageWindow: CropEditorPanelDelegate {
 
         controller.show(image: sourceImage, near: window)
         cropEditorController = controller
+        notifyStateDidChange(.editing)
     }
 
     @objc func enterCropModeAction() {
@@ -533,7 +537,10 @@ extension ImageWindow: CropEditorPanelDelegate {
         adjustWindowForRotation(imageSize: NSSize(width: round(newSize.width), height: round(newSize.height)))
     }
 
-    func cropEditorDidCancel(_ editor: CropEditorPanelController) { cropEditorController = nil }
+    func cropEditorDidCancel(_ editor: CropEditorPanelController) {
+        cropEditorController = nil
+        notifyStateDidChange(.editing)
+    }
 }
 
 // MARK: - Adjustment Panel Delegate

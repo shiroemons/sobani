@@ -21,6 +21,7 @@ extension ManagementPanelViewModel {
         let customGhostAlpha: CGFloat?
         let effectiveGhostAlpha: CGFloat
         let isRemoveBackgroundEnabled: Bool
+        let isRemovingBackground: Bool
         let originX: CGFloat
         let originY: CGFloat
         let width: CGFloat
@@ -50,6 +51,7 @@ extension ManagementPanelViewModel {
                 && abs(lhs.effectiveGhostAlpha - rhs.effectiveGhostAlpha) < tol
                 && lhs.cropRect == rhs.cropRect
                 && lhs.isRemoveBackgroundEnabled == rhs.isRemoveBackgroundEnabled
+                && lhs.isRemovingBackground == rhs.isRemovingBackground
                 && abs(lhs.originX - rhs.originX) < tol
                 && abs(lhs.originY - rhs.originY) < tol
                 && abs(lhs.width - rhs.width) < tol

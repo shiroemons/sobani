@@ -116,6 +116,7 @@ final class ManagementPanelViewModel {
                 customGhostAlpha: imageWindow.customGhostAlpha,
                 effectiveGhostAlpha: imageWindow.effectiveGhostAlpha,
                 isRemoveBackgroundEnabled: imageWindow.isRemoveBackgroundAvailable,
+                isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,
                 originY: imageFrame.minY,
                 width: imageFrame.width,

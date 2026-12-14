@@ -106,7 +106,7 @@ final class BackgroundRemovalManager: @unchecked Sendable {
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try handler.perform([request])
 
-        guard let observation = request.results?.first else {
+        guard let observation = request.results?.first, !observation.allInstances.isEmpty else {
             throw BackgroundRemovalError.noForegroundDetected
         }
 

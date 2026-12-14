@@ -472,6 +472,7 @@ extension AppDelegate {
     @objc private func handleWindowStateChange(_ notification: Notification) {
         if let raw = notification.userInfo?[AppConstants.notificationTriggerKey] as? String,
            let trigger = AppConstants.SnapshotTrigger(rawValue: raw) {
+            guard trigger != .editing else { return }
             pendingSnapshotTriggers.insert(trigger)
             if Self.userGeometryTriggers.contains(trigger), let imageWindow = notification.object as? ImageWindow {
                 releaseAutomaticRestoration(windowId: imageWindow.windowId)

@@ -322,6 +322,7 @@ enum AppConstants {
         // imageWindowStateDidChange 経由
         case position
         case image
+        case editing
         case size
         case flip
         case opacity

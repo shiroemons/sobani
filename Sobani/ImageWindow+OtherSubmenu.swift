@@ -59,6 +59,7 @@ extension ImageWindow {
         )
         cropItem.tag = MenuItemTag.cropImage.rawValue
         cropItem.target = self
+        cropItem.isEnabled = !isRemovingBackground
         cropItem.image = SFSymbolUtils.icon("crop")
         otherSubmenu.addItem(cropItem)
 

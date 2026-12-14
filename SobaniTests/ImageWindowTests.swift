@@ -282,6 +282,14 @@ struct ImageWindowNotificationTests {
         }
     }
 
+    @Test func backgroundRemovalBlocksCropEditor() {
+        let window = ImageWindow(image: NSImage(size: NSSize(width: 10, height: 10)))
+        window.isRemovingBackground = true
+        window.enterCropMode()
+        #expect(!window.isEditingCrop)
+        #expect(!window.isRemoveBackgroundAvailable)
+    }
+
     @Test("サイズ変更時に状態変更通知が送られる")
     func sizeChangePostsStateNotification() {
         let image = NSImage(size: NSSize(width: 10, height: 10))
