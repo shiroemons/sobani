@@ -4,21 +4,6 @@ import Cocoa
 
 extension AppDelegate {
 
-    /// 画像名を解決する。デフォルト画像名と一致する場合、または登録画像が存在しない場合はデフォルトにフォールバックする。
-    nonisolated static func resolveImageName(
-        _ imageName: String,
-        defaultImageName: String,
-        registeredImageExists: Bool
-    ) -> (resolvedName: String, isDefault: Bool) {
-        if imageName == defaultImageName {
-            return (defaultImageName, true)
-        } else if registeredImageExists {
-            return (imageName, false)
-        } else {
-            return (defaultImageName, true)
-        }
-    }
-
     /// WindowState から ImageWindow を生成・設定して返す共通ファクトリメソッド。
     /// restore(from:) は呼び出さないため、呼び出し側で必要に応じて呼び出すこと。
     /// - Parameters:
@@ -55,8 +40,20 @@ extension AppDelegate {
 
     /// 新しいウィンドウ ID を払い出す
     func issueWindowId() -> Int {
-        defer { nextWindowId += 1 }
-        return nextWindowId
+        let issued = nextWindowId
+        if issued == Int(Int32.max) {
+            reservedWindowIds = Set(zOrderedWindows.map(\.windowId))
+        }
+        nextWindowId = Self.nextAvailableId(after: issued, excluding: reservedWindowIds)
+        return issued
+    }
+
+    private nonisolated static func nextAvailableId(after previous: Int, excluding reserved: Set<Int>) -> Int {
+        var candidate = previous
+        repeat {
+            candidate = candidate == Int(Int32.max) ? 1 : candidate + 1
+        } while reserved.contains(candidate)
+        return candidate
     }
 
     /// 旧形式・重複・不正な ID を置き換える。通常の ID は先に出現したものを維持する。
@@ -70,15 +67,15 @@ extension AppDelegate {
     ) -> (assignments: [(oldIndex: Int, newId: Int)], nextId: Int) {
         // 壊れた保存値でも次の ID を安全に払い出せるだけの余地を確保する。
         let validIDs = 1...Int(Int32.max)
-        let maxExistingId = existingIds.filter { validIDs.contains($0) }.max() ?? 0
-        var currentId = maxExistingId + 1
+        let reserved = Set(existingIds.filter { validIDs.contains($0) && $0 != legacyId })
+        var currentId = nextAvailableId(after: reserved.max() ?? 0, excluding: reserved)
         var assignments: [(oldIndex: Int, newId: Int)] = []
         var seen: Set<Int> = []
 
         for (index, windowId) in existingIds.enumerated() {
             if windowId != legacyId, validIDs.contains(windowId), seen.insert(windowId).inserted { continue }
             assignments.append((oldIndex: index, newId: currentId))
-            currentId += 1
+            currentId = nextAvailableId(after: currentId, excluding: reserved)
         }
 
         return (assignments, currentId)

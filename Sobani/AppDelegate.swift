@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         !zOrderedWindows.isEmpty && zOrderedWindows.allSatisfy(\.isHidden)
     }
     var nextWindowId: Int = 1
+    var reservedWindowIds: Set<Int> = []
     let screenRestorationManager = ScreenRestorationManager()
     var screenChangeDebounceTimer: Timer?
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
@@ -104,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 states[assignment.oldIndex].windowId = assignment.newId
             }
             nextWindowId = migrationResult.nextId
+            reservedWindowIds = Set(states.lazy.map(\.windowId).filter { $0 >= migrationResult.nextId })
             logStates(event: "states.load", states)
 
             restoreWindows(states)
