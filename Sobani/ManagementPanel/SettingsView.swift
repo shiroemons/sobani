@@ -1,3 +1,4 @@
+import Combine
 import ServiceManagement
 import SwiftUI
 
@@ -10,11 +11,12 @@ struct SettingsView: View {
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
     @State private var currentLanguage = LanguageManager.shared.currentLanguage
-    @State private var hotkeySettingsVersion = 0
+    @State private var areHotkeysEnabled = HotkeySettings.shared.isEnabled
+    @State private var hotkeyBindings: [AppDelegate.HotkeyBinding] = []
+    @State private var hotkeyLabels: [AppDelegate.KeyboardAction: String] = [:]
     @State private var recordingAction: AppDelegate.KeyboardAction?
     @State private var hasDuplicateHotkeys = false
     @State private var hasNonDefaultHotkeys = false
-    @State private var hotkeyDebounceTask: Task<Void, Never>?
     @State private var canCheckForUpdates = false
 
     var body: some View {
@@ -23,7 +25,6 @@ struct SettingsView: View {
             ghostModeSection
             appearanceSection
             hotkeySection
-                .id(hotkeySettingsVersion)
             updateSection
         }
         .formStyle(.grouped)
@@ -37,15 +38,21 @@ struct SettingsView: View {
             syncSettingsFromStorage()
             updateHotkeyState()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            syncSettingsFromStorage()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            syncSettingsFromStorage()
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: KeyCodeMapper.inputSourceDidChange)
+            .receive(on: RunLoop.main)) { _ in
+            updateHotkeyState()
+        }
         .onDisappear {
-            // 保留中のデバウンスまたは録音状態があれば、画面離脱時に確実にホットキー再登録を反映する
-            let needsNotify = hotkeyDebounceTask != nil || recordingAction != nil
-            hotkeyDebounceTask?.cancel()
-            hotkeyDebounceTask = nil
+            guard recordingAction != nil else { return }
             recordingAction = nil
-            if needsNotify {
-                NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
-            }
+            notifyHotkeySettingsChanged()
         }
     }
 
@@ -63,6 +70,8 @@ struct SettingsView: View {
         if currentTheme != savedTheme { currentTheme = savedTheme }
         let savedLanguage = LanguageManager.shared.currentLanguage
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
+        let savedHotkeyEnabled = HotkeySettings.shared.isEnabled
+        if areHotkeysEnabled != savedHotkeyEnabled { areHotkeysEnabled = savedHotkeyEnabled }
     }
 
     // MARK: - General
@@ -162,9 +171,9 @@ struct SettingsView: View {
         Section(L("management.hotkey_section")) {
             Toggle(L("management.hotkey_enabled"), isOn: hotkeyEnabledBinding())
 
-            if HotkeySettings.isEnabled {
-                ForEach(AppDelegate.KeyboardAction.allCases, id: \.self) { action in
-                    hotkeyRow(action: action)
+            if areHotkeysEnabled {
+                ForEach(hotkeyBindings, id: \.action) { binding in
+                    hotkeyRow(binding: binding)
                 }
 
                 if hasDuplicateHotkeys {
@@ -173,11 +182,10 @@ struct SettingsView: View {
                         systemImage: "exclamationmark.triangle"
                     )
                     .foregroundStyle(.red)
-                } else {
-                    ForEach(CarbonHotkeyManager.shared.failedActions, id: \.self) { action in
-                        Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                    }
+                }
+                ForEach(CarbonHotkeyManager.shared.failedActions, id: \.self) { action in
+                    Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
                 }
 
                 if hasNonDefaultHotkeys {
@@ -185,7 +193,7 @@ struct SettingsView: View {
                         Spacer()
                         Button {
                             recordingAction = nil
-                            HotkeySettings.resetAllToDefaults()
+                            HotkeySettings.shared.resetAllToDefaults()
                             notifyHotkeySettingsChanged()
                         } label: {
                             Label(
@@ -202,14 +210,15 @@ struct SettingsView: View {
         }
     }
 
-    private func hotkeyRow(action: AppDelegate.KeyboardAction) -> some View {
-        HStack {
+    private func hotkeyRow(binding: AppDelegate.HotkeyBinding) -> some View {
+        let action = binding.action
+        return HStack {
             Text(action.label)
             Spacer()
-            if !HotkeySettings.isDefault(for: action) {
+            if !HotkeySettings.isDefault(binding) {
                 Button {
                     recordingAction = nil
-                    HotkeySettings.resetToDefault(for: action)
+                    HotkeySettings.shared.resetToDefault(for: action)
                     notifyHotkeySettingsChanged()
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
@@ -217,23 +226,22 @@ struct SettingsView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help(L("management.hotkey_reset_default"))
+                .accessibilityLabel(L("management.hotkey_reset_default"))
             }
             HotkeyRecorderButton(
-                keyCode: HotkeySettings.keyCode(for: action),
-                modifiers: HotkeySettings.modifiers(for: action),
+                shortcutLabel: hotkeyLabels[action, default: ""],
+                actionLabel: action.label,
                 isRecording: recordingBinding(for: action),
                 onCapture: { code, mods in
-                    HotkeySettings.setKeyCode(code, for: action)
-                    HotkeySettings.setModifiers(mods, for: action)
-                    notifyHotkeySettingsChanged(immediate: true)
+                    HotkeySettings.shared.setKeyCode(code, for: action)
+                    HotkeySettings.shared.setModifiers(mods, for: action)
+                    notifyHotkeySettingsChanged()
                 },
                 onStartRecording: {
-                    hotkeyDebounceTask?.cancel()
-                    hotkeyDebounceTask = nil
                     CarbonHotkeyManager.shared.unregisterAll()
                 },
                 onCancelRecording: {
-                    NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
+                    notifyHotkeySettingsChanged()
                 }
             )
         }
@@ -253,45 +261,33 @@ struct SettingsView: View {
     }
 
     private func updateHotkeyState() {
-        let shortcuts = AppDelegate.KeyboardAction.allCases.map { action in
-            (
-                keyCode: HotkeySettings.keyCode(for: action),
-                modifiers: HotkeySettings.modifiers(for: action)
-            )
-        }
+        let bindings = HotkeySettings.shared.buildConfig().bindings
+        hotkeyBindings = bindings
+        let shortcuts = bindings.map { (keyCode: $0.keyCode, modifiers: $0.modifiers) }
         hasDuplicateHotkeys = HotkeyInputValidator.containsDuplicates(shortcuts)
-        hasNonDefaultHotkeys = AppDelegate.KeyboardAction.allCases.contains {
-            !HotkeySettings.isDefault(for: $0)
-        }
+        hasNonDefaultHotkeys = bindings.contains { !HotkeySettings.isDefault($0) }
+        hotkeyLabels = Dictionary(uniqueKeysWithValues: bindings.map { binding in
+            (binding.action, KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers))
+        })
     }
 
     // MARK: - Hotkey Bindings
 
     private func hotkeyEnabledBinding() -> Binding<Bool> {
         Binding(
-            get: { HotkeySettings.isEnabled },
+            get: { areHotkeysEnabled },
             set: { newValue in
                 recordingAction = nil
-                HotkeySettings.isEnabled = newValue
+                areHotkeysEnabled = newValue
+                HotkeySettings.shared.isEnabled = newValue
                 notifyHotkeySettingsChanged()
             }
         )
     }
 
-    private func notifyHotkeySettingsChanged(immediate: Bool = false) {
-        hotkeySettingsVersion += 1
+    private func notifyHotkeySettingsChanged() {
         updateHotkeyState()
-        hotkeyDebounceTask?.cancel()
-        hotkeyDebounceTask = nil
-        if immediate {
-            NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
-            return
-        }
-        hotkeyDebounceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
-        }
+        NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
     }
 
     // MARK: - Update

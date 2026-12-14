@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import Sobani
 
@@ -316,7 +317,7 @@ struct MenuStateUtilsTests {
             screenName: "Built-in Display"
         )
         #expect(info.leftText == "1: character (#1)")
-        #expect(info.rightText == "[1920\u{00d7}1080] Built-in Display")
+        #expect(info.rightText == "[\(FormatUtils.formatDimensions(width: 1920, height: 1080))] Built-in Display")
     }
 
     @Test("buildWindowInfoText: 異なるパラメータでの生成")
@@ -329,7 +330,7 @@ struct MenuStateUtilsTests {
             screenName: "外部ディスプレイ"
         )
         #expect(info.leftText == "3: zundamon (#5)")
-        #expect(info.rightText == "[800\u{00d7}600] 外部ディスプレイ")
+        #expect(info.rightText == "[\(FormatUtils.formatDimensions(width: 800, height: 600))] 外部ディスプレイ")
     }
 
     @Test("buildWindowInfoText: 特殊文字を含むdisplayName")
@@ -342,7 +343,7 @@ struct MenuStateUtilsTests {
             screenName: "画面1"
         )
         #expect(info.leftText == "1: キャラ (2024) (#1)")
-        #expect(info.rightText == "[500\u{00d7}500] 画面1")
+        #expect(info.rightText == "[\(FormatUtils.formatDimensions(width: 500, height: 500))] 画面1")
     }
 
     @Test("buildWindowInfoText: 大きなwindowId")
@@ -355,7 +356,81 @@ struct MenuStateUtilsTests {
             screenName: "Monitor"
         )
         #expect(info.leftText == "100: test (#9999)")
-        #expect(info.rightText == "[3840\u{00d7}2160] Monitor")
+        #expect(info.rightText == "[\(FormatUtils.formatDimensions(width: 3840, height: 2160))] Monitor")
+    }
+
+}
+
+@Suite @MainActor struct StatusBarMenuTests {
+    @Test func summarySeparatesHiddenGhostsFromVisibleBadges() {
+        var summary = MenuStateUtils.WindowSummary()
+        #expect(!summary.allHidden)
+        summary.include(isHidden: true, isGhosted: true, angle: 0, opacity: 1)
+        #expect(summary.allHidden)
+        #expect(summary.hasGhostedWindows)
+        #expect(summary.visibleGhostCount == 0)
+        summary.include(isHidden: false, isGhosted: false, angle: 45, opacity: 0.5)
+        #expect(!summary.allHidden)
+        #expect(summary.visibleCount == 1)
+        #expect(summary.canResetRotation)
+        #expect(summary.canResetOpacity)
+    }
+
+    @Test func bulkResetMenuRetainsDisabledItemsAfterValidation() throws {
+        let delegate = AppDelegate()
+        var summary = MenuStateUtils.WindowSummary()
+        summary.include(isHidden: false, isGhosted: true, angle: 0, opacity: 1)
+        let parent = delegate.buildBulkResetMenuItem(summary: summary)
+        let submenu = try #require(parent.submenu)
+        submenu.update()
+        let enabled = submenu.items.filter { !$0.isSeparatorItem }.map(\.isEnabled)
+        #expect(parent.isEnabled)
+        #expect(enabled == [false, false, true])
+    }
+
+    @Test func menuLoadsRegisteredImagesOnlyForTheOpenedSubmenu() throws {
+        let delegate = AppDelegate()
+        let window = ImageWindow(image: NSImage(size: NSSize(width: 100, height: 100)))
+        window.windowId = 73
+        window.displayName = "first.png"
+        delegate.zOrderedWindows = [window]
+        let actions = delegate.buildWindowActionsSubmenu(for: window, visibleIndex: 0, visibleCount: 1)
+        let parent = try #require(actions.item(withMenuTag: .changeImageSubmenu))
+        let submenu = try #require(parent.submenu)
+        #expect(submenu.items.count == 1)
+        #expect(submenu.items.allSatisfy { $0.representedObject == nil })
+
+        delegate.updateWindowChangeImageMenu(submenu, imageNames: { ["first.png", "second.png"] })
+        let images = submenu.items.filter { $0.representedObject is String }
+        #expect(images.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
+        #expect(images.map(\.tag) == [73, 73])
+        #expect(images.map(\.state) == [.on, .off])
+
+        window.setHidden(true)
+        delegate.updateWindowChangeImageMenu(submenu, imageNames: {
+            Issue.record("非表示ウィンドウの登録画像を評価しました")
+            return []
+        })
+        #expect(submenu.items.isEmpty)
+    }
+
+    @Test func bulkResetOnlyChangesWindowsOutsideTolerance() {
+        let delegate = AppDelegate()
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let withinTolerance = ImageWindow(image: image)
+        let outsideTolerance = ImageWindow(image: image)
+        withinTolerance.imageView.rotationAngle = 359.999
+        withinTolerance.imageView.opacityLevel = 0.995
+        outsideTolerance.imageView.rotationAngle = 45
+        outsideTolerance.imageView.opacityLevel = 0.5
+        delegate.zOrderedWindows = [withinTolerance, outsideTolerance]
+
+        delegate.resetAllRotations()
+        delegate.resetAllOpacity()
+        #expect(withinTolerance.imageView.rotationAngle == 359.999)
+        #expect(withinTolerance.imageView.opacityLevel == 0.995)
+        #expect(outsideTolerance.imageView.rotationAngle == 0)
+        #expect(outsideTolerance.imageView.opacityLevel == 1)
     }
 
 }

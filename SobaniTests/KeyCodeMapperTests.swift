@@ -10,22 +10,22 @@ import Testing
 
     /// アルファベットキーコードが正しい表示名に変換されることを検証
     @Test func displayName_letterKeys() {
-        #expect(KeyCodeMapper.displayName(for: 0) == "A")   // kVK_ANSI_A = 0
-        #expect(KeyCodeMapper.displayName(for: 4) == "H")   // kVK_ANSI_H = 4
-        #expect(KeyCodeMapper.displayName(for: 5) == "G")   // kVK_ANSI_G = 5
-        #expect(KeyCodeMapper.displayName(for: 46) == "M")  // kVK_ANSI_M = 46
+        #expect(KeyCodeMapper.displayName(for: 0, layoutCharacter: { _ in nil }) == "A")
+        #expect(KeyCodeMapper.displayName(for: 4, layoutCharacter: { _ in nil }) == "H")
+        #expect(KeyCodeMapper.displayName(for: 5, layoutCharacter: { _ in nil }) == "G")
+        #expect(KeyCodeMapper.displayName(for: 46, layoutCharacter: { _ in nil }) == "M")
     }
 
     /// 数字キーコードが正しい表示名に変換されることを検証
     @Test func displayName_numberKeys() {
-        #expect(KeyCodeMapper.displayName(for: 29) == "0")  // kVK_ANSI_0 = 29
-        #expect(KeyCodeMapper.displayName(for: 18) == "1")  // kVK_ANSI_1 = 18
+        #expect(KeyCodeMapper.displayName(for: 29, layoutCharacter: { _ in nil }) == "0")
+        #expect(KeyCodeMapper.displayName(for: 18, layoutCharacter: { _ in nil }) == "1")
     }
 
     /// ファンクションキーコードが正しい表示名に変換されることを検証
     @Test func displayName_functionKeys() {
         #expect(KeyCodeMapper.displayName(for: UInt16(kVK_F20)) == "F20")
-        #expect(KeyCodeMapper.displayName(for: UInt16(kVK_JIS_Yen)) == "¥")
+        #expect(KeyCodeMapper.displayName(for: UInt16(kVK_JIS_Yen), layoutCharacter: { _ in nil }) == "¥")
         #expect(KeyCodeMapper.displayName(for: UInt16(kVK_ANSI_Keypad1)) == "Num 1")
         #expect(KeyCodeMapper.displayName(for: 122) == "F1")   // kVK_F1 = 122
         #expect(KeyCodeMapper.displayName(for: 111) == "F12")  // kVK_F12 = 111
@@ -40,7 +40,16 @@ import Testing
 
     /// 未知のキーコードがKey(n)形式で返されることを検証
     @Test func displayName_unknownKey() {
-        #expect(KeyCodeMapper.displayName(for: 999) == "Key(999)")
+        #expect(KeyCodeMapper.displayName(for: 999, layoutCharacter: { _ in nil }) == "Key(999)")
+    }
+
+    @Test func usesCurrentLayoutCharacterForDisplayAndMenu() {
+        let physicalKey = UInt16(kVK_ANSI_Q)
+        let layout: @MainActor @Sendable (UInt16) -> String? = { $0 == physicalKey ? "a" : nil }
+        #expect(KeyCodeMapper.displayName(for: physicalKey, layoutCharacter: layout) == "A")
+        #expect(KeyCodeMapper.menuKeyEquivalent(for: physicalKey, layoutCharacter: layout) == "a")
+        #expect(KeyCodeMapper.shortcutDisplayString(keyCode: physicalKey, modifiers: .option, layoutCharacter: layout) == "⌥A")
+        #expect(KeyCodeMapper.menuKeyEquivalent(for: UInt16(kVK_ANSI_Keypad1), layoutCharacter: { _ in "1" }) == nil)
     }
 
     // MARK: - modifierDisplayName テスト
@@ -73,12 +82,13 @@ import Testing
 
     /// Option+HキーのショートカットがVK_ANSIに正しく変換されることを検証
     @Test func shortcutDisplayString_optionH() {
-        #expect(KeyCodeMapper.shortcutDisplayString(keyCode: 4, modifiers: .option) == "⌥H")
+        let result = KeyCodeMapper.shortcutDisplayString(keyCode: 4, modifiers: .option, layoutCharacter: { _ in nil })
+        #expect(result == "⌥H")
     }
 
     /// Command+Shift+MキーのショートカットがVK_ANSIに正しく変換されることを検証
     @Test func shortcutDisplayString_commandShiftM() {
-        let result = KeyCodeMapper.shortcutDisplayString(keyCode: 46, modifiers: [.command, .shift])
+        let result = KeyCodeMapper.shortcutDisplayString(keyCode: 46, modifiers: [.command, .shift], layoutCharacter: { _ in nil })
         #expect(result == "⇧⌘M")
     }
 }

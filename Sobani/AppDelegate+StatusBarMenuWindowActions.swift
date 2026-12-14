@@ -5,37 +5,41 @@ import Cocoa
 extension AppDelegate {
     func buildWindowActionsSubmenu(
         for imageWindow: ImageWindow,
-        orderedWindows: [ImageWindow],
-        imageNames: [String]
+        visibleIndex: Int,
+        visibleCount: Int
     ) -> NSMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         let windowId = imageWindow.windowId
-        let visible = orderedWindows.filter { !$0.isHidden }
-        let index = visible.firstIndex(where: { $0 === imageWindow }) ?? 0
-        let count = visible.count
         let canReorder = MenuStateUtils.canReorder(
             areWindowsHidden: imageWindow.isHidden,
-            windowCount: count
+            windowCount: visibleCount
         )
 
         buildLayerOrderItems(
             into: submenu,
             windowId: windowId,
-            index: index,
-            count: count,
+            index: visibleIndex,
+            count: visibleCount,
             canReorder: canReorder
         )
 
         submenu.addItem(NSMenuItem.separator())
 
         let changeImageItem = NSMenuItem(title: L("image.change"), action: nil, keyEquivalent: "")
-        changeImageItem.submenu = buildChangeImageSubmenuForWindow(
-            imageWindow: imageWindow,
-            imageNames: imageNames
-        )
-        changeImageItem.isEnabled = !imageWindow.isHidden
+        changeImageItem.tag = MenuItemTag.changeImageSubmenu.rawValue
+        changeImageItem.representedObject = windowId
         changeImageItem.image = menuIcon(AppConstants.changeImageSymbol)
+        if !imageWindow.isHidden {
+            let changeSubmenu = NSMenu()
+            changeSubmenu.delegate = self
+            changeSubmenu.autoenablesItems = false
+            // 開く前のサブメニューには、登録画像のリストを展開しない。
+            changeSubmenu.addItem(makeChangeImageSelectItem(windowId: windowId))
+            changeImageItem.submenu = changeSubmenu
+        } else {
+            changeImageItem.isEnabled = false
+        }
         submenu.addItem(changeImageItem)
 
         submenu.addItem(NSMenuItem.separator())
@@ -122,15 +126,7 @@ extension AppDelegate {
         submenu.addItem(removeBackgroundItem)
     }
 
-    func buildChangeImageSubmenuForWindow(
-        imageWindow: ImageWindow,
-        imageNames: [String]
-    ) -> NSMenu {
-        let changeSubmenu = NSMenu()
-        changeSubmenu.delegate = self
-        changeSubmenu.autoenablesItems = false
-        let windowId = imageWindow.windowId
-
+    private func makeChangeImageSelectItem(windowId: Int) -> NSMenuItem {
         let selectItem = NSMenuItem(
             title: L("image.change_select"),
             action: #selector(changeImageByWindowId(_:)),
@@ -139,7 +135,18 @@ extension AppDelegate {
         selectItem.target = self
         selectItem.tag = windowId
         selectItem.image = menuIcon("photo")
-        changeSubmenu.addItem(selectItem)
+        return selectItem
+    }
+
+    func updateWindowChangeImageMenu(
+        _ menu: NSMenu,
+        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
+    ) {
+        guard let parent = menu.supermenu?.item(withMenuTag: .changeImageSubmenu),
+              parent.submenu === menu, let windowId = parent.representedObject as? Int else { return }
+        menu.removeAllItems()
+        guard let imageWindow = imageWindow(forWindowId: windowId), !imageWindow.isHidden else { return }
+        menu.addItem(makeChangeImageSelectItem(windowId: windowId))
 
         let resetItem = NSMenuItem(
             title: L("image.default_reset"),
@@ -150,10 +157,10 @@ extension AppDelegate {
         resetItem.tag = windowId
         resetItem.isEnabled = imageWindow.displayName != AppConstants.defaultImageName
         resetItem.image = menuIcon("arrow.counterclockwise")
-        changeSubmenu.addItem(resetItem)
+        menu.addItem(resetItem)
 
-        changeSubmenu.addRegisteredImageItems(
-            names: imageNames,
+        menu.addRegisteredImageItems(
+            names: imageNames(),
             target: self,
             action: #selector(selectRegisteredImageByWindowId(_:))
         ) { item, name in
@@ -161,7 +168,6 @@ extension AppDelegate {
             item.state = (name == imageWindow.displayName) ? .on : .off
         }
 
-        return changeSubmenu
     }
 
     func buildLayerOrderItems(

@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             name: AppConstants.hotkeySettingsDidChange,
             object: nil
         )
-        if HotkeySettings.isEnabled {
+        if HotkeySettings.shared.isEnabled {
             setupHotkeyMonitors()
         }
         let storedStates = loadInitialStates()

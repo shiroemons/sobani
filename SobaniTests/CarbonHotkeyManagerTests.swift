@@ -4,20 +4,40 @@ import Testing
 
 @Suite struct CarbonHotkeyManagerTests {
     @Test @MainActor func registrationAfterTeardownUsesFreshEventIDs() {
-        let manager = CarbonHotkeyManager.shared
-        defer { manager.teardown() }
+        let manager = CarbonHotkeyManager()
         let binding = AppDelegate.HotkeyBinding(
             action: .toggleVisibility, keyCode: UInt16(kVK_F20), modifiers: [.command, .control, .option, .shift]
         )
         let config = AppDelegate.HotkeyConfig(bindings: [binding])
-        let initial = manager.nextID
-        manager.registerAll(config: config)
-        #expect(manager.nextID == initial + 1)
+        let firstID = manager.nextID
+        manager.registerAll(config: config) { _, _ in (noErr, {}) }
+        #expect(manager.registeredBinding(for: binding.action) == binding)
+        #expect(manager.registeredAction(forEventID: firstID, isEnabled: true) == .toggleVisibility)
+        #expect(manager.registeredAction(forEventID: firstID, isEnabled: false) == nil)
         manager.teardown()
-        manager.registerAll(config: config)
-        #expect(manager.nextID == initial + 2)
+        let secondID = manager.nextID
+        manager.registerAll(config: config) { _, _ in (noErr, {}) }
+        #expect(secondID != firstID)
+        #expect(manager.registeredAction(forEventID: firstID, isEnabled: true) == nil)
+        #expect(manager.registeredAction(forEventID: secondID, isEnabled: true) == .toggleVisibility)
         manager.unregisterAll()
-        #expect(manager.failedActions.isEmpty)
+        #expect(manager.registeredAction(forEventID: secondID, isEnabled: true) == nil)
+    }
+
+    @Test @MainActor func registrationFailureReportsOnlyUnavailableBindings() {
+        let manager = CarbonHotkeyManager()
+        let first = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: 4, modifiers: .option)
+        let second = AppDelegate.HotkeyBinding(action: .toggleGhostMode, keyCode: 4, modifiers: .option)
+        var unregisterCount = 0
+        manager.registerAll(config: AppDelegate.HotkeyConfig(bindings: [first, second])) { binding, _ in
+            guard binding == first else { return (OSStatus(eventHotKeyExistsErr), nil) }
+            return (noErr, { unregisterCount += 1 })
+        }
+        #expect(manager.failedActions == [.toggleGhostMode])
+        #expect(manager.registeredBinding(for: .toggleVisibility) == first)
+        #expect(manager.registeredBinding(for: .toggleGhostMode) == nil)
+        manager.unregisterAll()
+        #expect(unregisterCount == 1)
     }
 
     // MARK: - 単一修飾キーテスト

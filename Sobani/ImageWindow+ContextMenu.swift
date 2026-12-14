@@ -135,7 +135,11 @@ extension ImageWindow {
         defaultItem.image = SFSymbolUtils.icon("arrow.counterclockwise")
         submenu.addItem(defaultItem)
 
-        submenu.addRegisteredImageItems(names: names, target: self, action: #selector(selectRegisteredImage(_:)))
+        submenu.addRegisteredImageItems(
+            names: names, target: self, action: #selector(selectRegisteredImage(_:))
+        ) { [displayName] item, name in
+            item.state = name == displayName ? .on : .off
+        }
 
         submenu.addItem(NSMenuItem.separator())
         let removeBackgroundItem = NSMenuItem(

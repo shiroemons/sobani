@@ -337,6 +337,24 @@
         }
       }
     },
+    "image.default_reset_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "デフォルト画像をリセットできませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not reset the default image." } }
+      }
+    },
+    "onboarding.hotkey.disabled": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "グローバルホットキーは設定でオフになっています。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Global hotkeys are turned off in Settings." } }
+      }
+    },
+    "onboarding.hotkey.unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "利用不可" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Unavailable" } }
+      }
+    },
     "image.default_reset": {
       "localizations": {
         "ja": {

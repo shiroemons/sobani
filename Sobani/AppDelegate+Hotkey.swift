@@ -47,7 +47,7 @@ extension AppDelegate {
     }
 
     func setupHotkeyMonitors() {
-        let config = HotkeySettings.buildConfig()
+        let config = HotkeySettings.shared.buildConfig()
         CarbonHotkeyManager.shared.registerAll(config: config)
     }
 
@@ -56,9 +56,10 @@ extension AppDelegate {
     }
 
     @objc func refreshHotkeyMonitors() {
-        unregisterHotkeyMonitors()
-        if HotkeySettings.isEnabled {
+        if HotkeySettings.shared.isEnabled {
             setupHotkeyMonitors()
+        } else {
+            unregisterHotkeyMonitors()
         }
     }
 }

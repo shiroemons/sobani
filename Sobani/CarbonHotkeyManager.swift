@@ -7,16 +7,19 @@ import os.log
 
 @MainActor @Observable
 final class CarbonHotkeyManager {
+    typealias Registration = (status: OSStatus, unregister: (@MainActor () -> Void)?)
+
     static let shared = CarbonHotkeyManager()
+    static let registrationDidChange = Notification.Name("\(AppConstants.loggerSubsystem).hotkeyRegistrationDidChange")
     private let logger = Logger(category: "CarbonHotkeyManager")
 
-    private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
+    private var registeredHotkeys: [UInt32: (binding: AppDelegate.HotkeyBinding, unregister: @MainActor () -> Void)] = [:]
     private var eventHandlerRef: EventHandlerRef?
     @ObservationIgnored private(set) var nextID: UInt32 = 0
     private(set) var failedActions: [AppDelegate.KeyboardAction] = []
 
-    private init() {
-        installCarbonEventHandler()
+    isolated deinit {
+        teardown()
     }
 
     // MARK: - Setup
@@ -45,14 +48,21 @@ final class CarbonHotkeyManager {
 
     // MARK: - Registration
 
-    func registerAll(config: AppDelegate.HotkeyConfig) {
-        unregisterAll()
-        if eventHandlerRef == nil { installCarbonEventHandler() }
-        guard eventHandlerRef != nil else {
-            failedActions = config.bindings.map(\.action)
-            return
+    func registerAll(
+        config: AppDelegate.HotkeyConfig,
+        register: (@MainActor (AppDelegate.HotkeyBinding, EventHotKeyID) -> Registration)? = nil
+    ) {
+        removeRegistrations()
+        defer { NotificationCenter.default.post(name: Self.registrationDidChange, object: self) }
+        if register == nil {
+            if eventHandlerRef == nil { installCarbonEventHandler() }
+            guard eventHandlerRef != nil else {
+                failedActions = config.bindings.map(\.action)
+                return
+            }
         }
 
+        let registerHotkey = register ?? Self.registerCarbonHotkey
         for binding in config.bindings {
             // 再登録前にキューへ入ったイベントが新しいキー設定を発火させないようにする。
             let hotkeyID = EventHotKeyID(
@@ -60,20 +70,10 @@ final class CarbonHotkeyManager {
                 id: nextID
             )
             nextID &+= 1
-            let carbonMods = Self.carbonModifiers(from: binding.modifiers)
+            let (status, unregister) = registerHotkey(binding, hotkeyID)
 
-            var hotkeyRef: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                UInt32(binding.keyCode),
-                carbonMods,
-                hotkeyID,
-                GetApplicationEventTarget(),
-                0,
-                &hotkeyRef
-            )
-
-            if status == noErr, let ref = hotkeyRef {
-                registeredHotkeys[hotkeyID.id] = (ref: ref, action: binding.action)
+            if status == noErr, let unregister {
+                registeredHotkeys[hotkeyID.id] = (binding: binding, unregister: unregister)
                 logger.debug("Registered hotkey: \(String(describing: binding.action)) (keyCode: \(binding.keyCode))")
             } else {
                 failedActions.append(binding.action)
@@ -82,17 +82,34 @@ final class CarbonHotkeyManager {
         }
     }
 
+    private static func registerCarbonHotkey(
+        _ binding: AppDelegate.HotkeyBinding, id: EventHotKeyID
+    ) -> Registration {
+        var hotkeyRef: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            UInt32(binding.keyCode), carbonModifiers(from: binding.modifiers), id,
+            GetApplicationEventTarget(), 0, &hotkeyRef
+        )
+        guard status == noErr, let hotkeyRef else { return (status, nil) }
+        return (status, { _ = UnregisterEventHotKey(hotkeyRef) })
+    }
+
     func unregisterAll() {
+        removeRegistrations()
+        NotificationCenter.default.post(name: Self.registrationDidChange, object: self)
+    }
+
+    private func removeRegistrations() {
         failedActions.removeAll()
         for entry in registeredHotkeys.values {
-            UnregisterEventHotKey(entry.ref)
+            entry.unregister()
         }
         registeredHotkeys.removeAll()
     }
 
     /// アプリ終了時にメインスレッドで安全にイベントハンドラも解放する
     func teardown() {
-        unregisterAll()
+        removeRegistrations()
         if let handlerRef = eventHandlerRef {
             RemoveEventHandler(handlerRef)
             eventHandlerRef = nil
@@ -101,10 +118,19 @@ final class CarbonHotkeyManager {
 
     // MARK: - Event Handling
 
+    func registeredBinding(for action: AppDelegate.KeyboardAction) -> AppDelegate.HotkeyBinding? {
+        registeredHotkeys.values.first { $0.binding.action == action }?.binding
+    }
+
+    func registeredAction(forEventID id: UInt32, isEnabled: Bool) -> AppDelegate.KeyboardAction? {
+        guard isEnabled else { return nil }
+        return registeredHotkeys[id]?.binding.action
+    }
+
     func handleHotkeyEvent(id: UInt32) {
-        guard let entry = registeredHotkeys[id] else { return }
+        guard let action = registeredAction(forEventID: id, isEnabled: HotkeySettings.shared.isEnabled) else { return }
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-        appDelegate.performKeyboardAction(entry.action)
+        appDelegate.performKeyboardAction(action)
     }
 
     // MARK: - Modifier Conversion

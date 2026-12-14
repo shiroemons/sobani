@@ -17,12 +17,16 @@ extension AppDelegate {
             )
         }
         let menu = NSMenu()
+        menu.autoenablesItems = false
         menu.delegate = self
         statusItem?.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu === statusItem?.menu else { return }
+        guard menu === statusItem?.menu else {
+            updateWindowChangeImageMenu(menu)
+            return
+        }
         menu.removeAllItems()
 
         let imageNames = ImageManager.shared.registeredImageNames()
@@ -41,22 +45,22 @@ extension AppDelegate {
 
         menu.addItem(buildNewWindowMenuItem(imageNames: imageNames))
 
-        let ghostCount = zOrderedWindows.filter(\.isGhostMode).count
+        let summary = windowMenuSummary()
         // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
-        let hiddenCount = areWindowsHidden ? 0 : zOrderedWindows.filter(\.isHidden).count
+        let hiddenCount = summary.allHidden ? 0 : zOrderedWindows.count - summary.visibleCount
         let countTitle = MenuStateUtils.formatWindowCountText(
             count: zOrderedWindows.count - hiddenCount,
-            isHidden: areWindowsHidden,
+            isHidden: summary.allHidden,
             showingFormat: L("status.showing_count"),
             hiddenFormat: L("status.hidden_window_count"),
             badges: [
-                StatusBadge(value: zOrderedWindows.filter { !$0.isHidden && $0.isGhostMode }.count, format: L("status.ghost_count")),
+                StatusBadge(value: summary.visibleGhostCount, format: L("status.ghost_count")),
                 StatusBadge(value: hiddenCount, format: L("status.hidden_count"))
             ]
         )
         let countItem = NSMenuItem(title: countTitle, action: nil, keyEquivalent: "")
         if !zOrderedWindows.isEmpty {
-            countItem.submenu = buildImageWindowsSubmenu(imageNames: imageNames)
+            countItem.submenu = buildImageWindowsSubmenu(visibleCount: summary.visibleCount)
         } else {
             countItem.isEnabled = false
         }
@@ -64,7 +68,20 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        buildWindowControlMenuItems(into: menu, ghostCount: ghostCount)
+        buildWindowControlMenuItems(into: menu, summary: summary)
+    }
+
+    private func windowMenuSummary() -> MenuStateUtils.WindowSummary {
+        var summary = MenuStateUtils.WindowSummary()
+        for window in zOrderedWindows {
+            summary.include(
+                isHidden: window.isHidden,
+                isGhosted: window.isGhostMode,
+                angle: window.imageView.rotationAngle,
+                opacity: window.imageView.opacityLevel
+            )
+        }
+        return summary
     }
 
     func buildUpdateMenuItem() -> NSMenuItem {
@@ -104,26 +121,18 @@ extension AppDelegate {
         return item
     }
 
-    func buildBulkResetMenuItem(ghostCount: Int) -> NSMenuItem {
+    func buildBulkResetMenuItem(summary: MenuStateUtils.WindowSummary) -> NSMenuItem {
         let item = NSMenuItem(title: L("menu.bulk_reset"), action: nil, keyEquivalent: "")
         item.tag = MenuItemTag.bulkResetSubmenu.rawValue
         item.image = menuIcon(AppConstants.resetSymbol)
         let submenu = NSMenu()
+        submenu.autoenablesItems = false
 
-        let hasRotation = MenuStateUtils.hasRotation(
-            angles: zOrderedWindows.map { $0.imageView.rotationAngle }
-        )
-        let hasOpacity = MenuStateUtils.hasNonDefaultOpacity(
-            opacities: zOrderedWindows.map { $0.imageView.opacityLevel }
-        )
-
-        let rotationItem = buildResetRotationMenuItem(hasRotation: hasRotation)
+        let rotationItem = buildResetRotationMenuItem(hasRotation: summary.canResetRotation)
         submenu.addItem(rotationItem)
 
-        let opacityItem = buildResetOpacityMenuItem(hasOpacity: hasOpacity)
+        let opacityItem = buildResetOpacityMenuItem(hasOpacity: summary.canResetOpacity)
         submenu.addItem(opacityItem)
-
-        let hasGhost = ghostCount > 0
 
         submenu.addItem(NSMenuItem.separator())
 
@@ -134,15 +143,15 @@ extension AppDelegate {
         )
         ghostResetItem.target = self
         ghostResetItem.tag = MenuItemTag.ghostModeAllDisable.rawValue
-        ghostResetItem.isEnabled = hasGhost
+        ghostResetItem.isEnabled = summary.hasGhostedWindows
         ghostResetItem.image = menuIcon(AppConstants.visibleWindowSymbol)
         submenu.addItem(ghostResetItem)
 
         item.submenu = submenu
         item.isEnabled = MenuStateUtils.isBulkResetEnabled(
-            hasRotation: hasRotation,
-            hasOpacity: hasOpacity,
-            hasGhost: hasGhost
+            hasRotation: summary.canResetRotation,
+            hasOpacity: summary.canResetOpacity,
+            hasGhost: summary.hasGhostedWindows
         )
         return item
     }
@@ -185,7 +194,7 @@ extension AppDelegate {
         return newWindowItem
     }
 
-    func buildImageWindowsSubmenu(imageNames: [String]) -> NSMenu {
+    func buildImageWindowsSubmenu(visibleCount: Int) -> NSMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         submenu.delegate = self
@@ -205,8 +214,8 @@ extension AppDelegate {
                 index: index, displayName: imageWindow.localizedDisplayName,
                 windowId: imageWindow.windowId,
                 imageSize: (
-                    Int(imageWindow.imageView.frame.width),
-                    Int(imageWindow.imageView.frame.height)
+                    imageWindow.imageView.frame.width,
+                    imageWindow.imageView.frame.height
                 ),
                 screenName: rawName.isEmpty ? L("image.unknown") : rawName
             )
@@ -225,6 +234,7 @@ extension AppDelegate {
 
         let ghostIcon = menuIcon(AppConstants.ghostModeSymbol)
         let hiddenIcon = menuIcon(AppConstants.hiddenWindowSymbol)
+        var visibleIndex = 0
         for (imageWindow, info) in windowInfoList {
             let fullText = "\(info.leftText)\t\(info.rightText)"
 
@@ -243,9 +253,10 @@ extension AppDelegate {
             item.representedObject = imageWindow.windowId
             item.submenu = buildWindowActionsSubmenu(
                 for: imageWindow,
-                orderedWindows: orderedWindows,
-                imageNames: imageNames
+                visibleIndex: visibleIndex,
+                visibleCount: visibleCount
             )
+            if !imageWindow.isHidden { visibleIndex += 1 }
             submenu.addItem(item)
         }
         return submenu
@@ -437,7 +448,11 @@ extension AppDelegate {
     }
 
     @objc func resetDefaultImage() {
-        ImageManager.shared.resetCustomDefault()
+        guard ImageManager.shared.resetCustomDefault() else {
+            NSApp.activate()
+            AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")).runModal()
+            return
+        }
         refreshDefaultImageWindows()
     }
 
@@ -467,13 +482,14 @@ extension AppDelegate {
 
     @objc func resetAllRotations() {
         for imageWindow in zOrderedWindows
-        where !GeometryUtils.isApproximatelyZero(imageWindow.imageView.rotationAngle) {
+        where MenuStateUtils.isRotationResetEnabled(angle: imageWindow.imageView.rotationAngle) {
             imageWindow.applyRotation(0)
         }
     }
 
     @objc func resetAllOpacity() {
-        for imageWindow in zOrderedWindows {
+        for imageWindow in zOrderedWindows
+        where MenuStateUtils.isOpacityResetEnabled(opacity: imageWindow.imageView.opacityLevel) {
             imageWindow.applyOpacity(1.0)
         }
     }

@@ -21,9 +21,8 @@ enum HotkeyInputValidator {
         }
         // キー入力のフラグには Caps Lock・fn・テンキーなども含まれるが、Carbon の登録では落とされるため、
         // それらだけで「修飾キーあり」と判定すると単独キーがシステム全体で奪われてしまう
-        let modifiers = modifierFlags.intersection(HotkeySettings.supportedModifiers)
         // Shift だけでは通常の文字入力（大文字など）を奪ってしまうため、Shift 以外の修飾キーを必須にする
-        guard !modifiers.subtracting(.shift).isEmpty else { return .ignore }
+        guard let modifiers = HotkeySettings.normalizedModifiers(modifierFlags) else { return .ignore }
         return .accept(keyCode: keyCode, modifiers: modifiers)
     }
 
@@ -138,8 +137,8 @@ struct HotkeyRecorderRepresentable: NSViewRepresentable {
 /// ホットキーレコーディングボタン
 /// 通常時はショートカット表示、クリックで録音モードに切り替え
 struct HotkeyRecorderButton: View {
-    let keyCode: UInt16
-    let modifiers: NSEvent.ModifierFlags
+    let shortcutLabel: String
+    let actionLabel: String
     @Binding var isRecording: Bool
     let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
     let onStartRecording: () -> Void
@@ -172,13 +171,12 @@ struct HotkeyRecorderButton: View {
                 Button {
                     startRecording()
                 } label: {
-                    Text(KeyCodeMapper.shortcutDisplayString(
-                        keyCode: keyCode,
-                        modifiers: modifiers
-                    ))
+                    Text(shortcutLabel)
                         .font(.system(.body, design: .monospaced))
                         .frame(minWidth: 60)
                 }
+                .accessibilityLabel(actionLabel)
+                .accessibilityValue(shortcutLabel)
             }
         }
         .frame(height: 24)

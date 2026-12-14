@@ -3,8 +3,8 @@ import Cocoa
 // MARK: - Status Bar Menu Builder Helpers
 
 extension AppDelegate {
-    func buildWindowControlMenuItems(into menu: NSMenu, ghostCount: Int) {
-        let toggleTitle = areWindowsHidden ? L("window.show_all") : L("window.hide_all")
+    func buildWindowControlMenuItems(into menu: NSMenu, summary: MenuStateUtils.WindowSummary) {
+        let toggleTitle = summary.allHidden ? L("window.show_all") : L("window.hide_all")
         let toggleItem = NSMenuItem(
             title: toggleTitle,
             action: #selector(toggleAllWindowsVisibility),
@@ -14,7 +14,7 @@ extension AppDelegate {
         toggleItem.target = self
         toggleItem.isEnabled = !zOrderedWindows.isEmpty
         toggleItem.image = menuIcon(
-            areWindowsHidden ? AppConstants.visibleWindowSymbol : AppConstants.hiddenWindowSymbol
+            summary.allHidden ? AppConstants.visibleWindowSymbol : AppConstants.hiddenWindowSymbol
         )
         menu.addItem(toggleItem)
 
@@ -31,7 +31,7 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildBulkResetMenuItem(ghostCount: ghostCount))
+        menu.addItem(buildBulkResetMenuItem(summary: summary))
 
         let closeAllItem = NSMenuItem(
             title: L("menu.close_all"),
@@ -91,15 +91,13 @@ extension AppDelegate {
     }
 
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
-        guard HotkeySettings.isEnabled, !CarbonHotkeyManager.shared.failedActions.contains(action) else { return }
-        let code = HotkeySettings.keyCode(for: action)
-        let modifiers = HotkeySettings.modifiers(for: action)
-        let key = KeyCodeMapper.displayName(for: code)
-        if key.count == 1 && key.first?.isASCII == true {
-            item.keyEquivalent = key.lowercased()
-            item.keyEquivalentModifierMask = modifiers
+        guard HotkeySettings.shared.isEnabled,
+              let binding = CarbonHotkeyManager.shared.registeredBinding(for: action) else { return }
+        if let key = KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode) {
+            item.keyEquivalent = key
+            item.keyEquivalentModifierMask = binding.modifiers
         } else {
-            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: code, modifiers: modifiers)
+            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
         }
     }
 
