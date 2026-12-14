@@ -8,36 +8,43 @@ private let layoutPresetLogger = Logger(category: "LayoutPreset")
 extension AppDelegate {
     // MARK: - Window Array Management
 
-    func addImageWindow(_ window: ImageWindow) {
-        zOrderedWindows.insert(window, at: 0)
-        if !window.isHidden { window.window.orderFront(nil) }
+    func addImageWindows(_ windows: [ImageWindow]) {
+        guard !windows.isEmpty else { return }
+        // 個別に開いたときと同様、最後に選択した画像が最前面に来る。
+        zOrderedWindows.insert(contentsOf: windows.reversed(), at: 0)
+        for window in windows where !window.isHidden {
+            window.window.orderFront(nil)
+        }
         notifyWindowListDidChange(.windowAdd)
     }
 
-    func removeImageWindow(_ window: ImageWindow) {
-        let windowId = window.windowId
-        window.dismiss()
-        zOrderedWindows.removeAll { $0 === window }
-        // 最後の復元対象を解放すると再配置が走るため、一覧から除いた後で解放する。
-        releaseAutomaticRestoration(windowId: windowId)
+    func closeImageWindows(where shouldClose: (ImageWindow) -> Bool) {
+        var removed: [ImageWindow] = []
+        zOrderedWindows.removeAll { window in
+            guard shouldClose(window) else { return false }
+            removed.append(window)
+            return true
+        }
+        guard !removed.isEmpty else { return }
+        // 最後の復元対象を解放すると再配置が走るため、対象をすべて一覧から除いた後で解放する。
+        for window in removed {
+            window.dismiss()
+            releaseAutomaticRestoration(windowId: window.windowId)
+        }
         notifyWindowListDidChange(.windowRemove)
-    }
-
-    func closeImageWindow(_ window: ImageWindow) {
-        removeImageWindow(window)
         quitIfNoWindows()
     }
 
     func reorderWindows(from sourceIndices: IndexSet, to destination: Int) {
-        zOrderedWindows.move(fromOffsets: sourceIndices, toOffset: destination)
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.reorder)
+        var updated = zOrderedWindows
+        updated.move(fromOffsets: sourceIndices, toOffset: destination)
+        applyWindowOrder(updated, trigger: .reorder)
     }
 
     /// Z-order（背面→前面）順でウィンドウ状態をキャプチャする
     func captureCurrentWindowStates() -> [WindowState] {
         let screens = ScreenInfo.current()
-        return Array(zOrderedWindows.reversed()).map {
+        return zOrderedWindows.reversed().map {
             WindowStateManager.captureState(from: $0, screens: screens)
         }
     }

@@ -216,7 +216,8 @@ struct WindowDetailView: View {
         let averageOpacity: CGFloat = {
             guard !selectedWindows.isEmpty else { return AppConstants.opacityMax }
             let sum = selectedWindows.reduce(CGFloat.zero) { $0 + $1.opacityLevel }
-            return min(max(sum / CGFloat(selectedWindows.count), AppConstants.opacityMin), AppConstants.opacityMax)
+            guard sum.isFinite else { return AppConstants.opacityMax }
+            return GeometryUtils.clampedOpacity(sum / CGFloat(selectedWindows.count))
         }()
 
         VStack(spacing: 16) {

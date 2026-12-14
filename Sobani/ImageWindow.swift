@@ -339,8 +339,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func closeThisWindow() {
-        dismiss()
-        delegate?.imageWindowDidClose(self)
+        guard let delegate else { return dismiss() }
+        delegate.imageWindowDidClose(self)
     }
 
     @objc func quitApp() {

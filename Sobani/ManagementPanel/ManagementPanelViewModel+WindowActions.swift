@@ -53,18 +53,8 @@ extension ManagementPanelViewModel {
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
         panel.allowsMultipleSelection = true
         Task {
-            guard await runDialog(panel) == .OK else { return }
-            var failedNames: [String] = []
-            for url in panel.urls {
-                // 登録・ウィンドウ作成はそれぞれ registeredImagesDidChange / imageWindowListDidChange を発行し、
-                // 一覧の更新は通知の監視側で行われる
-                let succeeded = createWindow
-                    ? appDelegate?.createNewWindow(registeringImageAt: url) ?? false
-                    : ImageManager.shared.registerImage(from: url) != nil
-                if !succeeded {
-                    failedNames.append(url.lastPathComponent)
-                }
-            }
+            guard await runDialog(panel) == .OK, let appDelegate else { return }
+            let failedNames = appDelegate.registerImages(at: panel.urls, createWindows: createWindow)
             ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)
         }
     }
@@ -115,11 +105,7 @@ extension ManagementPanelViewModel {
     }
 
     func deleteWindows(windowIds: Set<Int>) {
-        guard let appDelegate else { return }
-        let windowsToDelete = appDelegate.zOrderedWindows.filter { windowIds.contains($0.windowId) }
-        for imageWindow in windowsToDelete {
-            removeImageWindow(imageWindow)
-        }
+        appDelegate?.closeImageWindows { windowIds.contains($0.windowId) }
         selectedWindowIds.subtract(windowIds)
     }
 
@@ -134,7 +120,7 @@ extension ManagementPanelViewModel {
         copy.isHidden = false
         let duplicate = appDelegate.createImageWindow(from: copy)
         duplicate.restore(from: copy, screens: screens)
-        appDelegate.addImageWindow(duplicate)
+        appDelegate.addImageWindows([duplicate])
     }
 
     func centerWindow(windowId: Int) {
@@ -145,11 +131,6 @@ extension ManagementPanelViewModel {
 
     func moveWindows(from source: IndexSet, to destination: Int) {
         appDelegate?.reorderWindows(from: source, to: destination)
-        triggerRefresh()
-    }
-
-    fileprivate func removeImageWindow(_ imageWindow: ImageWindow) {
-        appDelegate?.closeImageWindow(imageWindow)
     }
 
     // MARK: - Layout Delegate Methods

@@ -62,16 +62,8 @@ extension AppDelegate {
             )
         }
         NSApp.activate()
-        var failedNames: [String] = []
-        var succeededCount = 0
-        for url in imageURLs {
-            if createNewWindow(registeringImageAt: url) {
-                succeededCount += 1
-            } else {
-                failedNames.append(url.lastPathComponent)
-            }
-        }
-        if succeededCount == 0 {
+        let failedNames = registerImages(at: imageURLs)
+        if failedNames.count == imageURLs.count {
             error?.pointee = L("service.error.registration_failed") as NSString
         } else if !failedNames.isEmpty {
             ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)

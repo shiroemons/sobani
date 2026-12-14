@@ -222,38 +222,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func moveWindowToFront(_ imageWindow: ImageWindow) {
         // クリックのたびに呼ばれるため、すでに最前面なら並べ替えと通知（保存・スナップショット・パネル再構築）を省く
-        guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
         if zOrderedWindows.first === imageWindow {
             if !imageWindow.isHidden { imageWindow.window.orderFront(nil) }
             return
         }
-        zOrderedWindows = ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows)
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows))
     }
 
     func moveWindowForward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
-        zOrderedWindows = updated
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden })
     }
 
     func moveWindowBackward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
-        zOrderedWindows = updated
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden })
     }
 
     func moveWindowToBack(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows)
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
+        applyWindowOrder(ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows))
+    }
+
+    func applyWindowOrder(_ updated: [ImageWindow], trigger: AppConstants.SnapshotTrigger = .zorder) {
+        guard !zOrderedWindows.elementsEqual(updated, by: { $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        notifyWindowListDidChange(trigger)
     }
 
     @objc func closeAllWindows() {
@@ -308,7 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
         )
-        addImageWindow(imageWindow)
+        addImageWindows([imageWindow])
     }
 
     /// 外部の画像ファイルを登録し、新しいウィンドウで開く。登録に失敗した場合は開かない。
@@ -316,12 +308,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// - Returns: ウィンドウを開けたかどうか。
     @discardableResult
     func createNewWindow(registeringImageAt url: URL) -> Bool {
-        guard let savedName = ImageManager.shared.registerImage(from: url) else {
-            logger.error("Failed to register image for new window")
-            return false
+        registerImages(at: [url]).isEmpty
+    }
+
+    /// 複数ファイルの登録・ウィンドウ追加をそれぞれ一度だけ通知し、失敗した元ファイル名を返す。
+    func registerImages(
+        at urls: [URL], createWindows: Bool = true, in imageManager: ImageManager = .shared
+    ) -> [String] {
+        var windows: [ImageWindow] = []
+        var failedNames: [String] = []
+        imageManager.batchingChanges {
+            for url in urls {
+                guard let savedName = imageManager.registerImage(from: url) else {
+                    failedNames.append(url.lastPathComponent)
+                    continue
+                }
+                guard createWindows else { continue }
+                // 復元と異なり、指定ファイルを開けなければ代替画像を表示せず失敗として扱う。
+                guard let loaded = imageManager.registeredImage(named: savedName) else {
+                    logger.error("Failed to load newly registered image")
+                    failedNames.append(url.lastPathComponent)
+                    continue
+                }
+                windows.append(makeImageWindow(
+                    image: loaded.image, displayName: loaded.displayName, windowId: issueWindowId()
+                ))
+            }
         }
-        createNewWindow(imageName: savedName)
-        return true
+        addImageWindows(windows)
+        return failedNames
     }
 
     @objc func addNewWindowWithNewImageFromMenu() {
@@ -384,8 +399,7 @@ extension AppDelegate: ImageWindowDelegate {
     }
 
     func imageWindowDidClose(_ sender: ImageWindow) {
-        removeImageWindow(sender)
-        quitIfNoWindows()
+        closeImageWindows { $0 === sender }
     }
 
     func imageWindowDidBecomeActive(_ sender: ImageWindow) {

@@ -23,10 +23,7 @@ final class ManagementPanelViewModel {
     @ObservationIgnored private var geometryObservers: [NSObjectProtocol] = []
     /// 管理パネルが表示中か。非表示中は通知による再構築を省き、表示時にまとめて反映する。
     @ObservationIgnored private var isPanelVisible = false
-    @ObservationIgnored private var isRefreshScheduled = false
-    /// 状態変更・移動・リサイズ通知による再構築の間引き間隔。
-    /// ドラッグ・スクロールでのリサイズ・スライダーなど、イベントごとに全ウィンドウを再構築するのを防ぐ
-    private static let refreshCoalescingInterval: Duration = .milliseconds(100)
+    @ObservationIgnored private let refreshDebouncer = Debouncer(delay: 0.1)
 
     enum ManagementTab: String, CaseIterable, Identifiable {
         case images
@@ -68,6 +65,7 @@ final class ManagementPanelViewModel {
     }
 
     isolated deinit {
+        refreshDebouncer.cancel()
         let center = NotificationCenter.default
         let observers = [stateObserver, listObserver, imageListObserver, languageObserver].compactMap { $0 }
         for observer in observers + geometryObservers {
@@ -80,15 +78,16 @@ final class ManagementPanelViewModel {
     /// 管理パネルの表示状態を伝える。表示に切り替わったら、非表示中に省いた更新をまとめて反映する。
     func setPanelVisible(_ visible: Bool) {
         isPanelVisible = visible
-        guard visible else { return }
-        refreshRegisteredImageNames()
+        if visible { refreshRegisteredImageNames() }
+        refreshDebouncer.cancel()
         rebuildWindows()
     }
 
     // MARK: - Window List
 
     private func rebuildWindows() {
-        guard let appDelegate else {
+        guard isPanelVisible, let appDelegate else {
+            // 非表示の間に閉じた窓や変更前の画像を、パネルが保持し続けないようにする。
             windows = []
             windowImages = [:]
             windowCountByImageName = [:]
@@ -126,26 +125,28 @@ final class ManagementPanelViewModel {
                 rotationAngle: imageWindow.imageView.rotationAngle
             )
         }
-        if newWindows != windows {
+        if !newWindows.elementsEqual(windows, by: { $0.matchesForDisplay($1) }) {
             windows = newWindows
-            // WindowInfo の == は画像の同一性も比較するため、画像の差し替え（背景除去など）もここで検出できる
             rebuildImageCaches()
         }
-        let validIds = Set(newWindows.map(\.windowId))
-        let prunedSelection = selectedWindowIds.intersection(validIds)
+        guard !selectedWindowIds.isEmpty else { return }
+        let prunedSelection = selectedWindowIds.intersection(newWindows.lazy.map(\.windowId))
         if prunedSelection != selectedWindowIds {
             selectedWindowIds = prunedSelection
         }
     }
 
     private func rebuildImageCaches() {
-        let counts = Dictionary(grouping: windows, by: \.imageName).mapValues(\.count)
+        var counts: [String: Int] = [:]
+        var imageDict: [String: NSImage] = [:]
+        for window in windows {
+            counts[window.imageName, default: 0] += 1
+            if imageDict[window.imageName] == nil {
+                imageDict[window.imageName] = window.originalImage ?? window.thumbnail
+            }
+        }
         if counts != windowCountByImageName {
             windowCountByImageName = counts
-        }
-        var imageDict: [String: NSImage] = [:]
-        for window in windows where imageDict[window.imageName] == nil {
-            imageDict[window.imageName] = window.originalImage ?? window.thumbnail
         }
         if imageDict != windowImages {
             windowImages = imageDict
@@ -162,7 +163,11 @@ final class ManagementPanelViewModel {
         }
     }
 
-    // MARK: - Window Operations
+}
+
+// MARK: - Window Operations
+
+extension ManagementPanelViewModel {
     // パネルからの操作は、状態変更通知の間引きを待たずにすぐ再構築する（triggerRefresh）。
     // 一括操作で届く通知は間引かれるため、ウィンドウごとに再構築されることはない。
 
@@ -248,6 +253,19 @@ final class ManagementPanelViewModel {
         triggerRefresh()
     }
 
+    /// 選択がない場合は全ウィンドウを一括操作する。
+    private var targetWindows: [ImageWindow] {
+        guard let appDelegate else { return [] }
+        if selectedWindowIds.isEmpty {
+            return appDelegate.zOrderedWindows
+        }
+        return appDelegate.zOrderedWindows.filter { selectedWindowIds.contains($0.windowId) }
+    }
+
+    func findImageWindow(by windowId: Int) -> ImageWindow? {
+        appDelegate?.imageWindow(forWindowId: windowId)
+    }
+
     // MARK: - Dialogs
 
     /// 選択・保存ダイアログを管理パネルの上に表示する。
@@ -261,7 +279,11 @@ final class ManagementPanelViewModel {
         return dialog.runModal()
     }
 
-    // MARK: - Private Helpers
+}
+
+// MARK: - Window Synchronization
+
+extension ManagementPanelViewModel {
 
     private func setupNotificationObservers() {
         let center = NotificationCenter.default
@@ -269,12 +291,8 @@ final class ManagementPanelViewModel {
             forName: AppConstants.imageWindowStateDidChange,
             object: nil,
             queue: .main
-        ) { @Sendable [weak self] note in
-            let rawTrigger = note.userInfo?[AppConstants.notificationTriggerKey] as? String
-            let imageWindow = note.object as? ImageWindow
-            MainActor.assumeIsolated {
-                self?.handleWindowStateChange(rawTrigger: rawTrigger, imageName: imageWindow?.displayName)
-            }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleRefresh() }
         }
         listObserver = center.addObserver(
             forName: AppConstants.imageWindowListDidChange,
@@ -282,7 +300,7 @@ final class ManagementPanelViewModel {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.requestRefresh()
+                self?.triggerRefresh()
             }
         }
         imageListObserver = center.addObserver(
@@ -291,7 +309,6 @@ final class ManagementPanelViewModel {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                CroppedImageHelper.invalidateCache()
                 guard let self, self.isPanelVisible else { return }
                 self.refreshRegisteredImageNames()
             }
@@ -303,7 +320,7 @@ final class ManagementPanelViewModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.languageRefreshId = UUID()
-                self?.requestRefresh()
+                self?.triggerRefresh()
             }
         }
         // 画面復元などのプログラムによる移動・リサイズは状態変更通知を伴わないため、NSWindow の通知も監視する
@@ -321,30 +338,9 @@ final class ManagementPanelViewModel {
         }
     }
 
-    private func handleWindowStateChange(rawTrigger: String?, imageName: String?) {
-        let trigger = rawTrigger.flatMap(AppConstants.SnapshotTrigger.init(rawValue:))
-        if trigger == .image {
-            // クロップ済みプレビューのキャッシュは画像名がキー。同じ名前で中身が変わる（カスタムのデフォルト画像の
-            // 差し替えなど）と古くなるため、その画像名のエントリだけを無効にする
-            if let imageName {
-                CroppedImageHelper.invalidateCache(forImageNamed: imageName)
-            } else {
-                CroppedImageHelper.invalidateCache()
-            }
-        }
-        // スクロールでのリサイズ・回転ダイヤル・不透明度スライダーなどはイベントごとに届くため間引く
-        scheduleRefresh()
-    }
-
-    /// 通知を契機とした再構築。パネル非表示中は省く（表示時に再構築する）。
-    private func requestRefresh() {
-        guard isPanelVisible else { return }
-        triggerRefresh()
-    }
-
     private func scheduleGeometryRefresh(for window: NSWindow) {
         // 移動・リサイズ通知はすべてのウィンドウから届くため、安価な判定を先に済ませる
-        guard isPanelVisible, !isRefreshScheduled,
+        guard isPanelVisible, !refreshDebouncer.isPending,
               appDelegate?.zOrderedWindows.contains(where: { $0.window === window }) == true else { return }
         scheduleRefresh()
     }
@@ -353,34 +349,16 @@ final class ManagementPanelViewModel {
     ///
     /// 予約中に届いた通知は無視するが、予約した再構築は実行時点の状態を読むため最終状態は必ず反映される。
     private func scheduleRefresh() {
-        guard isPanelVisible, !isRefreshScheduled else { return }
-        isRefreshScheduled = true
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.refreshCoalescingInterval)
-            self?.isRefreshScheduled = false
-            self?.requestRefresh()
-        }
+        guard isPanelVisible, !refreshDebouncer.isPending else { return }
+        refreshDebouncer.schedule { [weak self] in self?.triggerRefresh() }
     }
 
     /// 現在の `zOrderedWindows` からウィンドウ一覧を再構築する。
     /// 画像キャッシュは一覧に変化があったときだけ再構築される（`rebuildWindows` 参照）。
     func triggerRefresh() {
+        guard isPanelVisible else { return }
+        // 今回の再構築前に受け取った通知はすべて反映される。以降の通知は改めて予約できる。
+        refreshDebouncer.cancel()
         rebuildWindows()
     }
-
-    func findImageWindow(by windowId: Int) -> ImageWindow? {
-        appDelegate?.zOrderedWindows.first { $0.windowId == windowId }
-    }
-
-    /// Returns the target windows for bulk operations.
-    /// If windows are selected, returns only the selected ones.
-    /// If no windows are selected, returns all windows.
-    private var targetWindows: [ImageWindow] {
-        guard let appDelegate else { return [] }
-        if selectedWindowIds.isEmpty {
-            return appDelegate.zOrderedWindows
-        }
-        return appDelegate.zOrderedWindows.filter { selectedWindowIds.contains($0.windowId) }
-    }
-
 }

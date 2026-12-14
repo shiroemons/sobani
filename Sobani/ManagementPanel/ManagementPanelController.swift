@@ -7,7 +7,7 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
     private let logger = Logger(category: "ManagementPanelController")
     private var panel: NSPanel?
     private let viewModel: ManagementPanelViewModel
-    nonisolated(unsafe) private var languageObserver: Any?
+    private var languageObserver: NSObjectProtocol?
 
     init(appDelegate: AppDelegate) {
         self.viewModel = ManagementPanelViewModel(appDelegate: appDelegate)
@@ -23,7 +23,7 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
     }
 

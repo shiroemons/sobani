@@ -3,7 +3,135 @@ import Foundation
 import Testing
 @testable import Sobani
 
+@Suite struct ImagePickerHoverTests {
+    @Test func dismissClearsPreviewAndLateExitKeepsNewSelection() {
+        var hover = ImagePickerHover()
+        hover.update("A", isHovered: true)
+        hover.update("B", isHovered: true)
+        hover.update("A", isHovered: false)
+        #expect(hover.name == "B")
+        hover.clear()
+        #expect(hover.name == nil)
+        hover.update("A", isHovered: true)
+        hover.update("A", isHovered: false)
+        #expect(hover.name == nil)
+    }
+}
+
 @Suite @MainActor struct ManagementPanelWindowOrderTests {
+    @MainActor private final class Notifications {
+        var registeredImageCounts: [Int] = []
+        var windowCounts: [Int] = []
+    }
+
+    @Test func batchOperationsNotifyOnceAndKeepSuccessfulFilesInOrder() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = ImageManager(baseDirectory: directory)
+        let first = directory.appendingPathComponent("a.png")
+        let last = directory.appendingPathComponent("b.png")
+        let missing = directory.appendingPathComponent("missing.png")
+        let data = try createTestPNGData()
+        try data.write(to: first)
+        try data.write(to: last)
+        let delegate = AppDelegate()
+        delegate.createNewWindow()
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+
+        let notifications = Notifications()
+        let center = NotificationCenter.default
+        let images = center.addObserver(
+            forName: AppConstants.registeredImagesDidChange, object: manager, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                notifications.registeredImageCounts.append(manager.registeredImageNames().count)
+            }
+        }
+        let windows = center.addObserver(
+            forName: AppConstants.imageWindowListDidChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                notifications.windowCounts.append(delegate.zOrderedWindows.count)
+            }
+        }
+        defer {
+            center.removeObserver(images)
+            center.removeObserver(windows)
+        }
+
+        let failures = delegate.registerImages(at: [first, missing, last], in: manager)
+        #expect(failures == ["missing.png"])
+        #expect(notifications.registeredImageCounts == [2])
+        #expect(notifications.windowCounts == [3])
+        try #require(model.windows.count == 3)
+        #expect(model.windows.prefix(2).map(\.imageName) == ["b.png", "a.png"])
+        let selected = Set(model.windows.prefix(2).map(\.windowId))
+        model.selectedWindowIds = selected
+        model.moveWindows(from: IndexSet(integer: 0), to: 0)
+        model.deleteWindows(windowIds: selected)
+        #expect(model.selectedWindowIds.isEmpty)
+        #expect(model.windows.count == 1)
+        model.deleteWindows(windowIds: selected)
+        #expect(delegate.registerImages(at: [missing], in: manager) == ["missing.png"])
+        #expect(delegate.registerImages(at: [first, last], createWindows: false, in: manager).isEmpty)
+        #expect(notifications.registeredImageCounts == [2, 4])
+        #expect(notifications.windowCounts == [3, 1])
+    }
+
+    @Test func windowInfoUsesToleranceOnlyForDisplay() {
+        func info(x: CGFloat) -> ManagementPanelViewModel.WindowInfo {
+            ManagementPanelViewModel.WindowInfo(
+                windowId: 1, displayName: "A", subtitle: "", isHidden: false, isGhostMode: false,
+                opacityLevel: 1, thumbnail: nil, originalImage: nil, cropRect: nil, customGhostAlpha: nil,
+                effectiveGhostAlpha: 0.5, isRemoveBackgroundEnabled: false, isRemovingBackground: false,
+                originX: x, originY: 0, width: 100, height: 100, imageName: "A",
+                isFlippedHorizontally: false, rotationAngle: 0
+            )
+        }
+        let start = info(x: 0)
+        let middle = info(x: 0.006)
+        let end = info(x: 0.012)
+        #expect(start == info(x: 0))
+        #expect(start != middle)
+        #expect(middle != end)
+        #expect(start != end)
+        #expect(start.matchesForDisplay(middle))
+        #expect(middle.matchesForDisplay(end))
+        #expect(!start.matchesForDisplay(end))
+    }
+
+    @Test func hiddenPanelReleasesImagesAndRebuildsOnReopen() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        delegate.createNewWindow()
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        model.setPanelVisible(true)
+        let first = try #require(model.windows.first?.windowId)
+        model.selectedWindowIds = [first]
+        #expect(!model.windowImages.isEmpty)
+        model.changeOpacity(windowId: first, opacity: 0.4)
+        #expect(model.windows.first?.opacityLevel == 0.4)
+        model.setPanelVisible(false)
+        delegate.createNewWindow()
+        model.changeOpacity(windowId: first, opacity: 0.8)
+        #expect(model.windows.isEmpty)
+        #expect(model.windowImages.isEmpty)
+        #expect(model.windowCountByImageName.isEmpty)
+        model.setPanelVisible(true)
+        #expect(model.windows.last?.opacityLevel == 0.8)
+        #expect(model.selectedWindowIds == [first])
+        #expect(model.windowCountUsingImage(named: AppConstants.defaultImageName) == 2)
+        let closing = try #require(delegate.imageWindow(forWindowId: first))
+        closing.closeThisWindow()
+        #expect(!closing.window.isVisible)
+        #expect(model.windows.count == 1)
+        #expect(model.selectedWindowIds.isEmpty)
+    }
+
     @Test func layoutAndPanelFollowVisibleWindowOrder() async throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate)
@@ -52,6 +180,8 @@ import Testing
         delegate.setWindowsHidden(false)
         try await waitForVisibleCount(3)
         try checkOrder([0.4, 0.6, 0.8])
+        model.moveWindows(from: IndexSet(integer: 0), to: 3)
+        try checkOrder([0.6, 0.8, 0.4])
     }
 }
 
