@@ -89,6 +89,46 @@ final class AppDelegateImageResolutionTests {
         #expect(resolved.image === imageManager.defaultImage())
     }
 
+    @Test("復元・再編集・プレビュー後に全ウィンドウを解放する")
+    func restoredWindowsAreReleased() async throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 1024, height: 1024)
+        let name = try #require(imageManager.registerImage(image, name: "profile.png"))
+        let states = (1...8).map { index in
+            WindowState(
+                imageName: name, originX: 0, originY: 0, width: 300, height: 300,
+                isFlippedHorizontally: index.isMultiple(of: 2), windowId: index,
+                cropRect: CropRect.full.with(shape: .circle), isHidden: true
+            )
+        }
+        let process = ProcessInfo.processInfo
+        let seconds = try #require(Int(process.environment["SOBANI_SOAK_SECONDS"] ?? "0"))
+        try #require(seconds >= 0)
+        let end = ContinuousClock.now + .seconds(seconds)
+        var cycles = 0
+        if seconds > 0 { print("profile pid", process.processIdentifier, "screens", NSScreen.screens.count) }
+        repeat {
+            let windows = NSHashTable<ImageWindow>.weakObjects()
+            try autoreleasepool {
+                let delegate = AppDelegate()
+                defer { delegate.teardownStatePersistenceObservers() }
+                delegate.restoreWindows(states, images: imageManager)
+                try #require(delegate.zOrderedWindows.count == states.count)
+                for window in delegate.zOrderedWindows {
+                    windows.add(window)
+                    window.applyRotation(45)
+                    window.toggleFlip()
+                    window.dismiss()
+                }
+                _ = CroppedImageHelper.previews(for: states, maxPixelSize: 96, in: imageManager)
+            }
+            // AppKit が次のイベントループで手放す参照を待つ。
+            try await Task.sleep(for: .milliseconds(500))
+            try #require(windows.allObjects.isEmpty)
+            cycles += 1
+        } while ContinuousClock.now < end
+        if seconds > 0 { print("profile cycles", cycles) }
+    }
+
     @Test func restoredWindowsShareMatchingCrops() throws {
         let delegate = AppDelegate()
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100)
