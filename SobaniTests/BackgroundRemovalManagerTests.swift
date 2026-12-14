@@ -40,7 +40,7 @@ import Testing
             .noForegroundDetected,
             .maskGenerationFailed,
             .filterOutputFailed,
-            .finalImageConversionFailed,
+            .finalImageConversionFailed, .cancelled,
         ]
         for error in allErrors {
             let description = try #require(error.errorDescription)
@@ -128,7 +128,28 @@ import Testing
 
     /// CaseIterable に含まれるエラーケース数が期待通りであることを検証
     @Test func allCases_ContainsExpectedCount() {
-        #expect(BackgroundRemovalError.allCases.count == 5)
+        #expect(BackgroundRemovalError.allCases.count == 6)
+    }
+
+    @Test func cancellingBeforeExtractionReleasesTheQueuedImage() async {
+        let result: Result<BackgroundRemovalResult, BackgroundRemovalError> = await withCheckedContinuation { continuation in
+            weak var pendingImage: NSImage?
+            autoreleasepool {
+                let image = NSImage(size: NSSize(width: 128, height: 128))
+                pendingImage = image
+                let request = BackgroundRemovalManager.shared.removeBackground(from: image) { result in
+                    continuation.resume(returning: result)
+                }
+                // メインアクターを譲る前なのでワーカーはまだ画像を取り出せない。
+                request.cancel()
+            }
+            #expect(pendingImage == nil)
+        }
+        if case .failure(let error) = result {
+            #expect(error == .cancelled)
+        } else {
+            Issue.record("取り消した画像に結果が返った")
+        }
     }
 
     /// removeBackgroundを複数回連続で呼び出してもクラッシュせず安定して完了することを検証

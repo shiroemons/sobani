@@ -36,6 +36,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         didSet { notifyStateDidChange(.editing) }
     }
     var backgroundRemovalToken = UUID()
+    var backgroundRemovalRequest: BackgroundRemovalManager.Request?
     /// 背景除去を実行できるか（処理中でなく、元画像がまだ透過を含まない）
     var isRemoveBackgroundAvailable: Bool {
         !isRemovingBackground && !isEditingCrop && !imageView.sourceImageHasAlpha()

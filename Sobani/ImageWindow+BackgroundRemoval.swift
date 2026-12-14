@@ -18,36 +18,32 @@ extension ImageWindow {
         let token = UUID()
         backgroundRemovalToken = token
         showSpinner()
-        BackgroundRemovalManager.shared.removeBackground(from: sourceImage) { [weak self] result in
-            MainActor.assumeIsolated {
-                guard let self = self else { return }
-                // 処理中に画像差し替えやキャンセルが発生した場合は古い結果を破棄
-                guard self.backgroundRemovalToken == token else {
-                    Self.backgroundRemovalLogger.notice("Discarded cancelled background removal result")
-                    completion?()
-                    return
-                }
-                self.hideSpinner()
-                self.isRemovingBackground = false
-                defer { completion?() }
-                // 処理中に画像が差し替えられた場合、古い結果で上書きしない
-                guard (self.imageView.originalImage ?? self.imageView.image) === sourceImage else {
-                    Self.backgroundRemovalLogger.notice("Discarded stale background removal result")
-                    return
-                }
-                switch result {
-                case .success(let removal):
-                    self.applyBackgroundRemovedImage(removal)
-                case .failure(let error):
-                    self.showBackgroundRemovalError(error.localizedDescription)
-                }
+        backgroundRemovalRequest = BackgroundRemovalManager.shared.removeBackground(from: sourceImage) { [weak self, weak sourceImage] result in
+            defer { completion?() }
+            guard let self, self.backgroundRemovalToken == token else { return }
+            self.backgroundRemovalRequest = nil
+            self.hideSpinner()
+            self.isRemovingBackground = false
+            guard let sourceImage, (self.imageView.originalImage ?? self.imageView.image) === sourceImage else {
+                Self.backgroundRemovalLogger.notice("Discarded stale background removal result")
+                return
+            }
+            switch result {
+            case .success(let removal):
+                self.applyBackgroundRemovedImage(removal)
+            case .failure(.cancelled):
+                break
+            case .failure(let error):
+                self.showBackgroundRemovalError(error.localizedDescription)
             }
         }
     }
 
     func cancelPendingBackgroundRemoval() {
-        backgroundRemovalToken = UUID()
         guard isRemovingBackground else { return }
+        backgroundRemovalToken = UUID()
+        backgroundRemovalRequest?.cancel()
+        backgroundRemovalRequest = nil
         hideSpinner()
         isRemovingBackground = false
     }

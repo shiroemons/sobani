@@ -11,24 +11,23 @@ enum BackgroundRemovalError: LocalizedError, Equatable, CaseIterable, Sendable {
     case maskGenerationFailed
     case filterOutputFailed
     case finalImageConversionFailed
-
-    private var localizationKey: String {
-        switch self {
-        case .cgImageConversionFailed:
-            return "background_removal.error.conversion_failed"
-        case .noForegroundDetected:
-            return "background_removal.error.no_foreground"
-        case .maskGenerationFailed:
-            return "background_removal.error.mask_failed"
-        case .filterOutputFailed:
-            return "background_removal.error.filter_failed"
-        case .finalImageConversionFailed:
-            return "background_removal.error.final_conversion_failed"
-        }
-    }
+    case cancelled
 
     var errorDescription: String? {
-        L(localizationKey)
+        switch self {
+        case .cgImageConversionFailed:
+            return L("background_removal.error.conversion_failed")
+        case .noForegroundDetected:
+            return L("background_removal.error.no_foreground")
+        case .maskGenerationFailed:
+            return L("background_removal.error.mask_failed")
+        case .filterOutputFailed:
+            return L("background_removal.error.filter_failed")
+        case .finalImageConversionFailed:
+            return L("background_removal.error.final_conversion_failed")
+        case .cancelled:
+            return CocoaError(.userCancelled).localizedDescription
+        }
     }
 }
 
@@ -44,67 +43,74 @@ struct BackgroundRemovalResult: Sendable {
 // MARK: - Background Removal Manager
 
 final class BackgroundRemovalManager: @unchecked Sendable {
+    @MainActor final class Request {
+        private var source: NSImage?
+        fileprivate let progress = Progress(totalUnitCount: 1)
+
+        fileprivate init(_ image: NSImage) { source = image }
+
+        func cancel() {
+            progress.cancel()
+            source = nil
+        }
+
+        fileprivate func takeInput() -> (CGImage, CGSize)? {
+            defer { source = nil }
+            guard let source, let cgImage = CropImageSource.extractCGImage(from: source) else { return nil }
+            return (cgImage, source.size)
+        }
+    }
+
     static let shared = BackgroundRemovalManager()
 
     private let logger = Logger(category: "BackgroundRemovalManager")
 
     private let processingQueue = DispatchQueue(
         label: "\(AppConstants.loggerSubsystem).backgroundRemoval",
-        qos: .userInitiated
+        qos: .userInitiated, autoreleaseFrequency: .workItem
     )
 
     private let ciContext: CIContext
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(ciContext: CIContext = CIContext()) {
+    init(ciContext: CIContext = CIContext(options: [.cacheIntermediates: false])) {
         self.ciContext = ciContext
     }
 
-    @MainActor
+    @MainActor @discardableResult
     func removeBackground(
         from image: NSImage,
-        completion: @Sendable @escaping (Result<BackgroundRemovalResult, BackgroundRemovalError>) -> Void
-    ) {
-        // NSImage はスレッドセーフでないため、メインスレッドで CGImage とサイズを抽出してから背景キューへ渡す
-        guard let cgImage = DraggableImageView.extractCGImage(from: image) else {
-            DispatchQueue.main.async { @Sendable in
-                completion(.failure(.cgImageConversionFailed))
-            }
-            return
-        }
-        let imageSize = image.size
-        processingQueue.async { @Sendable [weak self] in
-            guard let self else {
-                DispatchQueue.main.async { @Sendable in
-                    completion(.failure(.maskGenerationFailed))
-                }
-                return
-            }
+        completion: @MainActor @Sendable @escaping (Result<BackgroundRemovalResult, BackgroundRemovalError>) -> Void
+    ) -> Request {
+        let request = Request(image)
+        let progress = request.progress
+        processingQueue.async { [self] in
+            // 直列キューで順番が来た画像だけを展開する。AppKit の画像参照はメインスレッドで取り出す。
+            let input = DispatchQueue.main.sync { request.takeInput() }
             do {
-                let (outputCGImage, pngData) = try self.performRemoval(from: cgImage)
-                DispatchQueue.main.async { @Sendable in
-                    let result = BackgroundRemovalResult(
-                        image: NSImage(cgImage: outputCGImage, size: imageSize),
-                        pngData: pngData
-                    )
-                    completion(.success(result))
+                guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
+                guard let (source, size) = input else { throw BackgroundRemovalError.cgImageConversionFailed }
+                let (output, pngData) = try performRemoval(from: source, progress: progress)
+                DispatchQueue.main.async {
+                    guard !progress.isCancelled else { return completion(.failure(.cancelled)) }
+                    completion(.success(BackgroundRemovalResult(image: NSImage(cgImage: output, size: size), pngData: pngData)))
                 }
             } catch let error as BackgroundRemovalError {
-                self.logger.error("Background removal failed: \(String(describing: error))")
-                DispatchQueue.main.async { @Sendable in completion(.failure(error)) }
+                if error != .cancelled { logger.error("Background removal failed: \(String(describing: error))") }
+                DispatchQueue.main.async { completion(.failure(progress.isCancelled ? .cancelled : error)) }
             } catch {
-                self.logger.error("Unexpected error: \(String(describing: error))")
-                DispatchQueue.main.async { @Sendable in
-                    completion(.failure(.maskGenerationFailed))
-                }
+                logger.error("Unexpected error: \(String(describing: error))")
+                DispatchQueue.main.async { completion(.failure(progress.isCancelled ? .cancelled : .maskGenerationFailed)) }
             }
         }
+        return request
     }
 
-    private func performRemoval(from cgImage: CGImage) throws -> (CGImage, Data) {
+    private func performRemoval(from cgImage: CGImage, progress: Progress) throws -> (CGImage, Data) {
         let request = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try handler.perform([request])
+        guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
 
         guard let observation = request.results?.first, !observation.allInstances.isEmpty else {
             throw BackgroundRemovalError.noForegroundDetected
@@ -120,6 +126,7 @@ final class BackgroundRemovalManager: @unchecked Sendable {
             throw BackgroundRemovalError.maskGenerationFailed
         }
 
+        guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
         let maskCIImage = CIImage(cvPixelBuffer: maskPixelBuffer)
         let inputCIImage = CIImage(cgImage: cgImage)
 
@@ -136,7 +143,11 @@ final class BackgroundRemovalManager: @unchecked Sendable {
 
         guard let outputCGImage = ciContext.createCGImage(
             outputCIImage, from: inputCIImage.extent
-        ), let pngData = ImageManager.pngData(from: outputCGImage) else {
+        ) else {
+            throw BackgroundRemovalError.finalImageConversionFailed
+        }
+        guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
+        guard let pngData = ImageManager.pngData(from: outputCGImage) else {
             throw BackgroundRemovalError.finalImageConversionFailed
         }
 
