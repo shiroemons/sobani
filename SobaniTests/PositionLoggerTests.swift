@@ -8,25 +8,20 @@ import Testing
 @MainActor final class PositionLoggerTests {
     let tempDir: URL
     let positionLogger: PositionLogger
-    private let hadSavedEnabled: Bool
-    private let savedEnabled: Bool
+    private let suiteName: String
 
     init() throws {
-        hadSavedEnabled = UserDefaults.standard.object(forKey: AppConstants.positionLogEnabledKey) != nil
-        savedEnabled = UserDefaults.standard.bool(forKey: AppConstants.positionLogEnabledKey)
+        let suiteName = "test-position-log-\(UUID().uuidString)"
+        self.suiteName = suiteName
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PositionLoggerTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        positionLogger = PositionLogger(baseDirectory: tempDir)
-        positionLogger.isEnabled = false
+        positionLogger = PositionLogger(baseDirectory: tempDir, defaults: defaults)
     }
 
     deinit {
-        if hadSavedEnabled {
-            UserDefaults.standard.set(savedEnabled, forKey: AppConstants.positionLogEnabledKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: AppConstants.positionLogEnabledKey)
-        }
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -96,7 +91,9 @@ import Testing
     @Test func exportAsJSONLReturnsValidData() throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "export.test")
-        let data = positionLogger.exportAsJSONL()
+        let url = tempDir.appendingPathComponent("output.jsonl")
+        try positionLogger.export(.jsonl, to: url)
+        let data = try Data(contentsOf: url)
         #expect(!data.isEmpty)
         let text = try #require(String(data: data, encoding: .utf8))
         #expect(text.contains("export.test"))
@@ -105,13 +102,64 @@ import Testing
     @Test func exportAsJSONReturnsValidArray() throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "json.test")
-        let data = positionLogger.exportAsJSON()
+        let url = tempDir.appendingPathComponent("output.json")
+        try positionLogger.export(.json, to: url)
+        let data = try Data(contentsOf: url)
         #expect(!data.isEmpty)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let entries = try decoder.decode([PositionLogger.LogEntry].self, from: data)
         #expect(entries.count == 1)
         #expect(entries[0].event == "json.test")
+    }
+
+    @Test(arguments: PositionLogger.ExportFormat.allCases)
+    func exportPreservesDestinationOnReadOrDecodingFailure(_ format: PositionLogger.ExportFormat) throws {
+        let source = tempDir.appendingPathComponent("position_log.jsonl")
+        let output = tempDir.appendingPathComponent("output")
+        let original = Data("original".utf8)
+        try original.write(to: output)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) { try positionLogger.export(format, to: output) }
+        #expect(try Data(contentsOf: output) == original)
+        try FileManager.default.removeItem(at: source)
+
+        positionLogger.isEnabled = true
+        positionLogger.log(event: "valid")
+        var data = try Data(contentsOf: source)
+        data.append(Data("broken\n".utf8))
+        try data.write(to: source)
+        #expect(positionLogger.loadEntries().map(\.event) == ["valid"])
+        #expect(throws: DecodingError.self) { try positionLogger.export(format, to: output) }
+        #expect(try Data(contentsOf: output) == original)
+    }
+
+    @Test func exportEmptyFile() throws {
+        let source = tempDir.appendingPathComponent("position_log.jsonl")
+        let output = tempDir.appendingPathComponent("output")
+        try Data().write(to: source)
+        try positionLogger.export(.jsonl, to: output)
+        #expect(try Data(contentsOf: output).isEmpty)
+        try positionLogger.export(.json, to: output)
+        let entries = try JSONDecoder().decode([PositionLogger.LogEntry].self, from: Data(contentsOf: output))
+        #expect(entries.isEmpty)
+    }
+
+    @Test func filterCombinesEventWithCaseInsensitiveTextAndWindowID() {
+        positionLogger.isEnabled = true
+        let window = PositionLogger.WindowSnapshot(
+            windowId: 42, originX: 0, originY: 0, width: 10, height: 10,
+            imageWidth: 10, imageHeight: 10, displayID: nil
+        )
+        positionLogger.log(event: "wake", windows: [window], context: ["device": "Display"])
+        positionLogger.log(event: "sleep", context: ["device": "Display"])
+        let entries = positionLogger.loadEntries()
+        for query in ["", "WAKE", "42", "disPlay"] {
+            let result = PositionLogger.LogEntry.filtered(entries, event: "wake", text: query)
+            #expect(result.map(\.event) == ["wake"])
+        }
+        #expect(PositionLogger.LogEntry.filtered(entries, event: "sleep", text: "42").isEmpty)
+        #expect(PositionLogger.LogEntry.filtered(entries, event: nil, text: "").count == 2)
     }
 
     // MARK: - スナップショット付きログ

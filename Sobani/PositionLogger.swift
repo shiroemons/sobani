@@ -10,6 +10,7 @@ final class PositionLogger {
     static let shared = PositionLogger()
     private let logger = Logger(category: "PositionLogger")
     private let appSupportURL: URL?
+    private let defaults: UserDefaults
     static let maxEntries = 1000
     static let trimTarget = 900
     private static let logFileName = "position_log.jsonl"
@@ -31,13 +32,14 @@ final class PositionLogger {
     }()
 
     /// テスト DI 用。プロダクションコードでは `shared` を使用すること。
-    init(baseDirectory: URL? = nil) {
+    init(baseDirectory: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.appSupportURL = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
     }
 
     var isEnabled: Bool {
-        get { PositionLogSettings.isEnabled }
-        set { PositionLogSettings.isEnabled = newValue }
+        get { defaults.bool(forKey: AppConstants.positionLogEnabledKey) }
+        set { defaults.set(newValue, forKey: AppConstants.positionLogEnabledKey) }
     }
 
     // MARK: - Data Types
@@ -121,18 +123,29 @@ final class PositionLogger {
 
     // MARK: - Export
 
-    func exportAsJSONL() -> Data {
-        guard let url = logFileURL,
-              let data = try? Data(contentsOf: url) else { return Data() }
-        return data
+    enum ExportFormat: String, CaseIterable {
+        case jsonl
+        case json
     }
 
-    func exportAsJSON() -> Data {
-        let entries = loadEntries()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return (try? encoder.encode(entries)) ?? Data()
+    /// 閲覧時に読み飛ばす破損行も、エクスポート時は保存先を上書きする前に検出する。
+    func export(_ format: ExportFormat, to destination: URL) throws {
+        guard let url = logFileURL else { throw CocoaError(.fileReadUnknown) }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let lines = data.split(separator: UInt8(ascii: "\n"))
+        switch format {
+        case .jsonl:
+            for line in lines {
+                _ = try Self.lineDecoder.decode(LogEntry.self, from: line)
+            }
+            try data.write(to: destination, options: .atomic)
+        case .json:
+            let entries = try lines.map { try Self.lineDecoder.decode(LogEntry.self, from: $0) }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(entries).write(to: destination, options: .atomic)
+        }
     }
 
     // MARK: - Snapshot Helpers
@@ -172,10 +185,10 @@ final class PositionLogger {
     }
 
     /// ImageWindow からスナップショットを生成する（実行時に使用）。
-    func windowSnapshot(from imageWindow: ImageWindow) -> WindowSnapshot {
+    func windowSnapshot(from imageWindow: ImageWindow, screens: [ScreenInfo] = ScreenInfo.current()) -> WindowSnapshot {
         let frame = imageWindow.window.frame
         let imageFrame = imageWindow.imageView.frame
-        let screen = NSScreen.screen(containing: frame)
+        let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.map(\.frame))
         return WindowSnapshot(
             windowId: imageWindow.windowId,
             originX: frame.origin.x,
@@ -184,7 +197,7 @@ final class PositionLogger {
             height: frame.size.height,
             imageWidth: imageFrame.width,
             imageHeight: imageFrame.height,
-            displayID: screen?.displayID
+            displayID: index.map { screens[$0].displayID }
         )
     }
 
@@ -226,7 +239,7 @@ final class PositionLogger {
         let newline = UInt8(ascii: "\n")
         // JSON デコード/再エンコードを行わず生行単位で末尾を保持する
         let lines = data.split(separator: newline, omittingEmptySubsequences: true)
-        let kept = Array(lines.suffix(Self.trimTarget))
+        let kept = lines.suffix(Self.trimTarget)
         var trimmed = Data()
         for line in kept {
             trimmed.append(line)
@@ -244,6 +257,17 @@ final class PositionLogger {
 // MARK: - LogEntry Summary
 
 extension PositionLogger.LogEntry {
+    static func filtered(_ entries: [Self], event: String?, text: String) -> [Self] {
+        guard event != nil || !text.isEmpty else { return entries }
+        let query = text.lowercased()
+        return entries.filter { entry in
+            if let event, entry.event != event { return false }
+            if query.isEmpty || entry.event.lowercased().contains(query) { return true }
+            if entry.windows?.contains(where: { String($0.windowId).contains(query) }) == true { return true }
+            return entry.context?.values.contains { $0.lowercased().contains(query) } == true
+        }
+    }
+
     var summary: String {
         var parts: [String] = []
         if let ctx = context {

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 struct PositionLogView: View {
     let viewModel: ManagementPanelViewModel
-    @State private var isEnabled = PositionLogSettings.isEnabled
+    @State private var isEnabled = PositionLogger.shared.isEnabled
     @State private var exportErrorMessage: String?
     @State private var entries: [PositionLogger.LogEntry] = []
     @State private var filterText = ""
@@ -20,22 +20,7 @@ struct PositionLogView: View {
 
     /// 絞り込み結果（最大 1000 件を文字列比較する）。body で1回だけ計算して各部に渡すこと
     private var filteredEntries: [PositionLogger.LogEntry] {
-        var result = entries
-        if let eventFilter = selectedEventFilter {
-            result = result.filter { $0.event == eventFilter }
-        }
-        guard !filterText.isEmpty else { return result }
-        let query = filterText.lowercased()
-        return result.filter { entry in
-            if entry.event.lowercased().contains(query) { return true }
-            if let windows = entry.windows {
-                for win in windows where String(win.windowId).contains(query) { return true }
-            }
-            if let values = entry.context?.values {
-                for value in values where value.lowercased().contains(query) { return true }
-            }
-            return false
-        }
+        PositionLogger.LogEntry.filtered(entries, event: selectedEventFilter, text: filterText)
     }
 
     private func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
@@ -117,8 +102,8 @@ struct PositionLogView: View {
             }
 
             Menu {
-                ForEach(ExportFormat.allCases, id: \.self) { format in
-                    Button(format.menuTitle) { export(format) }
+                ForEach(PositionLogger.ExportFormat.allCases, id: \.self) { format in
+                    Button(format.rawValue.uppercased()) { export(format) }
                 }
             } label: {
                 Label(L("log.export"), systemImage: "square.and.arrow.up")
@@ -163,7 +148,7 @@ struct PositionLogView: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .onChange(of: isEnabled) { _, newValue in
-                    PositionLogSettings.isEnabled = newValue
+                    PositionLogger.shared.isEnabled = newValue
                 }
                 .help(L("log.toggle"))
         }
@@ -272,35 +257,18 @@ struct PositionLogView: View {
         }
     }
 
-    private enum ExportFormat: String, CaseIterable {
-        case jsonl
-        case json
-
-        var menuTitle: String { rawValue.uppercased() }
-
-        /// 保存ダイアログで選べる種類。拡張子と一致させる（.json のみだと .jsonl の名前と食い違う）
-        var contentType: UTType {
-            UTType(filenameExtension: rawValue) ?? .data
-        }
-    }
-
     private static let exportBaseFileName = "position_log"
 
-    private func export(_ format: ExportFormat) {
-        let data: Data
-        switch format {
-        case .jsonl: data = PositionLogger.shared.exportAsJSONL()
-        case .json: data = PositionLogger.shared.exportAsJSON()
-        }
+    private func export(_ format: PositionLogger.ExportFormat) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [format.contentType]
+        panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
         panel.nameFieldStringValue = "\(Self.exportBaseFileName).\(format.rawValue)"
         panel.canCreateDirectories = true
         Task {
             // 管理パネルより前面に出すため、パネルのシートとして表示する
             guard await viewModel.runDialog(panel) == .OK, let url = panel.url else { return }
             do {
-                try data.write(to: url, options: .atomic)
+                try PositionLogger.shared.export(format, to: url)
             } catch {
                 exportErrorMessage = error.localizedDescription
             }
