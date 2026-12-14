@@ -54,7 +54,7 @@ extension ManagementPanelViewModel {
         panel.allowsMultipleSelection = true
         Task {
             guard await runDialog(panel) == .OK, let appDelegate else { return }
-            let failedNames = appDelegate.registerImages(at: panel.urls, createWindows: createWindow)
+            let failedNames = appDelegate.registerImages(at: panel.urls, createWindows: createWindow, in: imageManager)
             ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)
         }
     }
@@ -62,27 +62,27 @@ extension ManagementPanelViewModel {
     // MARK: - Registered Images
 
     func addFromRegisteredImage(name: String) {
-        appDelegate?.createNewWindow(imageName: name)
+        appDelegate?.createNewWindow(imageName: name, in: imageManager)
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
         registeredImagePreview(name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight)
     }
 
-    func registeredImagePreview(name: String, maxPixelSize: CGFloat, in manager: ImageManager = .shared) -> NSImage? {
+    func registeredImagePreview(name: String, maxPixelSize: CGFloat) -> NSImage? {
         // パネルを隠している間も一覧の選択は保ち、画像への参照だけを外す。
         guard isPanelVisible else { return nil }
-        return manager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
+        return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
     }
 
     func removeRegisteredImage(named name: String) {
-        guard ImageManager.shared.removeRegisteredImage(named: name) else {
+        guard imageManager.removeRegisteredImage(named: name) else {
             AlertFactory.showImageDeletionError()
             return
         }
         // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
         // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
-        appDelegate?.imageWindowDidDeleteImage(named: name)
+        appDelegate?.imageWindowDidDeleteImage(named: name, in: imageManager)
     }
 
     func windowCountUsingImage(named name: String) -> Int {

@@ -297,8 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 新しいキャラクターウィンドウを作成して表示する。
     ///
     /// - Parameter imageName: 表示する画像名。`nil` または読み込めない名前の場合はデフォルト画像を使用する。
-    func createNewWindow(imageName: String? = nil) {
-        let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName)
+    func createNewWindow(imageName: String? = nil, in manager: ImageManager = .shared) {
+        let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName, in: manager)
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
         )
@@ -416,9 +416,9 @@ extension AppDelegate: ImageWindowDelegate {
         applyZOrderToWindows()
     }
 
-    func imageWindowDidDeleteImage(named name: String) {
+    func imageWindowDidDeleteImage(named name: String, in manager: ImageManager) {
         for imageWindow in zOrderedWindows where imageWindow.displayName == name {
-            imageWindow.resetToDefault()
+            imageWindow.applyDefaultImage(in: manager)
         }
     }
 }

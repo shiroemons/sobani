@@ -36,10 +36,12 @@ enum ImageFileDialog {
 
 @MainActor
 enum AlertFactory {
-    static func imageDeletionMessage(name: String, windowCount: Int) -> String {
+    static func imageDeletionMessage(
+        name: String, windowCount: Int, presets: LayoutPresetManager = .shared, images: ImageManager = .shared
+    ) -> String {
         String(
             format: L("registered_images.delete_usage"),
-            name, windowCount, LayoutPresetManager.shared.countPresets(using: name)
+            name, windowCount, presets.countPresets(using: name, in: images)
         )
     }
 

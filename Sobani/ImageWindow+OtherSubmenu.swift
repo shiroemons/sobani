@@ -17,7 +17,7 @@ extension ImageWindow {
             AlertFactory.showImageDeletionError()
             return
         }
-        delegate?.imageWindowDidDeleteImage(named: name)
+        delegate?.imageWindowDidDeleteImage(named: name, in: .shared)
     }
 
     func populateOtherSubmenu(_ otherSubmenu: NSMenu, names: [String]) {

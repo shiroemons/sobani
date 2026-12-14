@@ -309,7 +309,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetToDefault() {
-        if let defaultImage = ImageManager.shared.defaultImage() {
+        applyDefaultImage(in: .shared)
+    }
+
+    func applyDefaultImage(in manager: ImageManager) {
+        if let defaultImage = manager.defaultImage() {
             displayName = AppConstants.defaultImageName
             applyImage(defaultImage)
         }
@@ -610,7 +614,7 @@ protocol ImageWindowDelegate: AnyObject {
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?)
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL)
     func imageWindowDidClose(_ sender: ImageWindow)
-    func imageWindowDidDeleteImage(named name: String)
+    func imageWindowDidDeleteImage(named name: String, in manager: ImageManager)
     func imageWindowDidBecomeActive(_ sender: ImageWindow)
     func imageWindowDidChangeHidden(_ sender: ImageWindow)
     func requestQuit()

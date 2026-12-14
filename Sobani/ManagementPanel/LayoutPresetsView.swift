@@ -2,6 +2,7 @@ import SwiftUI
 
 private struct PresetThumbnail: View {
     let state: WindowState
+    let imageManager: ImageManager
     @State private var preview: CroppedImageHelper.Preview?
 
     var body: some View {
@@ -9,7 +10,7 @@ private struct PresetThumbnail: View {
             .onAppear { refresh() }
             .onChange(of: state) { refresh() }
             .onDisappear { preview = nil }
-            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
+            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: imageManager)) { notification in
                 guard let preview, let names = notification.userInfo?["imageNames"] as? Set<String>,
                       names.contains(state.imageName) || names.contains(preview.displayName) else { return }
                 refresh()
@@ -17,7 +18,7 @@ private struct PresetThumbnail: View {
     }
 
     private func refresh() {
-        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: CroppedImageHelper.compactPixelSize).first
+        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: CroppedImageHelper.compactPixelSize, in: imageManager).first
     }
 }
 
@@ -140,7 +141,7 @@ struct LayoutPresetsView: View {
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange, object: viewModel.presetManager)) { _ in
             refreshPresets()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: viewModel.imageManager)) { notification in
             guard viewModel.isPanelVisible,
                   let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
             browser.refresh(.images(names))
@@ -213,7 +214,7 @@ struct LayoutPresetsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 4) {
                     ForEach(preset.states.indices.reversed(), id: \.self) { index in
-                        PresetThumbnail(state: preset.states[index])
+                        PresetThumbnail(state: preset.states[index], imageManager: viewModel.imageManager)
                     }
                 }
             }

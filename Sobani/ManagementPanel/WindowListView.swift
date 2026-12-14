@@ -176,7 +176,7 @@ struct ImagePickerHover {
     }
 }
 
-private struct RegisteredImagePicker: View {
+struct RegisteredImagePicker: View {
     let viewModel: ManagementPanelViewModel
     @Binding var isPresented: Bool
     @State private var hover = ImagePickerHover()
@@ -221,7 +221,7 @@ private struct RegisteredImagePicker: View {
         .onChange(of: viewModel.isPanelVisible) { _, visible in
             if !visible { hover.clear() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: viewModel.imageManager)) { notification in
             guard let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
             hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
         }

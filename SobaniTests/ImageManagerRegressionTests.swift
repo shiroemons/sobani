@@ -161,12 +161,12 @@ import UniformTypeIdentifiers
 
     @Test func registeredPreviewsRespectVisibilitySizeAndFileReplacement() throws {
         let delegate = AppDelegate()
-        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)
         let data = try createPNGData(width: 600, height: 300)
         let name = try #require(imageManager.registerPNGData(data, name: "preview.png"))
         let url = try #require(imageManager.registeredImageURL(named: name))
         func load(_ size: CGFloat = AppConstants.managementPreviewMaxHeight) -> NSImage? {
-            model.registeredImagePreview(name: name, maxPixelSize: size, in: imageManager)
+            model.registeredImagePreview(name: name, maxPixelSize: size)
         }
         #expect(load() == nil)
         model.setPanelVisible(true)

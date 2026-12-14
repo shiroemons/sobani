@@ -35,7 +35,9 @@ struct RegisteredImagesView: View {
             }
         } message: { name in
             let count = viewModel.windowCountUsingImage(named: name)
-            Text(AlertFactory.imageDeletionMessage(name: name, windowCount: count))
+            Text(AlertFactory.imageDeletionMessage(
+                name: name, windowCount: count, presets: viewModel.presetManager, images: viewModel.imageManager
+            ))
         }
     }
 

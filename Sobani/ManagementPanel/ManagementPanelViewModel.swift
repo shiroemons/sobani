@@ -5,7 +5,8 @@ import Observation
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
     let presetManager: LayoutPresetManager
-    let presetBrowser = LayoutPresetBrowser()
+    let imageManager: ImageManager
+    let presetBrowser: LayoutPresetBrowser
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
     var selectedTab: ManagementTab? = .images
@@ -60,9 +61,11 @@ final class ManagementPanelViewModel {
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
-    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager = .shared) {
+    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager = .shared, imageManager: ImageManager = .shared) {
         self.appDelegate = appDelegate
         self.presetManager = presetManager
+        self.imageManager = imageManager
+        self.presetBrowser = LayoutPresetBrowser(images: imageManager)
         setupNotificationObservers()
     }
 
@@ -153,7 +156,7 @@ final class ManagementPanelViewModel {
     }
 
     private func refreshRegisteredImageNames() {
-        let newNames = ImageManager.shared.registeredImageNames()
+        let newNames = imageManager.registeredImageNames()
         if newNames != registeredImageNames {
             registeredImageNames = newNames
         }
@@ -304,7 +307,7 @@ extension ManagementPanelViewModel {
         }
         imageListObserver = center.addObserver(
             forName: AppConstants.registeredImagesDidChange,
-            object: nil,
+            object: imageManager,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {

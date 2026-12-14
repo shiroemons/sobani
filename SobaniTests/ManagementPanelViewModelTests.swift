@@ -150,6 +150,49 @@ import Testing
         #expect(delegate.zOrderedWindows.isEmpty)
     }
 
+    @Test func registeredImagesFollowSelectionUsageAndDeletion() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let images = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: images)
+        model.setPanelVisible(true)
+        defer {
+            model.setPanelVisible(false)
+            delegate.teardownStatePersistenceObservers()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { true }, set: { _ in }))
+        checkLayout(picker)
+        checkLayout(RegisteredImagesView(viewModel: model))
+        let data = try createTestPNGData()
+        let name = try #require(images.registerPNGData(data, name: "test.png"))
+        #expect(model.registeredImageNames == [name])
+        checkLayout(picker)
+        checkLayout(RegisteredImagesView(viewModel: model))
+
+        model.selectedRegisteredImageName = name
+        checkLayout(RegisteredImagesView(viewModel: model))
+        #expect(model.windowCountUsingImage(named: name) == 0)
+        model.addFromRegisteredImage(name: name)
+        let window = try #require(model.windows.first)
+        #expect(window.imageName == name)
+        #expect(model.windowCountUsingImage(named: name) == 1)
+        checkLayout(RegisteredImagesView(viewModel: model))
+        checkLayout(WindowListRow(windowInfo: window, viewModel: model, onRequestDelete: {
+            Issue.record("表示だけで削除処理が呼ばれた")
+        }))
+        let url = try #require(images.registeredImageURL(named: name))
+        try #require(images.setCustomDefault(from: url))
+        let fallback = try #require(images.defaultImage())
+        model.removeRegisteredImage(named: name)
+        #expect(model.registeredImageNames.isEmpty)
+        #expect(model.selectedRegisteredImageName == nil)
+        #expect(delegate.zOrderedWindows.first?.displayName == AppConstants.defaultImageName)
+        #expect(delegate.zOrderedWindows.first?.imageView.image === fallback)
+        #expect(model.registeredImagePreview(name: name) == nil)
+    }
+
     @Test func savedLayoutListDetailAndNameSheetSupportLegacyWindows() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = LayoutPresetManager(baseDirectory: directory)
