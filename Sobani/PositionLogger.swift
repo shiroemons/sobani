@@ -274,7 +274,7 @@ extension PositionLogger.LogEntry {
             // Dictionary の列挙順は不定のため、キー順に並べて表示を安定させる
             parts.append(contentsOf: ctx.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })
         }
-        if let screens = screens {
+        if let screens {
             parts.append("screens=\(screens.count)")
         }
         return parts.isEmpty ? "-" : parts.joined(separator: " ")

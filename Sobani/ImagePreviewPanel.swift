@@ -227,7 +227,7 @@ extension ImagePreviewPanel {
         registeredImageActions: Set<Selector>,
         defaultImageActions: Set<Selector>
     ) {
-        if let item = item,
+        if let item,
            let name = item.representedObject as? String,
            let action = item.action,
            registeredImageActions.contains(action) {
@@ -238,7 +238,7 @@ extension ImagePreviewPanel {
             } else {
                 hide()
             }
-        } else if let item = item,
+        } else if let item,
                   let action = item.action,
                   defaultImageActions.contains(action) {
             if let image = ImageManager.shared.defaultImage() {

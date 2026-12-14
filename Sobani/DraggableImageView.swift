@@ -189,7 +189,7 @@ final class DraggableImageView: NSImageView {
                     imageWindow.window, imageView: imageWindow.imageView, scaleFactor: scaleFactor)
             }
         } else {
-            guard let window = window else { return }
+            guard let window else { return }
             resizeWindow(window, imageView: self, scaleFactor: scaleFactor)
         }
     }
@@ -544,7 +544,7 @@ extension DraggableImageView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let img = image, let superview = superview else { return super.hitTest(point) }
+        guard let img = image, let superview else { return super.hitTest(point) }
         let imageSize = img.size
         let localPoint = convert(point, from: superview)
         guard let imagePoint = Self.imagePointFromViewPoint(

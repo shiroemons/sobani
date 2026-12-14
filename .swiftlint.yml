@@ -30,6 +30,7 @@ disabled_rules:
   - trailing_comma
 
 opt_in_rules:
+  - shorthand_optional_binding
   - empty_count
   - closure_spacing
   - collection_alignment
@@ -50,6 +51,15 @@ opt_in_rules:
   - legacy_objc_type
   - implicitly_unwrapped_optional
   - force_unwrapping
+  - discarded_notification_center_observer
+  - unhandled_throwing_task
+  - async_without_await
+  - last_where
+  - reduce_into
+  - joined_default_parameter
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_range_nil_comparison
 
 identifier_name:
   excluded:

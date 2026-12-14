@@ -18,7 +18,7 @@ extension AppDelegate {
         _ urls: [URL]?,
         maxCount: Int = AppConstants.maxServiceImageCount
     ) -> ServiceURLResult {
-        guard let urls = urls else {
+        guard let urls else {
             return ServiceURLResult(imageURLs: nil, errorMessage: L("service.error.no_file_urls"))
         }
         let imageURLs = DragDropUtils.filterSupportedImages(urls)
