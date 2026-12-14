@@ -401,16 +401,20 @@ extension ImageManager {
     /// フル解像度をデコードせず `CGImageSourceCreateThumbnailAtIndex` で縮小生成するため、
     /// 登録画像が多数あっても `imageCache`（フル解像度）を追い出さずメモリ消費を抑えられる。
     func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
+        registeredThumbnail(named: name, maxPixelSize: maxPixelSize)?.image
+    }
+
+    func registeredThumbnail(named name: String, maxPixelSize: CGFloat) -> (image: NSImage, displayName: String)? {
         guard maxPixelSize.isFinite, maxPixelSize > 0 else { return nil }
         guard let url = registeredImageURL(named: name) else { return nil }
         let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
         let clampedSize = max(1, Int(bounded.rounded()))
         guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
         let cacheKey = "\(url.lastPathComponent)#\(date.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
-        if let cached = thumbnailCache.object(forKey: cacheKey) { return cached }
+        if let cached = thumbnailCache.object(forKey: cacheKey) { return (cached, url.lastPathComponent) }
         guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else { return nil }
         thumbnailCache.setObject(thumbnail, forKey: cacheKey, cost: Int(thumbnail.size.width * thumbnail.size.height) * 4)
-        return thumbnail
+        return (thumbnail, url.lastPathComponent)
     }
 
     /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。

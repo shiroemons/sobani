@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct PresetDetailView: View {
-    let viewModel: ManagementPanelViewModel
+    let previews: [CroppedImageHelper.Preview]
     let states: [WindowState]
     let selectedIndex: Int?
 
@@ -10,7 +10,7 @@ struct PresetDetailView: View {
             let state = states[index]
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    previewSection(state: state)
+                    ImagePreviewBox(image: previews[index].image)
 
                     Divider()
 
@@ -30,13 +30,6 @@ struct PresetDetailView: View {
         } else {
             EmptySelectionView(message: L("management.select_window"))
         }
-    }
-
-    // MARK: - Preview
-
-    @ViewBuilder
-    private func previewSection(state: WindowState) -> some View {
-        ImagePreviewBox(image: viewModel.croppedPreviewImage(for: state))
     }
 
     // MARK: - Info

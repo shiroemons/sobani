@@ -1,5 +1,26 @@
 import SwiftUI
 
+private struct PresetThumbnail: View {
+    let state: WindowState
+    @State private var preview: CroppedImageHelper.Preview?
+
+    var body: some View {
+        RoundedThumbnail(image: preview?.image, size: RoundedThumbnail.compactSize, iconFont: .caption2)
+            .onAppear { refresh() }
+            .onChange(of: state) { refresh() }
+            .onDisappear { preview = nil }
+            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
+                guard let preview, let names = notification.userInfo?["imageNames"] as? Set<String>,
+                      names.contains(state.imageName) || names.contains(preview.displayName) else { return }
+                refresh()
+            }
+    }
+
+    private func refresh() {
+        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: 96).first
+    }
+}
+
 struct LayoutPresetsView: View {
     @Bindable var viewModel: ManagementPanelViewModel
     @State private var presets: [LayoutPreset] = []
@@ -8,13 +29,11 @@ struct LayoutPresetsView: View {
     @State private var screens = ScreenInfo.current()
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
-    /// プリセットごとのサムネイル（ウィンドウ順）。描画のたびにクロップ画像を作らないよう事前に計算する
-    @State private var presetThumbnails: [String: [NSImage?]] = [:]
     @State private var presetToDelete: LayoutPreset?
     @State private var isShowingDeleteConfirmation = false
     @State private var activeToast: ToastType?
     @State private var toastTimerTask: Task<Void, Never>?
-    @State private var presetImages: [String: NSImage] = [:]
+    @State private var previews: [CroppedImageHelper.Preview] = []
 
     private enum ToastType: Equatable {
         case deleted(LayoutPreset)
@@ -120,10 +139,13 @@ struct LayoutPresetsView: View {
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
             refreshPresets()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { _ in
-            CroppedImageHelper.invalidateCache()
-            rebuildThumbnails()
-            rebuildPresetImages(for: selectedPreset)
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
+            guard let selectedPreset, let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
+            let states = selectedPreset.frontToBackStates
+            let indices = states.indices.filter { names.contains(states[$0].imageName) || names.contains(previews[$0].displayName) }
+            guard !indices.isEmpty else { return }
+            let updates = CroppedImageHelper.previews(for: indices.map { states[$0] })
+            for (index, preview) in zip(indices, updates) { previews[index] = preview }
         }
     }
 
@@ -192,9 +214,9 @@ struct LayoutPresetsView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(Array(thumbnails(for: preset).enumerated()), id: \.offset) { _, image in
-                        RoundedThumbnail(image: image, size: RoundedThumbnail.compactSize, iconFont: .caption2)
+                LazyHStack(spacing: 4) {
+                    ForEach(preset.states.indices.reversed(), id: \.self) { index in
+                        PresetThumbnail(state: preset.states[index])
                     }
                 }
             }
@@ -233,15 +255,6 @@ struct LayoutPresetsView: View {
 
     // MARK: - Shared Components
 
-    private func thumbnails(for preset: LayoutPreset) -> [NSImage?] {
-        presetThumbnails[preset.name] ?? []
-    }
-
-    private func thumbnail(for preset: LayoutPreset, at index: Int) -> NSImage? {
-        let images = thumbnails(for: preset)
-        return images.indices.contains(index) ? images[index] : nil
-    }
-
     @ViewBuilder
     private func makePresetActionButtons(for preset: LayoutPreset) -> some View {
         PresetActionButtonsView(
@@ -258,9 +271,8 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = preset.frontToBackStates.map { state in
-            let name = presetImages[state.imageName] == nil ? AppConstants.defaultImageName : state.imageName
-            return state.forDisplayedImage(named: name).resolvedForRestore(on: screens).state
+        let states = zip(preset.states.reversed(), previews).map { state, preview in
+            state.forDisplayedImage(named: preview.displayName).resolvedForRestore(on: screens).state
         }
         VStack(spacing: 0) {
             // Navigation bar
@@ -288,7 +300,7 @@ extension LayoutPresetsView {
             // Minimap
             PresetMinimapView(
                 states: states,
-                images: presetImages,
+                previews: previews,
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
                 onWindowTapped: { index in
@@ -300,10 +312,10 @@ extension LayoutPresetsView {
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(preset: preset, states: states)
+                presetWindowList(states: states)
                     .splitPanelFrame()
                 PresetDetailView(
-                    viewModel: viewModel,
+                    previews: previews,
                     states: states,
                     selectedIndex: selectedPresetWindowIndex
                 )
@@ -313,11 +325,11 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(preset: LayoutPreset, states: [WindowState]) -> some View {
+    private func presetWindowList(states: [WindowState]) -> some View {
         List(selection: $selectedPresetWindowIndex) {
             ForEach(Array(states.enumerated()), id: \.offset) { index, state in
                 HStack(spacing: 8) {
-                    RoundedThumbnail(image: thumbnail(for: preset, at: index), iconFont: .caption2)
+                    RoundedThumbnail(image: previews[index].image, iconFont: .caption2)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.imageName)
@@ -360,10 +372,8 @@ extension LayoutPresetsView {
     private func refreshPresets() {
         let presetsBeforeRefresh = presets
         let newPresets = viewModel.loadPresets()
-        if newPresets != presets || presetThumbnails.isEmpty {
-            presets = newPresets
-            rebuildThumbnails()
-        }
+        guard newPresets != presets else { return }
+        presets = newPresets
         // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
         if let selected = selectedPreset {
             // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
@@ -380,30 +390,8 @@ extension LayoutPresetsView {
     }
 
     private func selectPreset(_ preset: LayoutPreset?) {
-        rebuildPresetImages(for: preset)
+        previews = preset.map { CroppedImageHelper.previews(for: $0.frontToBackStates) } ?? []
         selectedPreset = preset
-    }
-
-    private func rebuildPresetImages(for preset: LayoutPreset?) {
-        guard let preset else {
-            presetImages = [:]
-            return
-        }
-        presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
-            guard dict[state.imageName] == nil else { return }
-            let resolved = AppDelegate.resolvedImage(named: state.imageName)
-            dict[resolved.displayName] = resolved.image
-        }
-    }
-
-    private func rebuildThumbnails() {
-        // 旧版で ID が重複したレイアウトも一覧と同じ名前で識別する。
-        presetThumbnails = Dictionary(
-            presets.map { preset in
-                (preset.name, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
     }
 
     private func savePreset(name: String) {

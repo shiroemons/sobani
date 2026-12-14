@@ -50,7 +50,8 @@ enum CropImageProcessor {
         }
 
         // 変換なし・矩形・等倍で画像内に収まる場合は再サンプリングせずに切り出す
-        if scale >= 1, cropRect.shape == .rectangle, !cropRect.hasImageTransform,
+        // サムネイルでは部分画像が元の大きなバッファを保持しないよう必ず独立して描画する。
+        if maxOutputPixelSize == nil, cropRect.shape == .rectangle, !cropRect.hasImageTransform,
            let cropped = croppedWithoutResampling(image, cropRect: cropRect) {
             return cropped
         }

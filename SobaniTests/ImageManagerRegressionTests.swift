@@ -91,7 +91,7 @@ import UniformTypeIdentifiers
         #expect(window.selectRegisteredImage(named: lookup, in: imageManager))
         #expect(window.imageView.savedCrop == crop)
         try data.write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: url.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: url.path)
         #expect(window.selectRegisteredImage(named: name, in: imageManager))
         #expect(window.imageView.savedCrop == nil)
         #expect(window.imageView.image !== resolved.image)

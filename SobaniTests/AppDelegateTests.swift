@@ -153,8 +153,11 @@ final class AppDelegateImageResolutionTests {
         let screens = [ScreenInfo(frame: NSRect(x: 0, y: 0, width: 1600, height: 1200), displayID: 1, isMain: true)]
         #expect(state.isPositionVisible(on: screens))
         let delegate = AppDelegate()
-        let model = ManagementPanelViewModel(appDelegate: delegate)
-        #expect(model.croppedPreviewImage(for: state) === ImageManager.shared.defaultImage())
+        let thumbnails = CroppedImageHelper.previews(for: [state, state], maxPixelSize: 96)
+        #expect(thumbnails[0].displayName == AppConstants.defaultImageName)
+        #expect(thumbnails[0].image === thumbnails[1].image)
+        let thumbnail = try #require(thumbnails[0].image)
+        #expect(max(thumbnail.size.width, thumbnail.size.height) <= 96)
         let window = delegate.createImageWindow(from: state)
         defer { window.dismiss() }
         let result = try #require(window.restore(from: state, screens: screens))

@@ -69,14 +69,6 @@ extension ManagementPanelViewModel {
         ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
     }
 
-    func croppedPreviewImage(for state: WindowState) -> NSImage? {
-        let resolved = AppDelegate.resolvedImage(named: state.imageName)
-        let displayed = state.forDisplayedImage(named: resolved.displayName)
-        return CroppedImageHelper.croppedImage(
-            from: resolved.image, cropRect: displayed.cropRect, imageName: displayed.imageName
-        )
-    }
-
     func removeRegisteredImage(named name: String) {
         guard ImageManager.shared.removeRegisteredImage(named: name) else {
             AlertFactory.showImageDeletionError()

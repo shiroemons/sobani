@@ -3,7 +3,7 @@ import Testing
 @testable import Sobani
 
 /// キャッシュは全体で共有されるため、各テストの init による全破棄が他のテストの途中に挟まらないよう直列に実行する
-@Suite(.serialized) struct CroppedImageHelperTests {
+@MainActor @Suite(.serialized) struct CroppedImageHelperTests {
 
     // MARK: - Helpers
 
@@ -27,6 +27,34 @@ import Testing
     }
 
     // MARK: - Tests
+
+    @Test func cacheKeepsSeparateSizesAndLoadsSourceOnlyOnMiss() throws {
+        let original = makeTestImage(width: 360, height: 180)
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        var loads = 0
+        func thumbnail(_ size: CGFloat) -> NSImage? {
+            CroppedImageHelper.thumbnail(named: "sizes", crop: crop, maxPixelSize: size) {
+                loads += 1
+                return original
+            }
+        }
+        let compact = try #require(thumbnail(48))
+        #expect(compact.size.width == 48)
+        #expect(thumbnail(48) === compact)
+        #expect(thumbnail(96)?.size.width == 96)
+        #expect(loads == 2)
+    }
+
+    @Test func previewUsesDisplayAspectAndRejectsOversizedFullResolutionCrop() throws {
+        let original = makeTestImage(width: 100, height: 100)
+        original.size = NSSize(width: 100, height: 50)
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        let preview = CroppedImageHelper.croppedImage(from: original, cropRect: crop, imageName: "dpi")
+        #expect(preview.size.width == preview.size.height)
+        let narrow = makeTestImage(width: 16_384, height: 4)
+        let oversized = CropRect(x: 0, y: 0, width: 3, height: 1)
+        #expect(CroppedImageHelper.croppedImage(from: narrow, cropRect: oversized, imageName: "wide") === narrow)
+    }
 
     @Test func testNilCropRectReturnsOriginal() throws {
         let original = makeTestImage(width: 200, height: 100)

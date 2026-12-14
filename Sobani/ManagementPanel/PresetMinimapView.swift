@@ -4,6 +4,7 @@ struct PresetMinimapView: View {
     /// 一覧と同じ前面順。タップと選択は必ずこの配列の位置で対応づける。
     let states: [WindowState]
     var images: [String: NSImage]?
+    var previews: [CroppedImageHelper.Preview]?
     /// 強調表示する `states` のインデックス。windowId は古いプリセットで重複（すべて 0）しうるため位置で指定する
     var selectedIndices: Set<Int> = []
     /// タップされたウィンドウの `states` のインデックス
@@ -127,7 +128,7 @@ struct PresetMinimapView: View {
         let displayOffset = activeDrag?.offset ?? .zero
         let width = max(windowRect.width, Self.minWindowSize)
         let height = max(windowRect.height, Self.minWindowSize)
-        minimapWindow(state: state, isSelected: selectedIndices.contains(index))
+        minimapWindow(state: state, preview: previews?[index].image, isSelected: selectedIndices.contains(index))
             .frame(width: width, height: height)
             .rotationEffect(.degrees(Double(state.rotationAngle)))
             .offset(
@@ -162,9 +163,9 @@ struct PresetMinimapView: View {
     }
 
     @ViewBuilder
-    private func minimapWindow(state: WindowState, isSelected: Bool) -> some View {
+    private func minimapWindow(state: WindowState, preview: NSImage?, isSelected: Bool) -> some View {
         let originalImage: NSImage? = images?[state.imageName]
-        let displayImage = originalImage.map {
+        let displayImage = preview ?? originalImage.map {
             CroppedImageHelper.croppedImage(
                 from: $0, cropRect: state.cropRect, imageName: state.imageName)
         }
