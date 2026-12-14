@@ -4,6 +4,7 @@ import AppKit
 enum CroppedImageHelper {
     /// サムネイルの長辺の上限（ピクセル）。管理パネルのプレビュー（最大 300pt）を Retina で表示できる大きさ
     private static let thumbnailMaxPixelSize: CGFloat = 640
+    static let compactPixelSize: CGFloat = 96
     private static let cacheCountLimit = 100
     /// キャッシュ全体の上限（バイト）。コストには各サムネイルのビットマップサイズを使う
     private static let cacheTotalCostLimit = 24 * 1024 * 1024
@@ -29,9 +30,47 @@ enum CroppedImageHelper {
         let image: NSImage?
     }
 
+    static func previewPixelSize(forCount count: Int) -> CGFloat {
+        // 未選択の画像は RGBA で合計約 12 MiB を目安にし、一覧用の解像度は下回らない。
+        let pixelsPerImage = CGFloat(12 * 1024 * 1024 / 4) / CGFloat(max(count, 1))
+        return min(thumbnailMaxPixelSize, max(compactPixelSize, pixelsPerImage.squareRoot().rounded(.down)))
+    }
+
+    enum PreviewChange {
+        case selection(previous: Int?)
+        case images(Set<String>)
+    }
+
+    static func updatePreviews(
+        _ previews: inout [Preview], for preset: LayoutPreset, selectedIndex: Int?,
+        change: PreviewChange, in manager: ImageManager = .shared
+    ) {
+        guard !previews.isEmpty, previews.count == preset.states.count else { return }
+        let states = preset.frontToBackStates
+        func state(at index: Int) -> WindowState { states[states.index(states.startIndex, offsetBy: index)] }
+        let size = previewPixelSize(forCount: previews.count)
+        let indices: [Int]
+        switch change {
+        case .images(let names):
+            indices = previews.indices.filter {
+                names.contains(state(at: $0).imageName) || names.contains(previews[$0].displayName)
+            }
+        case .selection(let previousIndex):
+            guard size < thumbnailMaxPixelSize else { return }
+            indices = [previousIndex, selectedIndex].compactMap { $0 }.filter { previews.indices.contains($0) }
+        }
+        guard !indices.isEmpty else { return }
+        let updates = Self.previews(
+            for: indices.map { state(at: $0) }, maxPixelSize: size,
+            selectedIndex: selectedIndex.flatMap { indices.firstIndex(of: $0) }, in: manager
+        )
+        for (index, preview) in zip(indices, updates) { previews[index] = preview }
+    }
+
     static func previews(
-        for states: [WindowState], maxPixelSize: CGFloat = thumbnailMaxPixelSize, in manager: ImageManager = .shared
+        for states: [WindowState], maxPixelSize: CGFloat? = nil, selectedIndex: Int? = nil, in manager: ImageManager = .shared
     ) -> [Preview] {
+        let overviewSize = maxPixelSize ?? previewPixelSize(forCount: states.count)
         // 同じ画像の窓をまとめ、元画像はその画像のクロップを作り終えるまでだけ保持する。
         var results = Array(repeating: Preview(displayName: AppConstants.defaultImageName, image: nil), count: states.count)
         for (name, indices) in Dictionary(grouping: states.indices, by: { states[$0].imageName }) {
@@ -49,17 +88,18 @@ enum CroppedImageHelper {
                     }
                     return source
                 }
-                var fallback: Preview?
+                var fallbacks: [CGFloat: Preview] = [:]
                 for index in indices {
+                    let size = index == selectedIndex ? thumbnailMaxPixelSize : overviewSize
                     let crop = states[index].forDisplayedImage(named: displayName).cropRect
                     if let crop, !crop.isEffectivelyEqual(to: .full),
-                       let image = thumbnail(named: displayName, crop: crop, maxPixelSize: maxPixelSize, file: version, load: load) {
+                       let image = thumbnail(named: displayName, crop: crop, maxPixelSize: size, file: version, load: load) {
                         results[index] = Preview(displayName: displayName, image: image)
                         continue
                     }
                     // 切り出し済みの画像だけで足りるときは、元画像全体の縮小版を作らない。
-                    let preview = fallback ?? fullPreview(file: version, displayName: displayName, maxPixelSize: maxPixelSize, in: manager)
-                    fallback = preview
+                    let preview = fallbacks[size] ?? fullPreview(file: version, displayName: displayName, maxPixelSize: size, in: manager)
+                    fallbacks[size] = preview
                     results[index] = preview
                 }
             }

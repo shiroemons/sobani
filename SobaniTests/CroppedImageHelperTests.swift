@@ -28,6 +28,36 @@ import Testing
 
     // MARK: - Tests
 
+    @Test func largeLayoutKeepsOnlySelectedPreviewAtDetailResolution() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 1024, height: 1024)
+        let name = try #require(manager.registerImage(image, name: "preview"))
+        let states = (0..<80).map { index in
+            WindowState(
+                imageName: name, originX: 0, originY: 0, width: 100, height: 100, isFlippedHorizontally: false,
+                cropRect: index.isMultiple(of: 2) ? CropRect(x: 0, y: 0, width: 0.75, height: 0.75) : nil
+            )
+        }
+        let preset = LayoutPreset(name: "test", createdAt: Date(), states: states.reversed())
+        var previews = CroppedImageHelper.previews(for: states, in: manager)
+        var previous: Int?
+        for selection in [0, 1, nil] {
+            CroppedImageHelper.updatePreviews(&previews, for: preset, selectedIndex: selection, change: .selection(previous: previous), in: manager)
+            previous = selection
+            #expect(previews.count == states.count)
+            for (index, preview) in previews.enumerated() {
+                let width = try #require(preview.image?.size.width)
+                #expect(index == selection ? width == 640 : (96...198).contains(width))
+            }
+        }
+        CroppedImageHelper.updatePreviews(&previews, for: preset, selectedIndex: 3, change: .images([name]), in: manager)
+        #expect(previews[3].image?.size.width == 640)
+        #expect(previews[4].image?.size.width == 198)
+        #expect(CroppedImageHelper.previewPixelSize(forCount: 1_000) == 96)
+    }
+
     @Test func replacingFileWithSameTimestampRefreshesOriginalAndPreviews() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)

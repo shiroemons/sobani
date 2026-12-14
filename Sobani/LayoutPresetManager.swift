@@ -11,7 +11,7 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     let states: [WindowState]
 
     /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
-    var frontToBackStates: [WindowState] { Array(states.reversed()) }
+    var frontToBackStates: ReversedCollection<[WindowState]> { states.reversed() }
 
     func selectionAfterReload(from previous: [Self], to current: [Self]) -> Self? {
         let candidates = current.filter { $0.id == id }

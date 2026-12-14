@@ -17,7 +17,7 @@ private struct PresetThumbnail: View {
     }
 
     private func refresh() {
-        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: 96).first
+        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: CroppedImageHelper.compactPixelSize).first
     }
 }
 
@@ -137,6 +137,10 @@ struct LayoutPresetsView: View {
         .onChange(of: viewModel.isPanelVisible) {
             refreshPreviews()
         }
+        .onChange(of: selectedPresetWindowIndex) { old, new in
+            guard let selectedPreset else { return }
+            CroppedImageHelper.updatePreviews(&previews, for: selectedPreset, selectedIndex: new, change: .selection(previous: old))
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = ScreenInfo.current()
         }
@@ -145,13 +149,9 @@ struct LayoutPresetsView: View {
             refreshPresets()
         }
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
-            guard let selectedPreset, previews.count == selectedPreset.states.count,
+            guard let selectedPreset,
                   let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
-            let states = selectedPreset.frontToBackStates
-            let indices = states.indices.filter { names.contains(states[$0].imageName) || names.contains(previews[$0].displayName) }
-            guard !indices.isEmpty else { return }
-            let updates = CroppedImageHelper.previews(for: indices.map { states[$0] })
-            for (index, preview) in zip(indices, updates) { previews[index] = preview }
+            CroppedImageHelper.updatePreviews(&previews, for: selectedPreset, selectedIndex: selectedPresetWindowIndex, change: .images(names))
         }
     }
 
@@ -237,7 +237,6 @@ struct LayoutPresetsView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             selectPreset(preset)
-            selectedPresetWindowIndex = nil
         }
         .hoverRowHighlight()
         .contextMenu {
@@ -277,7 +276,7 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = zip(preset.states.reversed(), previews).map { state, preview in
+        let states = zip(preset.frontToBackStates, previews).map { state, preview in
             state.forDisplayedImage(named: preview.displayName).resolvedForRestore(on: screens).state
         }
         VStack(spacing: 0) {
@@ -318,7 +317,7 @@ extension LayoutPresetsView {
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(states: states)
+                presetWindowList(states: states, previews: previews)
                     .splitPanelFrame()
                 PresetDetailView(
                     previews: previews,
@@ -331,7 +330,7 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(states: [WindowState]) -> some View {
+    private func presetWindowList(states: [WindowState], previews: [CroppedImageHelper.Preview]) -> some View {
         List(selection: $selectedPresetWindowIndex) {
             ForEach(Array(states.enumerated()), id: \.offset) { index, state in
                 HStack(spacing: 8) {
@@ -386,19 +385,23 @@ extension LayoutPresetsView {
             if latest != selected {
                 selectPreset(latest)
             }
-            if latest?.states != selected.states {
-                selectedPresetWindowIndex = nil
-            }
         }
     }
 
     private func selectPreset(_ preset: LayoutPreset?) {
+        let changed = selectedPreset?.states != preset?.states
         selectedPreset = preset
+        guard changed else { return }
+        selectedPresetWindowIndex = nil
         refreshPreviews()
     }
 
     private func refreshPreviews() {
-        previews = viewModel.isPanelVisible ? CroppedImageHelper.previews(for: selectedPreset?.frontToBackStates ?? []) : []
+        guard viewModel.isPanelVisible, let selectedPreset else {
+            previews = []
+            return
+        }
+        previews = CroppedImageHelper.previews(for: Array(selectedPreset.frontToBackStates), selectedIndex: selectedPresetWindowIndex)
     }
 
     private func savePreset(name: String) {
