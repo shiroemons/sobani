@@ -25,6 +25,7 @@ final class ImagePreviewPanel {
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.popUpMenuWindow)) + 1)
             panel.configureForFloating()
             panel.isMovable = false
+            panel.ignoresMouseEvents = true
 
             let contentView = NSView()
             contentView.wantsLayer = true
@@ -126,8 +127,16 @@ final class ImagePreviewPanel {
     nonisolated static func fallbackPosition(
         mouseLocation: NSPoint,
         panelSize: NSSize,
+        visibleFrame: NSRect? = nil,
         offset: CGFloat = AppConstants.previewFallbackMouseOffset
     ) -> NSPoint {
+        if let visibleFrame {
+            return calculatePanelPosition(
+                rightmostX: mouseLocation.x, leftmostX: mouseLocation.x,
+                mouseY: mouseLocation.y, panelSize: panelSize,
+                screenFrame: nil, visibleFrame: visibleFrame, gap: offset
+            )
+        }
         return NSPoint(x: mouseLocation.x + offset, y: mouseLocation.y - panelSize.height / 2)
     }
 
@@ -183,11 +192,15 @@ final class ImagePreviewPanel {
         )
 
         let mouseLocation = NSEvent.mouseLocation
+        let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
         guard let bounds = Self.menuWindowBounds(frames: menuFrames) else {
-            return Self.fallbackPosition(mouseLocation: mouseLocation, panelSize: panelSize)
+            return Self.fallbackPosition(
+                mouseLocation: mouseLocation, panelSize: panelSize,
+                visibleFrame: (mouseScreen ?? NSScreen.main)?.visibleFrame
+            )
         }
 
-        let screen = NSScreen.screen(containingPoint: mouseLocation)
+        let screen = mouseScreen
             ?? NSScreen.screen(containingPoint: NSPoint(x: bounds.leftmostX, y: mouseLocation.y))
             ?? NSScreen.main
 

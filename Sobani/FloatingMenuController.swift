@@ -50,22 +50,26 @@ final class FloatingMenuController {
     private var removeBackgroundLabel: NSTextField?
 
     private var panel: NSPanel?
+    private weak var ownerWindow: NSWindow?
     private var builtLanguage: Language?
     private var showGeneration: UInt64 = 0
-    nonisolated(unsafe) private var globalMonitor: Any?
-    nonisolated(unsafe) private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var appObserver: NSObjectProtocol?
 
     var isVisible: Bool {
         panel?.isVisible ?? false
     }
 
-    deinit {
+    isolated deinit {
         removeEventMonitors()
     }
 
     // MARK: - Show / Dismiss
 
     func show(at point: NSPoint, in window: NSWindow) {
+        ownerWindow = window
         let buttonSpecs = Self.buttonSpecs()
         let buttonCount = buttonSpecs.count
         let panelWidth = AppConstants.floatingMenuPadding * 2
@@ -153,6 +157,7 @@ final class FloatingMenuController {
     func dismiss() {
         removeEventMonitors()
         panel?.orderOut(nil)
+        ownerWindow = nil
     }
 
     // MARK: - Button Setup
@@ -223,6 +228,7 @@ final class FloatingMenuController {
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
         button.toolTip = spec.tooltip
+        button.setAccessibilityLabel(spec.tooltip)
         button.target = self
         button.action = spec.action
 
@@ -317,6 +323,7 @@ final class FloatingMenuController {
         slider.frame = NSRect(x: sliderX, y: sliderRowY + (rowHeight - sliderHeight) / 2,
             width: sliderWidth, height: sliderHeight)
         slider.isContinuous = true
+        slider.setAccessibilityLabel(label.stringValue)
         container.addSubview(slider)
         opacitySlider = slider
     }
@@ -388,9 +395,11 @@ extension FloatingMenuController {
             guard let self else { return event }
 
             if event.type == .keyDown && event.keyCode == AppConstants.escKeyCode {
-                // ESC key
+                // 他の編集画面や確認ダイアログの Esc は横取りしない。
+                let target = event.window
+                let isMenuEvent = target == nil || target === self.panel || target === self.ownerWindow
                 self.dismiss()
-                return nil
+                return isMenuEvent ? nil : event
             }
 
             if event.type == .leftMouseDown || event.type == .rightMouseDown {
@@ -402,11 +411,52 @@ extension FloatingMenuController {
 
             return event
         }
+
+        installActivationObservers(generation: generation)
     }
 
-    nonisolated private func removeEventMonitors() {
-        if let monitor = globalMonitor { NSEvent.removeMonitor(monitor); globalMonitor = nil }
-        if let monitor = localMonitor { NSEvent.removeMonitor(monitor); localMonitor = nil }
+    private func installActivationObservers(generation: UInt64) {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let dismissIfCurrent: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.showGeneration == generation else { return }
+                self.dismiss()
+            }
+        }
+        workspaceObservers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main,
+            using: dismissIfCurrent
+        ))
+        workspaceObservers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { notification in
+            let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let application, application.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+            dismissIfCurrent(notification)
+        })
+        appObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main,
+            using: dismissIfCurrent
+        )
+    }
+
+    private func removeEventMonitors() {
+        if let monitor = globalMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalMonitor = nil
+        }
+        if let monitor = localMonitor {
+            NSEvent.removeMonitor(monitor)
+            localMonitor = nil
+        }
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceObservers.removeAll()
+        if let appObserver {
+            NotificationCenter.default.removeObserver(appObserver)
+            self.appObserver = nil
+        }
     }
 
 }

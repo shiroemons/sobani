@@ -22,6 +22,20 @@ import Testing
 
     // MARK: - Dismiss
 
+    @Test func movingToAnotherSpaceDismissesAnOpenMenu() {
+        let sut = FloatingMenuController()
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 100, height: 100),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        defer { sut.dismiss() }
+        sut.show(at: NSPoint(x: 50, y: 50), in: window)
+        #expect(sut.isVisible)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        #expect(!sut.isVisible)
+    }
+
     /// 非表示時にdismissを呼んでもクラッシュしないことを検証
     @Test func dismiss_whenNotVisible_doesNotCrash() {
         let sut = FloatingMenuController()

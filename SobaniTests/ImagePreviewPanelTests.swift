@@ -179,6 +179,16 @@ struct ImagePreviewPanelTests {
 
     // MARK: - fallbackPosition Tests
 
+    @Test func fallbackPlacesPreviewInsideOffsetDisplayAtRightEdge() {
+        let frame = NSRect(x: -800, y: -510, width: 800, height: 500)
+        let size = NSSize(width: 160, height: 80)
+        let mouse = NSPoint(x: frame.maxX - 1, y: frame.maxY - 1)
+        let origin = ImagePreviewPanel.fallbackPosition(mouseLocation: mouse, panelSize: size, visibleFrame: frame, offset: 12)
+        #expect(frame.contains(NSRect(origin: origin, size: size)))
+        #expect(origin.x + size.width == mouse.x - 12)
+        #expect(origin.y + size.height == frame.maxY)
+    }
+
     /// フォールバック位置の基本計算を検証
     @Test("フォールバック位置の基本計算")
     func fallbackPositionBasic() {
