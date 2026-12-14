@@ -248,6 +248,59 @@ struct ImageWindowTests {
 @Suite("ImageWindow Notification Tests")
 @MainActor
 struct ImageWindowNotificationTests {
+    @Test func contextSubmenusLoadOnlyOnDemandAndReflectEdits() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+        let window = ImageWindow(image: image)
+        defer {
+            window.dismiss()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let menu = try #require(window.imageView.menu)
+        let change = try #require(menu.item(withMenuTag: .changeImageSubmenu)?.submenu)
+        let add = try #require(menu.item(withMenuTag: .addNewWindowSubmenu)?.submenu)
+        let other = try #require(menu.item(withMenuTag: .otherSubmenu)?.submenu)
+        window.toggleFlip()
+        window.menuNeedsUpdate(menu)
+        #expect(menu.item(withMenuTag: .flipContext)?.state == .on)
+        #expect([change, add, other].allSatisfy { $0.delegate === window && $0.items.isEmpty })
+
+        let name = try #require(manager.registerImage(image, name: "sample"))
+        window.displayName = name
+        window.updateContextSubmenu(change, in: manager)
+        let selected = try #require(change.items.first { $0.representedObject as? String == name })
+        #expect(selected.action == #selector(ImageWindow.selectRegisteredImage(_:)))
+        #expect(selected.state == .on)
+        #expect(add.items.isEmpty && other.items.isEmpty)
+        window.updateContextSubmenu(add, in: manager)
+        #expect(add.items.last?.representedObject as? String == name)
+        #expect(add.items.last?.action == #selector(ImageWindow.addNewWindowWithImage(_:)))
+
+        window.applyRotation(45)
+        window.applyOpacity(0.5)
+        try #require(window.imageView.applyCrop(.full.with(shape: .circle)))
+        window.updateContextSubmenu(other, in: manager)
+        #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == true)
+        #expect(other.items.first { $0.action == #selector(ImageWindow.resetRotation) }?.isEnabled == true)
+        let deletion = try #require(other.items.first { $0.hasSubmenu }?.submenu)
+        #expect(deletion.items.first?.representedObject as? String == name)
+        window.menuNeedsUpdate(deletion)
+        #expect(deletion.items.count == 1)
+
+        try #require(manager.removeRegisteredImage(named: name))
+        window.resetCrop()
+        window.resetRotation()
+        window.resetOpacity()
+        window.updateContextSubmenu(other, in: manager)
+        #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == false)
+        #expect(other.items.first { $0.action == #selector(ImageWindow.resetOpacity) }?.isEnabled == false)
+        #expect(other.items.first { $0.hasSubmenu }?.isEnabled == false)
+        window.updateContextSubmenu(change, in: manager)
+        #expect(!change.items.contains { $0.representedObject as? String == name })
+        window.menuDidClose(menu)
+    }
+
     private final class NotificationCapture: @unchecked Sendable {
         private let lock = NSLock()
         private var values: [String] = []

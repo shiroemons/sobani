@@ -11,6 +11,7 @@ extension ImageWindow {
         let registeredItem = NSMenuItem(title: L("image.change"), action: nil, keyEquivalent: "")
         registeredItem.tag = MenuItemTag.changeImageSubmenu.rawValue
         registeredItem.submenu = NSMenu()
+        registeredItem.submenu?.delegate = self
         registeredItem.image = SFSymbolUtils.icon(AppConstants.changeImageSymbol)
         menu.addItem(registeredItem)
         menu.addItem(NSMenuItem.separator())
@@ -32,6 +33,7 @@ extension ImageWindow {
         let newWindowItem = NSMenuItem(title: L("image.add_display"), action: nil, keyEquivalent: "")
         newWindowItem.tag = MenuItemTag.addNewWindowSubmenu.rawValue
         newWindowItem.submenu = NSMenu()
+        newWindowItem.submenu?.delegate = self
         newWindowItem.image = SFSymbolUtils.icon("plus.rectangle.on.rectangle")
         menu.addItem(newWindowItem)
         menu.addItem(NSMenuItem.separator())
@@ -39,6 +41,7 @@ extension ImageWindow {
         let otherItem = NSMenuItem(title: L("menu.other"), action: nil, keyEquivalent: "")
         otherItem.tag = MenuItemTag.otherSubmenu.rawValue
         let otherSubmenu = NSMenu()
+        otherSubmenu.delegate = self
         otherSubmenu.autoenablesItems = false
         otherItem.submenu = otherSubmenu
         otherItem.image = SFSymbolUtils.icon("ellipsis.circle")
@@ -96,14 +99,11 @@ extension ImageWindow {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let registeredItem = menu.item(withMenuTag: .changeImageSubmenu),
-              let submenu = registeredItem.submenu else { return }
-
+        guard menu === imageView.menu else {
+            updateContextSubmenu(menu)
+            return
+        }
         updateTopLevelMenuTitles(menu)
-
-        let names = ImageManager.shared.registeredImageNames()
-        populateChangeImageSubmenu(submenu, names: names)
-        populateNewWindowSubmenu(menu, names: names)
 
         if let flipItem = menu.item(withMenuTag: .flipContext) {
             flipItem.state = imageView.isFlippedHorizontally ? .on : .off
@@ -112,16 +112,22 @@ extension ImageWindow {
         if let container = menu.item(withMenuTag: .opacitySliderContext)?.view {
             SliderMenuItemFactory.update(container, value: imageView.opacityLevel)
         }
+    }
 
-        if let otherItem = menu.item(withMenuTag: .otherSubmenu),
-           let otherSubmenu = otherItem.submenu {
-            populateOtherSubmenu(otherSubmenu, names: names)
+    // 開かなかった階層では、登録画像の項目生成も背景除去用の透過判定も行わない。
+    func updateContextSubmenu(_ menu: NSMenu, in manager: ImageManager = .shared) {
+        guard let parent = menu.supermenu, parent === imageView.menu else { return }
+        if parent.item(withMenuTag: .changeImageSubmenu)?.submenu === menu {
+            populateChangeImageSubmenu(menu, names: manager.registeredImageNames())
+        } else if parent.item(withMenuTag: .addNewWindowSubmenu)?.submenu === menu {
+            populateNewWindowSubmenu(menu, names: manager.registeredImageNames())
+        } else if parent.item(withMenuTag: .otherSubmenu)?.submenu === menu {
+            populateOtherSubmenu(menu, names: manager.registeredImageNames())
         }
     }
 
     private func populateChangeImageSubmenu(_ submenu: NSMenu, names: [String]) {
         submenu.removeAllItems()
-        submenu.delegate = self
         submenu.autoenablesItems = false
 
         let changeItem = NSMenuItem(title: L("image.change_select"), action: #selector(changeImage), keyEquivalent: "o")
@@ -154,12 +160,8 @@ extension ImageWindow {
         submenu.addItem(removeBackgroundItem)
     }
 
-    private func populateNewWindowSubmenu(_ menu: NSMenu, names: [String]) {
-        guard let newWindowItem = menu.item(withMenuTag: .addNewWindowSubmenu),
-              let newWindowSubmenu = newWindowItem.submenu else { return }
-
+    private func populateNewWindowSubmenu(_ newWindowSubmenu: NSMenu, names: [String]) {
         newWindowSubmenu.removeAllItems()
-        newWindowSubmenu.delegate = self
         let selectImageItem = NSMenuItem(title: L("image.select"), action: #selector(addNewWindowWithNewImage(_:)), keyEquivalent: "")
         selectImageItem.target = self
         newWindowSubmenu.addItem(selectImageItem)
