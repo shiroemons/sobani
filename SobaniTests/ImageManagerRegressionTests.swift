@@ -159,6 +159,24 @@ import UniformTypeIdentifiers
         return try #require(rep.representation(using: .png, properties: [:]))
     }
 
+    @Test func confirmationCannotDeleteReplacementWithSameNameAndTimestamp() throws {
+        let data = try createPNGData(width: 48, height: 32)
+        let name = try #require(imageManager.registerPNGData(data, name: "selected.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let stamp = Date(timeIntervalSince1970: 1_650_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+        let confirmed = try #require(imageManager.registeredFile(named: name))
+        let replacement = try createPNGData(width: 32, height: 48)
+        try replacement.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+        #expect(!imageManager.removeRegisteredImage(named: name, matching: confirmed))
+        #expect(try Data(contentsOf: url) == replacement)
+        #expect(imageManager.registeredImageNames() == [name])
+        let current = try #require(imageManager.registeredFile(named: name))
+        #expect(imageManager.removeRegisteredImage(named: name, matching: current))
+        #expect(imageManager.registeredImageNames().isEmpty)
+    }
+
     @Test func registeredPreviewsRespectVisibilitySizeAndFileReplacement() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)

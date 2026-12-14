@@ -75,8 +75,9 @@ extension ManagementPanelViewModel {
         return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
     }
 
-    func removeRegisteredImage(named name: String) {
-        guard imageManager.removeRegisteredImage(named: name) else {
+    func removeRegisteredImage(_ file: ImageManager.ImageFile) {
+        let name = file.url.lastPathComponent
+        guard imageManager.removeRegisteredImage(named: name, matching: file) else {
             AlertFactory.showImageDeletionError()
             return
         }

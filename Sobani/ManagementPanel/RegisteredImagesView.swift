@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RegisteredImagesView: View {
     @Bindable var viewModel: ManagementPanelViewModel
-    @State private var imageToDelete: String?
+    @State private var imageToDelete: ImageManager.ImageFile?
 
     var body: some View {
         Group {
@@ -26,14 +26,15 @@ struct RegisteredImagesView: View {
             ),
             titleVisibility: .visible,
             presenting: imageToDelete
-        ) { name in
+        ) { file in
             Button(L("registered_images.delete"), role: .destructive) {
-                viewModel.removeRegisteredImage(named: name)
+                viewModel.removeRegisteredImage(file)
             }
             Button(L("management.cancel"), role: .cancel) {
                 imageToDelete = nil
             }
-        } message: { name in
+        } message: { file in
+            let name = file.url.lastPathComponent
             let count = viewModel.windowCountUsingImage(named: name)
             Text(AlertFactory.imageDeletionMessage(
                 name: name, windowCount: count, presets: viewModel.presetManager, images: viewModel.imageManager
@@ -207,7 +208,11 @@ struct RegisteredImagesView: View {
     // MARK: - Actions
 
     private func requestDelete(name: String) {
-        imageToDelete = name
+        guard let file = viewModel.imageManager.registeredFile(named: name) else {
+            AlertFactory.showImageDeletionError()
+            return
+        }
+        imageToDelete = file
     }
 
     // MARK: - Empty States

@@ -276,11 +276,13 @@ final class ImageManager {
     }
 
     @discardableResult
-    func removeRegisteredImage(named name: String) -> Bool {
+    func removeRegisteredImage(named name: String, matching confirmed: ImageFile? = nil) -> Bool {
         guard let url = registeredImageURL(named: name) else { return false }
         let key = url.lastPathComponent
         do {
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return false }
+            // 確認中に同名で登録し直された画像は、削除の対象に含めない。
+            if let confirmed, ImageFile(url: url) != confirmed { return false }
             try FileManager.default.removeItem(at: url)
             removeFromCache(key)
             imageCache.removeValue(forKey: key)
