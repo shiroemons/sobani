@@ -392,11 +392,13 @@ extension AppDelegate {
                     ]
                 )
             }
-            // displayID は切断後には取得不可のため 0 を使用（位置ベースで復元判定）
+            // UUID のないモニターでも配置変更後に追跡できるよう、切断前の ID と座標系を引き継ぐ。
+            let displayID = screenSnapshot.displayIDs[imageWindow.windowId]
             screenRestorationManager.addPending(
                 windowId: imageWindow.windowId,
                 originalState: currentState,
-                displayID: AppConstants.unknownDisplayID
+                displayID: displayID ?? AppConstants.unknownDisplayID,
+                preSleepScreenFrame: displayID.flatMap { screenSnapshot.screenFrames[$0] }
             )
         }
     }
