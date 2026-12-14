@@ -113,7 +113,7 @@ extension WindowStateManagerTests {
     /// ファイル未存在時に空配列が返されることを検証
     @Test func loadStatesWhenFileDoesNotExist() {
         let loaded = stateManager.loadStates()
-        #expect(loaded == [])
+        #expect(loaded.isEmpty)
     }
 
     /// 破損JSONで空配列が返されクラッシュしないことを検証
@@ -121,14 +121,14 @@ extension WindowStateManagerTests {
         let url = try #require(stateManager.statesFileURL)
         try "{ invalid json".write(to: url, atomically: true, encoding: .utf8)
         let loaded = stateManager.loadStates()
-        #expect(loaded == [])
+        #expect(loaded.isEmpty)
     }
 
     /// 空配列の保存と読み込みが正しく動作することを検証
     @Test func saveAndLoadEmptyArray() {
         stateManager.saveStates([])
         let loaded = stateManager.loadStates()
-        #expect(loaded == [])
+        #expect(loaded.isEmpty)
     }
 
     /// 上書き保存で前のデータが置き換えられることを検証
@@ -476,7 +476,7 @@ extension WindowStateManagerTests {
         let url = try #require(stateManager.statesFileURL)
         try "{ invalid json".write(to: url, atomically: true, encoding: .utf8)
 
-        #expect(stateManager.loadStates() == [])
+        #expect(stateManager.loadStates().isEmpty)
 
         let backups = try corruptBackups()
         #expect(backups.count == 1)

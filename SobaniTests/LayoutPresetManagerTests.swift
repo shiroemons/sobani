@@ -202,15 +202,13 @@ import Testing
     // MARK: - Edge Case Tests
 
     /// 空文字名のプリセット保存が"unnamed"フォールバックで動作することを検証
-    @Test func savePreset_EmptyName_UsesUnnamedFallback() {
+    @Test func savePreset_EmptyName_UsesUnnamedFallback() throws {
         let states = [makeState(imageName: "test.png")]
         presetManager.savePreset(name: "", states: states)
 
-        // sanitizedFileName returns "unnamed" for empty string
-        let loaded = presetManager.loadPreset(named: "")
-        #expect(loaded != nil)
-        #expect(loaded?.name == "")
-        #expect(loaded?.states == states)
+        let loaded = try #require(presetManager.loadPreset(named: ""))
+        #expect(loaded.name.isEmpty)
+        #expect(loaded.states == states)
     }
 
     /// ドット名のプリセットが"unnamed"フォールバックで安全に保存されることを検証
@@ -225,13 +223,12 @@ import Testing
     }
 
     /// 空のWindowState配列を持つプリセットが正しく保存・読み込みされることを検証
-    @Test func emptyStatesArray() {
+    @Test func emptyStatesArray() throws {
         presetManager.savePreset(name: "EmptyPreset", states: [])
 
-        let loaded = presetManager.loadPreset(named: "EmptyPreset")
-        #expect(loaded != nil)
-        #expect(loaded?.name == "EmptyPreset")
-        #expect(loaded?.states == [])
+        let loaded = try #require(presetManager.loadPreset(named: "EmptyPreset"))
+        #expect(loaded.name == "EmptyPreset")
+        #expect(loaded.states.isEmpty)
     }
 
     /// 不正なJSONファイルがスキップされ有効なプリセットのみ読み込まれることを検証

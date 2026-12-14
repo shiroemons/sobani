@@ -76,7 +76,7 @@ extension ImageManagerTests {
     /// 空ディレクトリで空配列が返されることを検証
     @Test func registeredImageNames_EmptyDirectory() {
         let names = imageManager.registeredImageNames()
-        #expect(names == [])
+        #expect(names.isEmpty)
     }
 
     /// サポート外の拡張子がフィルタリングされることを検証

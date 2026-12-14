@@ -213,7 +213,7 @@ struct ImageWindowTests {
         let result = ImageWindow.formatLocalizedDisplayName(
             displayName: "", defaultName: "default", localizedDefault: "デフォルト"
         )
-        #expect(result == "")
+        #expect(result.isEmpty)
     }
 
     // MARK: - menuTitleLocalizationKey Tests

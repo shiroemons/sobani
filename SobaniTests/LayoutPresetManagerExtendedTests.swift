@@ -101,7 +101,7 @@ extension LayoutPresetManagerTests {
         #expect(presetManager.savePreset(name: "Work_Home", states: []))
         #expect(!presetManager.restorePreset(original))
         #expect(!presetManager.updatePreset(original, states: [makeState()]))
-        #expect(presetManager.loadPreset(named: "Work_Home")?.states == [])
+        #expect(presetManager.loadPreset(named: "Work_Home")?.states.isEmpty == true)
     }
 
     @Test func staleSelectionCannotReplaceRecreatedLayout() throws {
@@ -111,7 +111,7 @@ extension LayoutPresetManagerTests {
         #expect(!presetManager.updatePreset(original, states: original.states))
         #expect(presetManager.deletePreset(original) == nil)
         #expect(!presetManager.renamePreset(original, to: "Other"))
-        #expect(presetManager.loadPreset(named: "Work")?.states == [])
+        #expect(presetManager.loadPreset(named: "Work")?.states.isEmpty == true)
     }
 
     @Test func deletingUpdatedPresetRestoresLatestContentDespiteCopy() throws {

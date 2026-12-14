@@ -32,12 +32,20 @@ disabled_rules:
 opt_in_rules:
   - shorthand_optional_binding
   - empty_count
+  - empty_collection_literal
+  - empty_string
+  - array_init
+  - flatmap_over_map_reduce
   - closure_spacing
   - collection_alignment
   - first_where
   - sorted_first_last
   - contains_over_first_not_nil
   - prefer_self_in_static_references
+  - prefer_self_type_over_type_of_self
+  - self_binding
+  - private_swiftui_state
+  - unneeded_escaping
   - explicit_init
   - toggle_bool
   - unowned_variable_capture
@@ -45,6 +53,8 @@ opt_in_rules:
   - overridden_super_call
   - prohibited_super_call
   - redundant_type_annotation
+  - redundant_final
+  - redundant_nil_coalescing
   - fatal_error_message
   - discouraged_none_name
   - file_name_no_space
