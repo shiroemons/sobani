@@ -5,7 +5,7 @@ import Testing
 @testable import Sobani
 
 /// 画像の登録・読み込み・削除、カスタムデフォルト画像の管理、サポート形式のフィルタリング、パストラバーサル防止を検証するテスト
-@Suite @MainActor struct ImageManagerTests {
+@Suite @MainActor final class ImageManagerTests {
     let tempDirectory: URL
     let imageManager: ImageManager
 
@@ -16,6 +16,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         imageManager = ImageManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     // MARK: - Helpers

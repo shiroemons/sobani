@@ -3,7 +3,7 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットの複数WindowState保存・プロパティ保持・削除後の存在確認を検証するテスト
-@Suite @MainActor struct LayoutPresetManagerExtendedTests {
+@Suite @MainActor final class LayoutPresetManagerExtendedTests {
     let tempDirectory: URL
     let presetManager: LayoutPresetManager
 
@@ -14,6 +14,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     // MARK: - Helpers

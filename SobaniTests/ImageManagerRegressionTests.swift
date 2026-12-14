@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 @testable import Sobani
 
-@Suite @MainActor struct ImageManagerRegressionTests {
+@Suite @MainActor final class ImageManagerRegressionTests {
     let tempDirectory: URL
     let imageManager: ImageManager
 
@@ -17,6 +17,10 @@ import UniformTypeIdentifiers
             at: tempDirectory, withIntermediateDirectories: true
         )
         imageManager = ImageManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func createSourceDirectory() throws -> URL {

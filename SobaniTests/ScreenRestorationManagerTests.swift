@@ -4,7 +4,7 @@ import Testing
 @testable import Sobani
 
 /// 保留中のウィンドウ復元エントリの追加・削除・期限切れパージ、JSON永続化のラウンドトリップ、後方互換性、スリープ前画面フレームを検証するテスト
-@Suite @MainActor struct ScreenRestorationManagerTests {
+@Suite @MainActor final class ScreenRestorationManagerTests {
     let manager: ScreenRestorationManager
     let tempDirectory: URL
     let ioManager: ScreenRestorationManager
@@ -13,10 +13,14 @@ import Testing
     ]
 
     init() throws {
-        manager = ScreenRestorationManager(timeout: 300)
         tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("SobaniTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        manager = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
         ioManager = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func makeState(windowId: Int = 1, originX: CGFloat = 100, originY: CGFloat = 200) -> WindowState {

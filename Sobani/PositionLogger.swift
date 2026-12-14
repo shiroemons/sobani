@@ -10,8 +10,8 @@ final class PositionLogger {
     static let shared = PositionLogger()
     private let logger = Logger(category: "PositionLogger")
     private let appSupportURL: URL?
-    private static let maxEntries = 1000
-    private static let trimTarget = 900
+    static let maxEntries = 1000
+    static let trimTarget = 900
     private static let logFileName = "position_log.jsonl"
     private static let lineEncoder: JSONEncoder = {
         let encoder = JSONEncoder()

@@ -5,7 +5,8 @@ import os.log
 @testable import Sobani
 
 /// Constants.swiftの定数・ユーティリティの整合性と動作を検証するテスト
-@Suite @MainActor struct ConstantsTests {
+@Suite(.serialized)
+@MainActor struct ConstantsTests {
 
     private let logger = Logger(category: "ConstantsTests")
 

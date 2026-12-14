@@ -3,7 +3,7 @@ import Testing
 @testable import Sobani
 
 /// オンボーディングの表示判定、完了マーク、リセット、バージョン管理、DI対応を検証するテスト
-@Suite @MainActor struct OnboardingManagerTests {
+@Suite @MainActor final class OnboardingManagerTests {
     private let testDefaults: UserDefaults
     private let manager: OnboardingManager
     private let suiteName: String
@@ -13,6 +13,10 @@ import Testing
         testDefaults = try #require(UserDefaults(suiteName: suiteName))
         testDefaults.removePersistentDomain(forName: suiteName)
         manager = OnboardingManager(defaults: testDefaults)
+    }
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
     }
 
     /// 初期状態でオンボーディング表示が必要と判定されることを検証

@@ -4,7 +4,8 @@ import Testing
 @testable import Sobani
 
 /// HotkeySettingsのデフォルト値・読み書き・ラウンドトリップを検証するテスト
-@Suite @MainActor struct HotkeySettingsTests {
+@Suite(.serialized)
+@MainActor struct HotkeySettingsTests {
 
     // MARK: - デフォルト値テスト
 

@@ -9,8 +9,19 @@ import Testing
 
     private let themeKey = AppConstants.appThemeKey
 
-    init() {
-        UserDefaults.standard.removeObject(forKey: AppConstants.appThemeKey)
+    private func withRestoredThemeSettings(_ body: () -> Void) {
+        let savedValue = UserDefaults.standard.string(forKey: themeKey)
+        let savedAppearance = NSApp.appearance
+        defer {
+            if let savedValue {
+                UserDefaults.standard.set(savedValue, forKey: themeKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: themeKey)
+            }
+            NSApp.appearance = savedAppearance
+        }
+        UserDefaults.standard.removeObject(forKey: themeKey)
+        body()
     }
 
     // MARK: - AppTheme enum テスト
@@ -55,43 +66,28 @@ import Testing
 
     /// UserDefaultsにキーがない場合はデフォルトで.systemが返されることを検証
     @Test func testDefaultThemeIsSystem() {
-        UserDefaults.standard.removeObject(forKey: themeKey)
-        #expect(AppThemeSettings.currentTheme == .system)
+        withRestoredThemeSettings {
+            #expect(AppThemeSettings.currentTheme == .system)
+        }
     }
 
     /// .darkを設定して読み取れることを検証
     @Test func testSetAndGetTheme() {
-        let hadValue = UserDefaults.standard.object(forKey: themeKey) != nil
-        let saved = UserDefaults.standard.string(forKey: themeKey)
-        defer {
-            if hadValue, let saved {
-                UserDefaults.standard.set(saved, forKey: themeKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: themeKey)
-            }
+        withRestoredThemeSettings {
+            AppThemeSettings.currentTheme = .dark
+            #expect(AppThemeSettings.currentTheme == .dark)
         }
-
-        AppThemeSettings.currentTheme = .dark
-        #expect(AppThemeSettings.currentTheme == .dark)
     }
 
     /// .systemを設定するとUserDefaultsからキーが削除されることを検証
     @Test func testSetSystemRemovesKey() {
-        let hadValue = UserDefaults.standard.object(forKey: themeKey) != nil
-        let saved = UserDefaults.standard.string(forKey: themeKey)
-        defer {
-            if hadValue, let saved {
-                UserDefaults.standard.set(saved, forKey: themeKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: themeKey)
-            }
+        withRestoredThemeSettings {
+            AppThemeSettings.currentTheme = .dark
+            #expect(UserDefaults.standard.string(forKey: themeKey) != nil)
+
+            AppThemeSettings.currentTheme = .system
+            #expect(UserDefaults.standard.object(forKey: themeKey) == nil)
+            #expect(AppThemeSettings.currentTheme == .system)
         }
-
-        AppThemeSettings.currentTheme = .dark
-        #expect(UserDefaults.standard.string(forKey: themeKey) != nil)
-
-        AppThemeSettings.currentTheme = .system
-        #expect(UserDefaults.standard.object(forKey: themeKey) == nil)
-        #expect(AppThemeSettings.currentTheme == .system)
     }
 }

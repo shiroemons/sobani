@@ -15,6 +15,7 @@ rm -rf "$XCRESULT"
 
 # テスト実行（カバレッジ有効）
 echo "🧪 テスト実行中..."
+TEST_EXIT_CODE=0
 xcodebuild test \
   -project "$SCRIPT_DIR/Sobani.xcodeproj" \
   -scheme Sobani \
@@ -22,14 +23,15 @@ xcodebuild test \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
   -enableCodeCoverage YES \
   -resultBundlePath "$XCRESULT" \
-  2>&1 | tee "$TEST_LOG"
+  2>&1 | tee "$TEST_LOG" || TEST_EXIT_CODE=$?
 
 # テスト失敗チェック
-if grep -q "TEST.*FAILED" "$TEST_LOG" 2>/dev/null; then
+if [ "$TEST_EXIT_CODE" -ne 0 ] || grep -q "TEST.*FAILED" "$TEST_LOG" 2>/dev/null; then
   echo ""
   echo "⚠️  テスト失敗あり:"
   grep "TEST.*FAILED\|Executed.*with.*failure" "$TEST_LOG" || true
   echo ""
+  exit "${TEST_EXIT_CODE:-1}"
 fi
 
 # カバレッジレポート生成
@@ -54,7 +56,6 @@ EXCLUDE_UI_FILES=(
   "CropEditorToolbarView.swift"
   "CropEditorPanelController.swift"
   "CropEditorCanvasView.swift"
-  "CropModeController.swift"
   "AspectRatioSelectorView.swift"
   "StraightenSliderView.swift"
   "NSPanel+FloatingConfig.swift"

@@ -3,7 +3,7 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットの保存・読み込み・削除・リネーム、ファイル名サニタイズ、エッジケース、Codable/Equatable準拠を検証するテスト
-@Suite @MainActor struct LayoutPresetManagerTests {
+@Suite @MainActor final class LayoutPresetManagerTests {
     let tempDirectory: URL
     let presetManager: LayoutPresetManager
 
@@ -14,6 +14,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     // MARK: - Helpers
@@ -421,7 +425,9 @@ import Testing
         #expect(restored?.states == states)
         #expect(restored?.createdAt == original?.createdAt)
     }
+}
 
+extension LayoutPresetManagerTests {
     /// restorePresetがcreatedAtを保持することを検証
     @Test func restorePresetPreservesCreatedAt() throws {
         let states = [makeState(imageName: "preserve.png")]
@@ -438,5 +444,4 @@ import Testing
         let restored = try #require(presetManager.loadPreset(named: "PreserveDate"))
         #expect(restored.createdAt == originalDate)
     }
-
 }

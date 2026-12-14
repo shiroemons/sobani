@@ -4,16 +4,30 @@ import Testing
 @testable import Sobani
 
 /// PositionLogger の記録・読み込み・クリア・エクスポート動作を検証するテスト
-@Suite @MainActor struct PositionLoggerTests {
+@Suite(.serialized)
+@MainActor final class PositionLoggerTests {
     let tempDir: URL
     let positionLogger: PositionLogger
+    private let hadSavedEnabled: Bool
+    private let savedEnabled: Bool
 
     init() throws {
+        hadSavedEnabled = UserDefaults.standard.object(forKey: AppConstants.positionLogEnabledKey) != nil
+        savedEnabled = UserDefaults.standard.bool(forKey: AppConstants.positionLogEnabledKey)
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PositionLoggerTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         positionLogger = PositionLogger(baseDirectory: tempDir)
         positionLogger.isEnabled = false
+    }
+
+    deinit {
+        if hadSavedEnabled {
+            UserDefaults.standard.set(savedEnabled, forKey: AppConstants.positionLogEnabledKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AppConstants.positionLogEnabledKey)
+        }
+        try? FileManager.default.removeItem(at: tempDir)
     }
 
     // MARK: - isEnabled
@@ -168,5 +182,18 @@ import Testing
             context: ["zeta": "3", "alpha": "1", "mid": "2"]
         )
         #expect(entry.summary == "alpha=1 mid=2 zeta=3")
+    }
+
+    /// 上限（maxEntries）超過時に末尾 trimTarget 件へ生行トリミングされることを検証
+    @Test func trimsEntriesWhenExceedingMaxEntries() {
+        positionLogger.isEnabled = true
+        let total = PositionLogger.maxEntries + 1
+        for idx in 0..<total {
+            positionLogger.log(event: "e\(idx)")
+        }
+        let entries = positionLogger.loadEntries()
+        #expect(entries.count == PositionLogger.trimTarget)
+        #expect(entries.first?.event == "e\(total - PositionLogger.trimTarget)")
+        #expect(entries.last?.event == "e\(total - 1)")
     }
 }
