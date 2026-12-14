@@ -2,7 +2,6 @@ import AppKit
 import Testing
 @testable import Sobani
 
-/// OnboardingWindowController の静的ヘルパーメソッドを検証するテスト
 @Suite @MainActor struct OnboardingWindowControllerTests {
 
     // MARK: - navigationButtonConfig Tests
@@ -154,6 +153,51 @@ import Testing
     }
 
     // MARK: - Lifecycle Tests
+
+    @Test func reopeningKeepsProgressAndAddingImageCompletesGuideFirst() throws {
+        let suite = "onboarding-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = OnboardingManager(defaults: defaults)
+        let controller = OnboardingWindowController(onboardingManager: manager)
+        var events: [String] = []
+        controller.onAddImage = { events.append("add") }
+        controller.onFinish = { events.append("finish") }
+        controller.show { events.append("complete") }
+        defer { controller.contentContainer?.window?.close() }
+        let container = try #require(controller.contentContainer)
+        func press(_ key: String) throws {
+            let current = try #require(controller.contentContainer)
+            let buttons = current.subviews.compactMap { $0 as? NSButton }
+            let button = try #require(buttons.first { $0.title == L(key) })
+            try #require(button.sendAction(button.action, to: button.target))
+        }
+        func hasTitle(_ key: String) -> Bool {
+            container.subviews.contains { ($0 as? NSTextField)?.stringValue == L(key) }
+        }
+        #expect(hasTitle("onboarding.step1.title"))
+        try press("onboarding.button.next")
+        controller.show { events.append("replacement") }
+        #expect(controller.contentContainer === container)
+        #expect(hasTitle("onboarding.step2.title"))
+        try press("onboarding.button.next")
+        #expect(hasTitle("onboarding.step3.title"))
+        try press("onboarding.button.prev")
+        #expect(hasTitle("onboarding.step2.title"))
+        try press("onboarding.button.next")
+        try press("onboarding.button.next")
+        #expect(hasTitle("onboarding.step4.title"))
+        #expect(manager.shouldShowOnboarding)
+        try press("onboarding.step4.cta")
+        #expect(!manager.shouldShowOnboarding)
+        #expect(!controller.isVisible)
+        #expect(controller.contentContainer == nil)
+        #expect(events == ["complete", "add"])
+
+        controller.show { events.append("skipped") }
+        try press("onboarding.button.skip")
+        #expect(events == ["complete", "add", "skipped"])
+    }
 
     /// 表示前は非表示扱いで、最前面化も何もしないことを検証
     @Test func isVisible_falseBeforeShow() {
