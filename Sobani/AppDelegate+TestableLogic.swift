@@ -1,6 +1,6 @@
 import Cocoa
 
-// MARK: - Testable Static Methods
+// MARK: - Image Window Creation
 
 extension AppDelegate {
 
@@ -38,47 +38,39 @@ extension AppDelegate {
         imageWindow.windowId = windowId
         return imageWindow
     }
+}
 
-    /// 新しいウィンドウ ID を払い出す
-    func issueWindowId() -> Int {
-        let issued = nextWindowId
-        if issued == Int(Int32.max) {
-            reservedWindowIds = Set(zOrderedWindows.map(\.windowId))
+struct WindowIDAllocator {
+    private static let maximum = Int(Int32.max)
+    private var lastID = 0
+    private var reserved: Set<Int> = []
+
+    /// 後続の有効な ID を先取りしないよう、旧形式や重複の補正は全件の確認後に行う。
+    mutating func restore(_ states: inout [WindowState]) {
+        var used: Set<Int> = []
+        var missing: [Int] = []
+        for index in states.indices {
+            let id = states[index].windowId
+            if !(1...Self.maximum).contains(id) || !used.insert(id).inserted {
+                missing.append(index)
+            }
         }
-        nextWindowId = Self.nextAvailableId(after: issued, excluding: reservedWindowIds)
-        return issued
+        reserved = []
+        lastID = used.max() ?? 0
+        for index in missing {
+            states[index].windowId = issue(reservingOnWrap: used)
+        }
     }
 
-    private nonisolated static func nextAvailableId(after previous: Int, excluding reserved: Set<Int>) -> Int {
-        var candidate = previous
+    /// 通常は連番で発行し、上限を越えて先頭に戻るときだけ使用中の ID を収集する。
+    mutating func issue(reservingOnWrap used: @autoclosure () -> Set<Int>) -> Int {
         repeat {
-            candidate = candidate == Int(Int32.max) ? 1 : candidate + 1
-        } while reserved.contains(candidate)
-        return candidate
-    }
-
-    /// 旧形式・重複・不正な ID を置き換える。通常の ID は先に出現したものを維持する。
-    /// - Parameters:
-    ///   - existingIds: 現在のウィンドウID配列（インデックス順）
-    ///   - legacyId: 移行対象のレガシーID値（通常は0）
-    /// - Returns: assignments: レガシーIDを持つ要素の(インデックス, 新ID)タプル配列、nextId: 次に使用すべきID
-    nonisolated static func migrateWindowIds(
-        existingIds: [Int],
-        legacyId: Int
-    ) -> (assignments: [(oldIndex: Int, newId: Int)], nextId: Int) {
-        // 壊れた保存値でも次の ID を安全に払い出せるだけの余地を確保する。
-        let validIDs = 1...Int(Int32.max)
-        let reserved = Set(existingIds.filter { validIDs.contains($0) && $0 != legacyId })
-        var currentId = nextAvailableId(after: reserved.max() ?? 0, excluding: reserved)
-        var assignments: [(oldIndex: Int, newId: Int)] = []
-        var seen: Set<Int> = []
-
-        for (index, windowId) in existingIds.enumerated() {
-            if windowId != legacyId, validIDs.contains(windowId), seen.insert(windowId).inserted { continue }
-            assignments.append((oldIndex: index, newId: currentId))
-            currentId = nextAvailableId(after: currentId, excluding: reserved)
-        }
-
-        return (assignments, currentId)
+            if lastID == Self.maximum {
+                reserved = used()
+                lastID = 0
+            }
+            lastID += 1
+        } while reserved.contains(lastID)
+        return lastID
     }
 }

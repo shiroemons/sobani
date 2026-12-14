@@ -27,7 +27,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         didSet { imageView.imageWindowDelegate = delegate }
     }
     var displayName: String = AppConstants.defaultImageName
-    /// ウィンドウの一意識別子。`AppDelegate.nextWindowId` から順次割り当てられる。
+    /// 保存した位置とメニューの操作対象を対応付ける一意識別子。
     var windowId: Int = 0
     var isApplyingState = false
     private(set) var adjustmentPanelController: AdjustmentPanelController?

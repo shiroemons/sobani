@@ -2,75 +2,50 @@ import Cocoa
 import Testing
 @testable import Sobani
 
-@Suite("AppDelegate Tests")
-struct AppDelegateTests {
+@Suite("ウィンドウ ID の復元と発行")
+struct WindowIDAllocatorTests {
+    private static let last = Int(Int32.max)
 
-    // MARK: - migrateWindowIds Tests
-
-    @Test @MainActor func idsRemainStableWhenTheLargestIdIsInUse() {
-        let last = Int(Int32.max)
-        let result = AppDelegate.migrateWindowIds(existingIds: [last, 0, 1, 0, 3], legacyId: 0)
-        #expect(result.assignments.map(\.newId) == [2, 4])
-        #expect(result.nextId == 5)
-        let reordered = AppDelegate.migrateWindowIds(existingIds: [last, 4, 3, 2, 1], legacyId: 0)
-        #expect(reordered.assignments.isEmpty)
-        let delegate = AppDelegate()
-        delegate.nextWindowId = last
-        let window = ImageWindow(image: NSImage(size: NSSize(width: 10, height: 10)))
-        defer { window.dismiss() }
-        window.windowId = 2
-        delegate.zOrderedWindows = [window]
-        let issued = (0..<4).map { _ in delegate.issueWindowId() }
-        #expect(issued == [last, 1, 3, 4])
+    @Test(arguments: [
+        ([], [], 1),
+        ([1, 2, 3], [1, 2, 3], 4),
+        ([0, 0, 0], [1, 2, 3], 4),
+        ([1, 0, 3], [1, 4, 3], 5),
+        ([5, 0, 10], [5, 11, 10], 12),
+        ([7, 7, 0, -1, Int.max, 3], [7, 8, 9, 10, 11, 3], 12),
+        ([last, 0, 1, 0, 3], [last, 2, 1, 4, 3], 5),
+        ([last, 4, 3, 2, 1], [last, 4, 3, 2, 1], 5),
+        ([last - 1, 0, 0, 1], [last - 1, last, 2, 1], 3)
+    ])
+    func restoredIDsPreserveFirstOccurrence(input: [Int], expected: [Int], next: Int) {
+        var states = input.map { id in
+            WindowState(
+                imageName: "sample", originX: 0, originY: 0, width: 100, height: 100,
+                isFlippedHorizontally: false, windowId: id
+            )
+        }
+        var allocator = WindowIDAllocator()
+        allocator.restore(&states)
+        #expect(states.map(\.windowId) == expected)
+        let issued = allocator.issue(reservingOnWrap: Set(states.map(\.windowId)))
+        #expect(issued == next)
     }
 
-    @Test func invalidAndDuplicateIDsAreReassignedBeforeRestore() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [7, 7, 0, -1, .max, 3], legacyId: 0)
-        #expect(result.assignments.map(\.oldIndex) == [1, 2, 3, 4])
-        #expect(result.assignments.map(\.newId) == [8, 9, 10, 11])
-        #expect(result.nextId == 12)
-    }
-
-    @Test("migrateWindowIds: 全てのIDが有効な場合 → 割り当てなし")
-    func migrateWindowIdsAllValid() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [1, 2, 3], legacyId: 0)
-        #expect(result.assignments.isEmpty)
-        #expect(result.nextId == 4)
-    }
-
-    @Test("migrateWindowIds: legacyIdを含む場合 → 新しいIDを割り当て")
-    func migrateWindowIdsWithLegacy() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [1, 0, 3], legacyId: 0)
-        #expect(result.assignments.count == 1)
-        #expect(result.assignments[0].oldIndex == 1)
-        #expect(result.assignments[0].newId == 4)
-        #expect(result.nextId == 5)
-    }
-
-    @Test("migrateWindowIds: 空配列の場合 → 割り当てなし、nextId=1")
-    func migrateWindowIdsEmpty() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [], legacyId: 0)
-        #expect(result.assignments.isEmpty)
-        #expect(result.nextId == 1)
-    }
-
-    @Test("migrateWindowIds: 全てlegacyIdの場合 → 全要素に新IDを割り当て")
-    func migrateWindowIdsAllLegacy() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [0, 0, 0], legacyId: 0)
-        #expect(result.assignments.count == 3)
-        #expect(result.assignments[0] == (oldIndex: 0, newId: 1))
-        #expect(result.assignments[1] == (oldIndex: 1, newId: 2))
-        #expect(result.assignments[2] == (oldIndex: 2, newId: 3))
-        #expect(result.nextId == 4)
-    }
-
-    @Test("migrateWindowIds: 連番でないIDの場合 → maxから連番を割り当て")
-    func migrateWindowIdsNonSequential() {
-        let result = AppDelegate.migrateWindowIds(existingIds: [5, 0, 10], legacyId: 0)
-        #expect(result.assignments.count == 1)
-        #expect(result.assignments[0].oldIndex == 1)
-        #expect(result.assignments[0].newId == 11)
-        #expect(result.nextId == 12)
+    @Test func onlyCollectsLiveIDsWhenWrapping() {
+        var states = [WindowState(
+            imageName: "sample", originX: 0, originY: 0, width: 100, height: 100,
+            isFlippedHorizontally: false, windowId: Self.last - 1
+        )]
+        var allocator = WindowIDAllocator()
+        allocator.restore(&states)
+        var scans = 0
+        func currentIDs() -> Set<Int> {
+            scans += 1
+            return [2]
+        }
+        let issued = (0..<4).map { _ in allocator.issue(reservingOnWrap: currentIDs()) }
+        #expect(issued == [Self.last, 1, 3, 4])
+        #expect(scans == 1)
     }
 }
 

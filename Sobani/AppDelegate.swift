@@ -22,8 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var areWindowsHidden: Bool {
         !zOrderedWindows.isEmpty && zOrderedWindows.allSatisfy(\.isHidden)
     }
-    var nextWindowId: Int = 1
-    var reservedWindowIds: Set<Int> = []
+    private var windowIDs = WindowIDAllocator()
+
     let screenRestorationManager = ScreenRestorationManager()
     var screenChangeDebounceTimer: Timer?
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
@@ -97,15 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         } else {
             var states = savedStates
-            let migrationResult = Self.migrateWindowIds(
-                existingIds: states.map(\.windowId),
-                legacyId: 0
-            )
-            for assignment in migrationResult.assignments {
-                states[assignment.oldIndex].windowId = assignment.newId
-            }
-            nextWindowId = migrationResult.nextId
-            reservedWindowIds = Set(states.lazy.map(\.windowId).filter { $0 >= migrationResult.nextId })
+            windowIDs.restore(&states)
             logStates(event: "states.load", states)
 
             restoreWindows(states)
@@ -208,6 +200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             previousWindow = imageWindow
         }
+    }
+
+    func issueWindowId() -> Int {
+        windowIDs.issue(reservingOnWrap: Set(zOrderedWindows.lazy.map(\.windowId)))
     }
 
     func imageWindow(forWindowId id: Int) -> ImageWindow? {
