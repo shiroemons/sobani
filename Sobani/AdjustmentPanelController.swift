@@ -118,7 +118,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         currentPosition = state.position
         currentSize = state.size
         currentAspectRatio = state.aspectRatio
-        currentScreen = NSScreen.screen(containing: window.frame)
+        currentScreen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
 
         let newPanel = makePanel(angle: state.angle)
         panel = newPanel

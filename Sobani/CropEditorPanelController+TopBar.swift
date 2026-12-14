@@ -240,7 +240,7 @@ extension CropEditorPanelController {
     func handleCornersLinkedToggled(_ linked: Bool) {
         commitPendingInteractions()
         currentCropRect = currentCropRect.with(cornersLinked: linked)
-        canvasView?.cropRect = currentCropRect
+        canvasView?.updateCornersLinked(linked)
         recordCurrentState()
         updateRevertButtonVisibility()
     }

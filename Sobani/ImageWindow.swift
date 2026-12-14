@@ -138,16 +138,18 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     /// 表示画像を別の画像に差し替える。旧画像のクロップは破棄し、高さを保ったまま新しい縦横比にする。
     func applyImage(_ image: NSImage) {
-        guard image.size.width > 0, image.size.height > 0 else { return }
+        guard image.size.width.isFinite, image.size.height.isFinite,
+              image.size.width > 0, image.size.height > 0 else { return }
         // 進行中の背景除去があればキャンセル扱いにしてスピナーを外す
         cancelPendingBackgroundRemoval()
         // 開いているクロップエディタは旧画像を編集しているため閉じる
         closeCropEditor()
         let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
         let dims = Self.calculateImageDimensions(baseHeight: baseHeight, imageSize: image.size)
+        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: dims.aspectRatio)
         imageView.replaceImage(image)
         imageView.aspectRatio = dims.aspectRatio
-        adjustWindowForRotation(imageSize: NSSize(width: dims.width, height: baseHeight))
+        adjustWindowForRotation(imageSize: clampedSize)
         notifyStateDidChange(.image)
     }
 

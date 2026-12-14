@@ -430,16 +430,17 @@ struct ImageWindowNotificationTests {
         #expect(abs(imageFrameAfter.height - imageFrameBefore.height) < AppConstants.floatingPointTolerance)
     }
 
-    @Test("setPositionAndSize は幅(W)のみ変更されたとき縦横比を保ってサイズを更新する")
+    @Test("setPositionAndSize は preferWidth 指定時に幅から縦横比を保ってサイズを更新する")
     func setPositionAndSizeWidthOnlyChange() {
         let imageWindow = ImageWindow(image: NSImage(size: NSSize(width: 200, height: 100)))
         defer { imageWindow.window.orderOut(nil) }
-        let currentSize = imageWindow.imageView.frame.size
+        // 高さに小数端数がある状態でも preferWidth: true で幅編集が確実に反映されることを検証
+        imageWindow.setPositionAndSize(origin: NSPoint(x: 50, y: 50), size: NSSize(width: 300.6, height: 150.3))
 
-        // 高さは現在のまま、幅だけ 400 に変更
         imageWindow.setPositionAndSize(
             origin: NSPoint(x: 100, y: 100),
-            size: NSSize(width: 400, height: currentSize.height)
+            size: NSSize(width: 400, height: 150),
+            preferWidth: true
         )
 
         let updated = imageWindow.imageView.frame.size

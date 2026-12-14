@@ -149,13 +149,18 @@ enum ScreenRestorationUtils {
            let match = availableScreens.first(where: { $0.displayUUID == savedDisplayUUID }) {
             return match
         }
+        // savedDisplayUUID がある場合は、物理的に別ディスプレイと確定している別 UUID モニタへ誤マッチしないよう
+        // UUID 未取得のスクリーンだけをフォールバック対象にする
+        let fallbackScreens = savedDisplayUUID == nil
+            ? availableScreens
+            : availableScreens.filter { $0.displayUUID == nil }
         // Phase 1: displayID 完全一致
-        if let match = availableScreens.first(where: { $0.displayID == savedDisplayID }) {
+        if let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
             return match
         }
         // Phase 2: ジオメトリベースのフォールバック
         guard let savedFrame = savedScreenFrame else { return nil }
-        return availableScreens.first { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }
+        return fallbackScreens.first { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }
     }
 
     /// ペンディング復元時の検索パラメータ

@@ -371,7 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let count = persistNow(includingPending: true)
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
-        unregisterHotkeyMonitors()
+        CarbonHotkeyManager.shared.teardown()
         teardownScreenRestorationObservers()
         teardownStatePersistenceObservers()
     }

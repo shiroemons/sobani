@@ -394,7 +394,7 @@ import Testing
 }
 
 /// window_states.json の破損・不正値に対する保護（退避・要素単位の読み飛ばし）を検証するテスト
-@Suite @MainActor struct WindowStatePersistenceSafetyTests {
+@Suite @MainActor final class WindowStatePersistenceSafetyTests {
     let tempDirectory: URL
     let stateManager: WindowStateManager
 
@@ -405,6 +405,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         stateManager = WindowStateManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func makeState(imageName: String = "test.png") -> WindowState {

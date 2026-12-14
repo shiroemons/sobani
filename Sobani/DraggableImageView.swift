@@ -380,12 +380,6 @@ extension DraggableImageView {
     private nonisolated static func needsOrientationNormalization(
         nsImage: NSImage, cgImage: CGImage
     ) -> Bool {
-        if let bitmapRep = nsImage.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
-           let exif = bitmapRep.value(forProperty: .exifData) as? [String: Any],
-           let orientation = exif["Orientation"] as? Int,
-           orientation != 1 {
-            return true
-        }
         let imageSize = nsImage.size
         guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
             return false
@@ -402,11 +396,6 @@ extension DraggableImageView {
            rep.pixelsWide > 0, rep.pixelsHigh > 0 {
             let maxPixel = max(rep.pixelsWide, rep.pixelsHigh)
             if imageSize.width > 0, imageSize.height > 0 {
-                let isImagePortrait = imageSize.height > imageSize.width
-                let isRepPortrait = rep.pixelsHigh > rep.pixelsWide
-                if isImagePortrait != isRepPortrait {
-                    return (width: rep.pixelsHigh, height: rep.pixelsWide)
-                }
                 let scale = CGFloat(maxPixel) / max(imageSize.width, imageSize.height)
                 return (
                     width: max(1, Int((imageSize.width * scale).rounded())),
@@ -580,9 +569,10 @@ extension DraggableImageView {
 // MARK: - Hit Test
 
 extension DraggableImageView {
-    /// 非表示・ゴーストモード移行時に待機中のアルファマスクキャッシュを解放してメモリを節約する
+    /// 非表示移行時に待機中のアルファマスクキャッシュを解放してメモリを節約する（再表示時に再構築される）
     func releaseAlphaMaskCache() {
         cachedAlphaMask = nil
+        alphaMaskBuildAttempted = false
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

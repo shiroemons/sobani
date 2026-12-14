@@ -9,22 +9,11 @@ final class CarbonHotkeyManager {
     static let shared = CarbonHotkeyManager()
     private let logger = Logger(category: "CarbonHotkeyManager")
 
-    private nonisolated(unsafe) var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
-    private nonisolated(unsafe) var eventHandlerRef: EventHandlerRef?
+    private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
+    private var eventHandlerRef: EventHandlerRef?
 
-    init() {
+    private init() {
         installCarbonEventHandler()
-    }
-
-    deinit {
-        for entry in registeredHotkeys.values {
-            UnregisterEventHotKey(entry.ref)
-        }
-        registeredHotkeys.removeAll()
-        if let handlerRef = eventHandlerRef {
-            RemoveEventHandler(handlerRef)
-            eventHandlerRef = nil
-        }
     }
 
     // MARK: - Setup
@@ -87,6 +76,15 @@ final class CarbonHotkeyManager {
             UnregisterEventHotKey(entry.ref)
         }
         registeredHotkeys.removeAll()
+    }
+
+    /// アプリ終了時にメインスレッドで安全にイベントハンドラも解放する
+    func teardown() {
+        unregisterAll()
+        if let handlerRef = eventHandlerRef {
+            RemoveEventHandler(handlerRef)
+            eventHandlerRef = nil
+        }
     }
 
     // MARK: - Event Handling

@@ -170,6 +170,7 @@ enum CropGeometry {
               bounds.width.isFinite, bounds.width > 0,
               bounds.height.isFinite, bounds.height > 0 else { return .full }
         let boundsRatio = bounds.width / bounds.height
+        guard boundsRatio.isFinite, boundsRatio > 0 else { return .full }
         let cropW: CGFloat
         let cropH: CGFloat
         if ratio > boundsRatio {

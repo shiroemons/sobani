@@ -82,16 +82,18 @@ enum CropImageProcessor {
             context.clip()
         }
 
-        // 切り上げによる出力サイズとの微小な端数差で右端・上端に 1px 透明フチが出ないよう、
-        // 実出力サイズに合わせたスケールで配置する
-        let actualScaleX = CGFloat(outputWidth) / cropSize.width
-        let actualScaleY = CGFloat(outputHeight) / cropSize.height
-        let imageRect = CGRect(
-            x: -cropRect.x * effectiveSize.width * actualScaleX,
-            y: -cropRect.y * effectiveSize.height * actualScaleY,
-            width: effectiveSize.width * actualScaleX,
-            height: effectiveSize.height * actualScaleY
+        // 切り上げによる出力サイズとの微小な端数差を等方スケールで埋め、
+        // 縦横比歪み・回転時のシアーおよび右端・上端の 1px 透明フチを防ぐ
+        let uniformScale = max(
+            CGFloat(outputWidth) / cropSize.width,
+            CGFloat(outputHeight) / cropSize.height
         )
+        let extraX = (cropSize.width * uniformScale - CGFloat(outputWidth)) / 2
+        let extraY = (cropSize.height * uniformScale - CGFloat(outputHeight)) / 2
+        let baseRect = CropGeometry.outputImageRect(
+            for: cropRect, effectiveSize: effectiveSize, scale: uniformScale
+        )
+        let imageRect = baseRect.offsetBy(dx: -extraX, dy: -extraY)
         context.concatenate(
             CropGeometry.imageTransform(for: cropRect, sourceSize: sourceSize, imageRect: imageRect)
         )

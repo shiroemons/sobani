@@ -218,7 +218,8 @@ extension ImagePreviewPanel {
            let name = item.representedObject as? String,
            let action = item.action,
            registeredImageActions.contains(action) {
-            let maxPx = AppConstants.previewMaxDimension * (NSScreen.main?.backingScaleFactor ?? 2)
+            let hoverScreen = NSScreen.screen(containingPoint: NSEvent.mouseLocation) ?? NSScreen.main
+            let maxPx = AppConstants.previewMaxDimension * (hoverScreen?.backingScaleFactor ?? 2)
             if let image = ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPx) {
                 show(image: image)
             } else {

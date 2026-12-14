@@ -222,9 +222,11 @@ final class ManagementPanelViewModel {
     }
 
     /// 位置とサイズを画像（imageView）基準の値で変更する。
-    func changePositionAndSize(windowId: Int, origin: CGPoint, size: CGSize) {
+    func changePositionAndSize(
+        windowId: Int, origin: CGPoint, size: CGSize, preferWidth: Bool = false
+    ) {
         guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: size)
+        imageWindow.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth)
         triggerRefresh()
     }
 

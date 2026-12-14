@@ -188,6 +188,22 @@ final class CropEditorCanvasView: NSView {
         scrollEndDebouncer.cancel()
     }
 
+    /// 幾何座標（x/y/width/height）・ズーム・オフセットを変えずに傾き・パース補正角のみを同期する
+    func updateCorrectionAngles(
+        straighten: CGFloat, verticalPerspective: CGFloat, horizontalPerspective: CGFloat
+    ) {
+        cropRect = cropRect.with(
+            straightenAngle: straighten,
+            verticalPerspective: verticalPerspective,
+            horizontalPerspective: horizontalPerspective
+        )
+    }
+
+    /// 幾何座標・ズーム・オフセットを変えずに角丸リンク状態のみを同期する
+    func updateCornersLinked(_ linked: Bool) {
+        cropRect = cropRect.with(cornersLinked: linked)
+    }
+
     // MARK: - State Initialization
 
     /// 既存の CropRect からズーム/オフセットの初期状態を復元する

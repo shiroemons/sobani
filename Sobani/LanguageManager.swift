@@ -75,9 +75,9 @@ final class LanguageManager {
         updateBundle()
     }
 
-    private static let supportedLangCodes: Set<String> = Set(
-        Language.allCases.compactMap { $0 == .system ? nil : $0.rawValue }
-    )
+    private static let supportedLangCodes: [String] = Language.allCases.compactMap {
+        $0 == .system ? nil : $0.rawValue
+    }
     private static let defaultLangCode = Language.japanese.rawValue
 
     func updateBundle() {
@@ -92,7 +92,7 @@ final class LanguageManager {
             let resolved: [String]
             if let systemPreferences, !systemPreferences.isEmpty {
                 resolved = Bundle.preferredLocalizations(
-                    from: Array(Self.supportedLangCodes),
+                    from: Self.supportedLangCodes,
                     forPreferences: systemPreferences
                 )
             } else {

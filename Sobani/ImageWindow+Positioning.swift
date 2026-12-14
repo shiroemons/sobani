@@ -36,18 +36,16 @@ extension ImageWindow {
     ///
     /// 座標系は `WindowState` / `WindowStateManager.captureState` と同じ（原点 = imageView の
     /// スクリーン座標上の原点、サイズ = imageView のサイズ）。サイズは現在の縦横比を保ち、
-    /// 高さを最小・最大値にクランプする。移動は `.position`、サイズ変更は `.size` で通知する。
-    func setPositionAndSize(origin: NSPoint, size: NSSize) {
+    /// 高さを最小・最大値にクランプする。`preferWidth` が true の場合は幅から縦横比で高さを算出する。
+    /// 移動は `.position`、サイズ変更は `.size` で通知する。
+    func setPositionAndSize(origin: NSPoint, size: NSSize, preferWidth: Bool = false) {
         // 非有限値は placeImage でも弾かれるが、無限大の高さはクランプで有限値になってしまうため、
         // 通知も含めてここで無視する
         guard origin.x.isFinite, origin.y.isFinite,
               size.width.isFinite, size.height.isFinite else { return }
         let oldSize = imageView.frame.size
-        // 高さだけが変わっていない状態で幅が変更された場合は、幅から縦横比で高さを算出する
-        let heightUnchanged = GeometryUtils.isApproximatelyEqual(size.height, oldSize.height)
-        let widthChanged = !GeometryUtils.isApproximatelyEqual(size.width, oldSize.width)
         let targetHeight: CGFloat
-        if heightUnchanged && widthChanged && imageView.aspectRatio > 0 {
+        if preferWidth && imageView.aspectRatio > 0 {
             targetHeight = size.width / imageView.aspectRatio
         } else {
             targetHeight = size.height

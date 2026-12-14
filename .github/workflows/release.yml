@@ -226,7 +226,7 @@ jobs:
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/shiroemons/homebrew-tap.git" "$TAP_DIR"
           mkdir -p "$TAP_DIR/Casks"
 
-          sed 's/^          //' > "$TAP_DIR/Casks/sobani.rb" <<EOF
+          cat > "$TAP_DIR/Casks/sobani.rb" <<EOF
           cask "sobani" do
             version "${VERSION}"
             sha256 "${SHA256}"

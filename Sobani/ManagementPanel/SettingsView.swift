@@ -14,7 +14,6 @@ struct SettingsView: View {
     @State private var hasNonDefaultHotkeys = false
     @State private var hotkeyDebounceTask: Task<Void, Never>?
     @State private var canCheckForUpdates = false
-    @State private var isSyncingFromStorage = false
 
     var body: some View {
         Form {
@@ -37,18 +36,18 @@ struct SettingsView: View {
             updateHotkeyState()
         }
         .onDisappear {
+            // 保留中のデバウンスまたは録音状態があれば、画面離脱時に確実にホットキー再登録を反映する
+            let needsNotify = hotkeyDebounceTask != nil || recordingAction != nil
             hotkeyDebounceTask?.cancel()
             hotkeyDebounceTask = nil
-            if recordingAction != nil {
-                recordingAction = nil
+            recordingAction = nil
+            if needsNotify {
                 NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
             }
         }
     }
 
     private func syncSettingsFromStorage() {
-        isSyncingFromStorage = true
-        defer { isSyncingFromStorage = false }
         let launchEnabled = LaunchAtLoginManager.shared.isEnabled
         if isLaunchAtLogin != launchEnabled { isLaunchAtLogin = launchEnabled }
         let snapEnabled = SnapSettings.isEnabled
@@ -70,10 +69,8 @@ struct SettingsView: View {
         Section(L("management.general")) {
             Toggle(L("management.launch_at_login"), isOn: $isLaunchAtLogin)
                 .onChange(of: isLaunchAtLogin) { _, requested in
-                    guard !isSyncingFromStorage else { return }
-                    // 望む状態を渡す（反転操作だとシステム設定側の変更と食い違う）。
-                    // 失敗時に実状態へ戻すと onChange が再発火するが、setEnabled は同じ状態なら何もしない
                     let manager = LaunchAtLoginManager.shared
+                    guard requested != manager.isEnabled else { return }
                     do {
                         try manager.setEnabled(requested)
                         if requested {
@@ -87,7 +84,7 @@ struct SettingsView: View {
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
                 .onChange(of: isSnapEnabled) {
-                    guard !isSyncingFromStorage else { return }
+                    guard isSnapEnabled != SnapSettings.isEnabled else { return }
                     SnapSettings.isEnabled = isSnapEnabled
                 }
         }
@@ -106,7 +103,9 @@ struct SettingsView: View {
                     valueFont: .body.monospaced()
                 )
                 .onChange(of: ghostAlpha) {
-                    guard !isSyncingFromStorage else { return }
+                    guard abs(ghostAlpha - GhostModeSettings.globalAlpha) >= AppConstants.floatingPointTolerance else {
+                        return
+                    }
                     viewModel.applyGlobalGhostAlpha(ghostAlpha)
                 }
             }
@@ -125,7 +124,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: currentLanguage) {
-                guard !isSyncingFromStorage else { return }
+                guard currentLanguage != LanguageManager.shared.currentLanguage else { return }
                 LanguageManager.shared.currentLanguage = currentLanguage
             }
 
@@ -141,7 +140,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: currentTheme) {
-                guard !isSyncingFromStorage else { return }
+                guard currentTheme != AppThemeSettings.currentTheme else { return }
                 AppThemeSettings.currentTheme = currentTheme
             }
         }

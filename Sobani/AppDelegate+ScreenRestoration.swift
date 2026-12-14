@@ -45,6 +45,7 @@ extension AppDelegate {
 
     func teardownScreenRestorationObservers() {
         screenChangeDebounceTimer?.invalidate()
+        screenChangeDebounceTimer = nil
         snapshotDebouncer.cancel()
         NotificationCenter.default.removeObserver(
             self,

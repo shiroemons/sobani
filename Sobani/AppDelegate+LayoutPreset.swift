@@ -15,11 +15,13 @@ extension AppDelegate {
 
     func removeImageWindow(_ window: ImageWindow) {
         let windowId = window.windowId
-        releaseLaunchRestoration(windowId: windowId)
         wakeContext.release(windowId: windowId)
         screenRestorationManager.removePending(windowId: windowId)
         window.dismiss()
         zOrderedWindows.removeAll { $0 === window }
+        // launchContext の最後の 1 枚だった場合に attemptPendingRestorations() が走るため、
+        // 削除対象を zOrderedWindows とペンディングから除いた後で解放する
+        releaseLaunchRestoration(windowId: windowId)
         notifyWindowListDidChange(.windowRemove)
     }
 
@@ -180,7 +182,7 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        LayoutPresetManager.shared.savePreset(name: name, states: [defaultState])
+        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else { return }
 
         if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
             applyLayout(preset)
@@ -285,6 +287,7 @@ extension AppDelegate {
         let textField = makeLayoutNameField(for: alert)
         textField.stringValue = initialValue
         // 開いた直後から入力できるよう、テキストフィールドを最初のファーストレスポンダにする
+        NSApp.activate()
         alert.layout()
         alert.window.initialFirstResponder = textField
         guard alert.runModal() == .alertFirstButtonReturn,

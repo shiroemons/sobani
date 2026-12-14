@@ -152,7 +152,7 @@ final class ImageManager {
     /// 指定名の登録済み画像を読み込む。パストラバーサル対策済み。
     func loadRegisteredImage(named name: String) -> NSImage? {
         guard let url = registeredImageURL(named: name) else { return nil }
-        return NSImage(contentsOf: url)
+        return Self.loadNormalizedImage(at: url)
     }
 
     func image(named name: String) -> NSImage? {
@@ -170,7 +170,7 @@ final class ImageManager {
             logger.debug("Cache hit: \(key)")
             return entry.image
         }
-        guard let image = NSImage(contentsOf: url) else { return nil }
+        guard let image = Self.loadNormalizedImage(at: url) else { return nil }
         if imageCache.count >= Self.imageCacheCountLimit {
             if let lruKey = imageCache.min(
                 by: { $0.value.lastAccess < $1.value.lastAccess }
@@ -299,7 +299,7 @@ final class ImageManager {
             return cached
         }
         let image: NSImage?
-        if let url = customDefaultURL, let customImage = NSImage(contentsOf: url) {
+        if let url = customDefaultURL, let customImage = Self.loadNormalizedImage(at: url) {
             image = customImage
         } else {
             image = NSImage(named: "default_image")
@@ -359,8 +359,10 @@ extension ImageManager {
     /// フル解像度をデコードせず `CGImageSourceCreateThumbnailAtIndex` で縮小生成するため、
     /// 登録画像が多数あっても `imageCache`（フル解像度）を追い出さずメモリ消費を抑えられる。
     func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
+        guard maxPixelSize.isFinite, maxPixelSize > 0 else { return nil }
         guard let url = registeredImageURL(named: name) else { return nil }
-        let clampedSize = max(1, Int(maxPixelSize.rounded()))
+        let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
+        let clampedSize = max(1, Int(bounded.rounded()))
         let cacheKey = "\(url.lastPathComponent)#\(clampedSize)"
         if let entry = thumbnailCache[cacheKey] {
             thumbnailCache[cacheKey] = (image: entry.image, lastAccess: Date())
@@ -375,6 +377,23 @@ extension ImageManager {
         }
         thumbnailCache[cacheKey] = (image: thumbnail, lastAccess: Date())
         return thumbnail
+    }
+
+    /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。
+    nonisolated static func loadNormalizedImage(at url: URL) -> NSImage? {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let orientation = properties[kCGImagePropertyOrientation] as? Int,
+           orientation != 1,
+           let width = properties[kCGImagePropertyPixelWidth] as? Int,
+           let height = properties[kCGImagePropertyPixelHeight] as? Int,
+           width > 0, height > 0 {
+            let maxDimension = min(max(width, height), AppConstants.maxImagePixelDimension)
+            if let oriented = makeThumbnailImage(at: url, maxPixelSize: maxDimension) {
+                return oriented
+            }
+        }
+        return NSImage(contentsOf: url)
     }
 
     private nonisolated static func makeThumbnailImage(at url: URL, maxPixelSize: Int) -> NSImage? {

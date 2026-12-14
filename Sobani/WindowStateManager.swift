@@ -296,7 +296,7 @@ extension WindowState {
 
     private static func sanitizedLength(_ value: CGFloat) -> CGFloat {
         guard value.isFinite, value > 0 else { return AppConstants.defaultWindowHeight }
-        return min(value, AppConstants.maxNumericInputMagnitude)
+        return max(1, min(value, AppConstants.maxNumericInputMagnitude))
     }
 
     private static func sanitizedOpacity(_ value: CGFloat) -> CGFloat {

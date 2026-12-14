@@ -2,7 +2,6 @@ import SwiftUI
 
 struct WindowDetailView: View {
     @Bindable var viewModel: ManagementPanelViewModel
-    @State private var bulkOpacity: CGFloat = AppConstants.opacityMax
 
     var body: some View {
         let selectedIds = viewModel.selectedWindowIds
@@ -11,7 +10,7 @@ struct WindowDetailView: View {
         if selectedWindows.count == 1, let windowInfo = selectedWindows.first {
             singleSelectionView(windowInfo)
         } else if selectedWindows.count > 1 {
-            multiSelectionView(count: selectedWindows.count)
+            multiSelectionView(selectedWindows)
         } else {
             EmptySelectionView(message: L("management.select_window"))
         }
@@ -212,13 +211,19 @@ struct WindowDetailView: View {
     // MARK: - Multi Selection
 
     @ViewBuilder
-    private func multiSelectionView(count: Int) -> some View {
+    private func multiSelectionView(_ selectedWindows: [ManagementPanelViewModel.WindowInfo]) -> some View {
+        let averageOpacity: CGFloat = {
+            guard !selectedWindows.isEmpty else { return AppConstants.opacityMax }
+            let sum = selectedWindows.reduce(CGFloat.zero) { $0 + $1.opacityLevel }
+            return min(max(sum / CGFloat(selectedWindows.count), AppConstants.opacityMin), AppConstants.opacityMax)
+        }()
+
         VStack(spacing: 16) {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
 
-            Text(String(format: L("management.selected_count"), count))
+            Text(String(format: L("management.selected_count"), selectedWindows.count))
                 .font(.title3)
                 .foregroundStyle(.secondary)
 
@@ -232,9 +237,8 @@ struct WindowDetailView: View {
 
                 OpacitySliderRow(
                     value: Binding(
-                        get: { bulkOpacity },
+                        get: { averageOpacity },
                         set: { newValue in
-                            bulkOpacity = newValue
                             viewModel.changeBulkOpacity(opacity: newValue)
                         }
                     ),
@@ -247,14 +251,5 @@ struct WindowDetailView: View {
         }
         .padding(.top, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { syncBulkOpacityFromSelection() }
-        .onChange(of: viewModel.selectedWindowIds) { syncBulkOpacityFromSelection() }
-    }
-
-    private func syncBulkOpacityFromSelection() {
-        let selected = viewModel.windows.filter { viewModel.selectedWindowIds.contains($0.windowId) }
-        guard !selected.isEmpty else { return }
-        let average = selected.reduce(CGFloat.zero) { $0 + $1.opacityLevel } / CGFloat(selected.count)
-        bulkOpacity = min(max(average, AppConstants.opacityMin), AppConstants.opacityMax)
     }
 }

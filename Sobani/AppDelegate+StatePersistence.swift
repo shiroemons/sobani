@@ -164,7 +164,7 @@ extension AppDelegate {
         persistNow(includingPending: false)
     }
 
-    /// 画面構成変更の直後、またはスリープ復帰・起動直後の復元中かを判定する。
+    /// 画面構成変更の直後、またはスリープ復帰の復元中かを判定する。
     nonisolated static func isScreenConfigurationSettling(
         now: Date,
         lastScreenChangeAt: Date?,

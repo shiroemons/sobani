@@ -171,6 +171,7 @@ final class CropEditorToolbarView: NSView {
         )
         if result.shouldReset {
             modeAngles = Self.anglesAfterReset(modeAngles, resettingMode: mode)
+            sliderView?.stopFadeTrail()
             sliderView?.setAngleSilently(0)
             updateModeButtonViews()
             onStraightenAngleChanged?(0)
@@ -178,6 +179,7 @@ final class CropEditorToolbarView: NSView {
             return
         }
         straightenMode = mode
+        sliderView?.stopFadeTrail()
         sliderView?.setAngleSilently(result.newAngle)
         updateModeButtonViews()
         needsLayout = true
@@ -417,7 +419,6 @@ private class ModeButtonView: NSView {
     private static let arcLineWidth: CGFloat = 2.0
     private static let baseCircleLineWidth: CGFloat = 1.5
     private static let angleFontSize: CGFloat = 13
-    private static let zeroAngleThreshold: CGFloat = 0.05
     private static let unselectedCircleAlpha: CGFloat = 0.5
     private static let progressTrackAlpha: CGFloat = 0.3
 
@@ -460,7 +461,7 @@ private class ModeButtonView: NSView {
         let ellipseRect = CGRect(
             x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
 
-        let roundedAngle = angle.isFinite ? Int(angle.rounded()) : 0
+        let roundedAngle = angle.isFinite ? (Int(exactly: angle.rounded()) ?? 0) : 0
         if roundedAngle == 0 {
             // 値=0: サークル全体を描画
             let baseColor: NSColor = isSelected

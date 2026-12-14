@@ -94,40 +94,40 @@ final class AspectRatioSelectorView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            updateButtonAppearances()
-        }
+        updateButtonAppearances()
     }
 
     private func updateButtonAppearances() {
-        let allPresets = AspectRatioPreset.allCases
-        for (index, button) in buttons.enumerated() {
-            let preset = allPresets[index]
-            let isSelected = preset == selectedPreset
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let allPresets = AspectRatioPreset.allCases
+            for (index, button) in buttons.enumerated() {
+                let preset = allPresets[index]
+                let isSelected = preset == selectedPreset
 
-            if isSelected {
-                let font = NSFont.systemFont(ofSize: Self.selectedFontSize, weight: .bold)
-                button.attributedTitle = NSAttributedString(
-                    string: preset.localizedName,
-                    attributes: [
-                        .font: font,
-                        .foregroundColor: NSColor.labelColor
-                    ]
-                )
-                button.layer?.backgroundColor = NSColor.labelColor
-                    .withAlphaComponent(AppConstants.selectorSelectedAlpha).cgColor
-                button.layer?.cornerRadius = AppConstants.selectorCornerRadius
-            } else {
-                let font = NSFont.systemFont(ofSize: Self.unselectedFontSize, weight: .regular)
-                button.attributedTitle = NSAttributedString(
-                    string: preset.localizedName,
-                    attributes: [
-                        .font: font,
-                        .foregroundColor: NSColor.secondaryLabelColor
-                    ]
-                )
-                button.layer?.backgroundColor = NSColor.clear.cgColor
-                button.layer?.cornerRadius = 0
+                if isSelected {
+                    let font = NSFont.systemFont(ofSize: Self.selectedFontSize, weight: .bold)
+                    button.attributedTitle = NSAttributedString(
+                        string: preset.localizedName,
+                        attributes: [
+                            .font: font,
+                            .foregroundColor: NSColor.labelColor
+                        ]
+                    )
+                    button.layer?.backgroundColor = NSColor.labelColor
+                        .withAlphaComponent(AppConstants.selectorSelectedAlpha).cgColor
+                    button.layer?.cornerRadius = AppConstants.selectorCornerRadius
+                } else {
+                    let font = NSFont.systemFont(ofSize: Self.unselectedFontSize, weight: .regular)
+                    button.attributedTitle = NSAttributedString(
+                        string: preset.localizedName,
+                        attributes: [
+                            .font: font,
+                            .foregroundColor: NSColor.secondaryLabelColor
+                        ]
+                    )
+                    button.layer?.backgroundColor = NSColor.clear.cgColor
+                    button.layer?.cornerRadius = 0
+                }
             }
         }
     }

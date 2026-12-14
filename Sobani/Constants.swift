@@ -760,6 +760,7 @@ enum ImageFileDialog {
     /// `fileNames` が空なら何もしない。
     static func showLoadFailedAlert(fileNames: [String]) {
         guard !fileNames.isEmpty else { return }
+        NSApp.activate()
         let hint = String(format: L("image.error.load_failed_hint"), "\(AppConstants.maxImagePixelDimension)")
         AlertFactory.make(
             style: .warning,

@@ -5,6 +5,7 @@ import Cocoa
 extension CropEditorPanelController {
 
     func handleStraightenAngleChanged(_ angle: CGFloat) {
+        canvasView?.flushPendingScroll()
         let clamped = CropGeometry.clampStraightenAngle(angle)
         let currentMode = toolbarView?.currentStraightenMode ?? .straighten
         var updated: CropRect
@@ -17,8 +18,12 @@ extension CropEditorPanelController {
             updated = currentCropRect.with(horizontalPerspective: clamped)
         }
         currentCropRect = updated
-        // 傾き・パース変更はクロップ矩形のアスペクト比を変えないため、自由パン位置を保ったまま角度だけ同期する
-        canvasView?.cropRect = currentCropRect
+        // 幾何座標やズームを壊さず角度のみ同期する（自由パン位置を維持しつつ二重ズームを防ぐ）
+        canvasView?.updateCorrectionAngles(
+            straighten: updated.straightenAngle,
+            verticalPerspective: updated.verticalPerspective,
+            horizontalPerspective: updated.horizontalPerspective
+        )
         // スライダー操作中は毎フレーム再描画されるため、キャンバスの描画品質を下げる（終了時に高品質で描き直す）
         canvasView?.isExternallyAdjusting = toolbarView?.isStraightenSliderInteracting ?? false
         updateRevertButtonVisibility()

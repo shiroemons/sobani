@@ -31,7 +31,7 @@ if [ "$TEST_EXIT_CODE" -ne 0 ] || grep -q "TEST.*FAILED" "$TEST_LOG" 2>/dev/null
   echo "⚠️  テスト失敗あり:"
   grep "TEST.*FAILED\|Executed.*with.*failure" "$TEST_LOG" || true
   echo ""
-  exit "${TEST_EXIT_CODE:-1}"
+  exit $(( TEST_EXIT_CODE != 0 ? TEST_EXIT_CODE : 1 ))
 fi
 
 # カバレッジレポート生成
