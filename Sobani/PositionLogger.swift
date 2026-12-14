@@ -97,11 +97,11 @@ final class PositionLogger {
 
     func loadEntries() -> [LogEntry] {
         guard let url = logFileURL,
-              let data = try? Data(contentsOf: url) else { return [] }
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         return data
             .split(separator: UInt8(ascii: "\n"))
             .compactMap { line in
-                try? Self.lineDecoder.decode(LogEntry.self, from: Data(line))
+                try? Self.lineDecoder.decode(LogEntry.self, from: line)
             }
     }
 
@@ -257,15 +257,11 @@ final class PositionLogger {
 // MARK: - LogEntry Summary
 
 extension PositionLogger.LogEntry {
-    static func filtered(_ entries: [Self], event: String?, text: String) -> [Self] {
-        guard event != nil || !text.isEmpty else { return entries }
-        let query = text.lowercased()
-        return entries.filter { entry in
-            if let event, entry.event != event { return false }
-            if query.isEmpty || entry.event.lowercased().contains(query) { return true }
-            if entry.windows?.contains(where: { String($0.windowId).contains(query) }) == true { return true }
-            return entry.context?.values.contains { $0.lowercased().contains(query) } == true
-        }
+    func matches(event eventFilter: String?, query: String) -> Bool {
+        if let eventFilter, event != eventFilter { return false }
+        if query.isEmpty || event.lowercased().contains(query) { return true }
+        if windows?.contains(where: { String($0.windowId).contains(query) }) == true { return true }
+        return context?.values.contains { $0.lowercased().contains(query) } == true
     }
 
     var summary: String {

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sobani
 
@@ -145,21 +146,78 @@ import Testing
         #expect(entries.isEmpty)
     }
 
-    @Test func filterCombinesEventWithCaseInsensitiveTextAndWindowID() {
-        positionLogger.isEnabled = true
+    @Test func logBrowserDisplaysAndFiltersSavedEntries() throws {
+        let browser = PositionLogBrowser(logger: positionLogger)
+        browser.isEnabled = true
+        #expect(positionLogger.isEnabled)
         let window = PositionLogger.WindowSnapshot(
             windowId: 42, originX: 0, originY: 0, width: 10, height: 10,
             imageWidth: 10, imageHeight: 10, displayID: nil
         )
         positionLogger.log(event: "wake", windows: [window], context: ["device": "Display"])
         positionLogger.log(event: "sleep", context: ["device": "Display"])
-        let entries = positionLogger.loadEntries()
+        positionLogger.log(event: "wake", context: ["device": "Projector"])
+        browser.setVisible(true)
+        #expect(browser.entryCount == 3)
+        #expect(browser.eventNames == ["sleep", "wake"])
+        #expect(browser.visibleEntries.map(\.event) == ["wake", "sleep", "wake"])
+        let selected = try #require(browser.visibleEntries.first)
+        browser.selectedEntryId = selected.id
+        #expect(browser.selectedEntry(in: browser.visibleEntries)?.summary == "device=Display")
+        checkLogLayout(browser)
+
+        browser.sortOrder = [KeyPathComparator(\.event, order: .forward)]
+        #expect(browser.visibleEntries.map(\.event) == ["sleep", "wake", "wake"])
+        browser.selectedEventFilter = "wake"
         for query in ["", "WAKE", "42", "disPlay"] {
-            let result = PositionLogger.LogEntry.filtered(entries, event: "wake", text: query)
-            #expect(result.map(\.event) == ["wake"])
+            browser.filterText = query
+            #expect(browser.visibleEntries.first?.id == selected.id)
+            #expect(browser.visibleEntries.count == (["", "WAKE"].contains(query) ? 2 : 1))
         }
-        #expect(PositionLogger.LogEntry.filtered(entries, event: "sleep", text: "42").isEmpty)
-        #expect(PositionLogger.LogEntry.filtered(entries, event: nil, text: "").count == 2)
+        browser.selectedEventFilter = "sleep"
+        browser.filterText = "42"
+        #expect(browser.visibleEntries.isEmpty)
+        #expect(browser.selectedEntry(in: browser.visibleEntries) == nil)
+        checkLogLayout(browser)
+    }
+
+    @Test func logBrowserReloadDropsUnavailableEventAndPreservesSearchText() {
+        positionLogger.isEnabled = true
+        positionLogger.log(event: "wake")
+        let browser = PositionLogBrowser(logger: positionLogger)
+        browser.setVisible(true)
+        browser.selectedEventFilter = "wake"
+        browser.filterText = "display"
+        browser.setVisible(false)
+        #expect(browser.entryCount == 0)
+        #expect(browser.eventNames == ["wake"])
+        #expect(browser.selectedEventFilter == "wake")
+
+        positionLogger.clearAll()
+        positionLogger.log(event: "sleep", context: ["source": "display"])
+        browser.setVisible(true)
+        #expect(browser.eventNames == ["sleep"])
+        #expect(browser.selectedEventFilter == nil)
+        #expect(browser.filterText == "display")
+        #expect(browser.visibleEntries.map(\.event) == ["sleep"])
+    }
+
+    private func checkLogLayout(_ browser: PositionLogBrowser) {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(
+            appDelegate: delegate,
+            presetManager: LayoutPresetManager(baseDirectory: tempDir),
+            imageManager: ImageManager(baseDirectory: tempDir)
+        )
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let host = NSHostingController(rootView: PositionLogView(viewModel: model, browser: browser))
+        let size = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
+        host.view.frame = CGRect(origin: .zero, size: size)
+        host.view.layoutSubtreeIfNeeded()
+        let measured = host.sizeThatFits(in: size)
+        #expect(measured.width.isFinite && measured.width > 0)
+        #expect(measured.height.isFinite && measured.height > 0)
     }
 
     // MARK: - スナップショット付きログ

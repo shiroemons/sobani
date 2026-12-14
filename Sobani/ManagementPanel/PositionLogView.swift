@@ -1,35 +1,21 @@
+import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct PositionLogView: View {
     let viewModel: ManagementPanelViewModel
-    @State private var isEnabled = PositionLogger.shared.isEnabled
+    @State private var browser: PositionLogBrowser
     @State private var exportErrorMessage: String?
-    @State private var entries: [PositionLogger.LogEntry] = []
-    @State private var filterText = ""
-    @State private var selectedEntryId: UUID?
     @State private var showClearConfirmation = false
     @State private var showLogInfoFromFooter = false
-    @State private var selectedEventFilter: String?
-    @State private var sortOrder: [KeyPathComparator<PositionLogger.LogEntry>] = [
-        KeyPathComparator(\.timestamp, order: .forward)
-    ]
 
-    /// フィルタのイベント名一覧。描画のたびではなく読み込み時に作る
-    @State private var uniqueEventNames: [String] = []
-
-    /// 絞り込み結果（最大 1000 件を文字列比較する）。body で1回だけ計算して各部に渡すこと
-    private var filteredEntries: [PositionLogger.LogEntry] {
-        PositionLogger.LogEntry.filtered(entries, event: selectedEventFilter, text: filterText)
-    }
-
-    private func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
-        guard let id = selectedEntryId else { return nil }
-        return visibleEntries.first { $0.id == id }
+    init(viewModel: ManagementPanelViewModel, browser: PositionLogBrowser = PositionLogBrowser()) {
+        self.viewModel = viewModel
+        _browser = State(initialValue: browser)
     }
 
     var body: some View {
-        let visibleEntries = filteredEntries.sorted(using: sortOrder)
+        let visibleEntries = browser.visibleEntries
         VStack(spacing: 0) {
             toolbar
             Divider()
@@ -40,12 +26,14 @@ struct PositionLogView: View {
                 Divider()
                 logFooter
             }
-            if let entry = selectedEntry(in: visibleEntries) {
+            if let entry = browser.selectedEntry(in: visibleEntries) {
                 Divider()
                 PositionLogDetailView(entry: entry)
             }
         }
-        .onAppear { reloadEntries() }
+        .onChange(of: viewModel.isPanelVisible, initial: true) { _, isVisible in
+            browser.setVisible(isVisible)
+        }
         .alert(
             L("log.export.failed"),
             isPresented: Binding(
@@ -64,8 +52,8 @@ struct PositionLogView: View {
     @ViewBuilder
     private var toolbar: some View {
         HStack(spacing: 8) {
-            if !entries.isEmpty {
-                Text(String(format: L("log.entry.count"), entries.count))
+            if browser.entryCount > 0 {
+                Text(String(format: L("log.entry.count"), browser.entryCount))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -73,7 +61,7 @@ struct PositionLogView: View {
             Spacer()
 
             Button {
-                reloadEntries()
+                browser.reload()
             } label: {
                 Label(L("log.reload"), systemImage: "arrow.clockwise")
                     .labelStyle(.iconOnly)
@@ -88,7 +76,7 @@ struct PositionLogView: View {
                     .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
-            .disabled(entries.isEmpty)
+            .disabled(browser.entryCount == 0)
             .help(L("log.clear"))
             .confirmationDialog(
                 L("log.clear.confirm"),
@@ -96,8 +84,8 @@ struct PositionLogView: View {
                 titleVisibility: .visible
             ) {
                 Button(L("log.clear"), role: .destructive) {
-                    PositionLogger.shared.clearAll()
-                    reloadEntries()
+                    browser.logger.clearAll()
+                    browser.reload()
                 }
             }
 
@@ -109,7 +97,7 @@ struct PositionLogView: View {
                 Label(L("log.export"), systemImage: "square.and.arrow.up")
                     .labelStyle(.iconOnly)
             }
-            .disabled(entries.isEmpty)
+            .disabled(browser.entryCount == 0)
             .help(L("log.export"))
         }
         .padding(.horizontal, 12)
@@ -125,31 +113,28 @@ struct PositionLogView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .font(.system(size: 13))
-            TextField(L("log.filter"), text: $filterText)
+            TextField(L("log.filter"), text: $browser.filterText)
                 .textFieldStyle(.plain)
-            if !filterText.isEmpty {
+            if !browser.filterText.isEmpty {
                 Button {
-                    filterText = ""
+                    browser.filterText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
-            Picker("", selection: $selectedEventFilter) {
+            Picker("", selection: $browser.selectedEventFilter) {
                 Text(L("log.filter.all")).tag(nil as String?)
-                ForEach(uniqueEventNames, id: \.self) { name in
+                ForEach(browser.eventNames, id: \.self) { name in
                     Text(name).tag(name as String?)
                 }
             }
             .pickerStyle(.menu)
             .frame(width: 160)
-            Toggle(L("log.toggle"), isOn: $isEnabled)
+            Toggle(L("log.toggle"), isOn: $browser.isEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
-                .onChange(of: isEnabled) { _, newValue in
-                    PositionLogger.shared.isEnabled = newValue
-                }
                 .help(L("log.toggle"))
         }
         .padding(.horizontal, 12)
@@ -160,15 +145,14 @@ struct PositionLogView: View {
 
     @ViewBuilder
     private func logContent(_ visibleEntries: [PositionLogger.LogEntry]) -> some View {
-        if entries.isEmpty {
-            PositionLogEmptyStateView(isEnabled: isEnabled) {
-                // 設定への保存はトグルの onChange で行われる
-                isEnabled = true
+        if browser.entryCount == 0 {
+            PositionLogEmptyStateView(isEnabled: browser.isEnabled) {
+                browser.isEnabled = true
             }
         } else if visibleEntries.isEmpty {
             Group {
-                if !filterText.isEmpty {
-                    ContentUnavailableView.search(text: filterText)
+                if !browser.filterText.isEmpty {
+                    ContentUnavailableView.search(text: browser.filterText)
                 } else {
                     ContentUnavailableView.search
                 }
@@ -217,7 +201,7 @@ struct PositionLogView: View {
 
     @ViewBuilder
     private func logTable(_ visibleEntries: [PositionLogger.LogEntry]) -> some View {
-        Table(visibleEntries, selection: $selectedEntryId, sortOrder: $sortOrder) {
+        Table(visibleEntries, selection: $browser.selectedEntryId, sortOrder: $browser.sortOrder) {
             TableColumn(L("log.column.time"), value: \.timestamp) { entry in
                 Text(Self.formatTime(entry.timestamp))
                     .font(.system(.body, design: .monospaced))
@@ -249,14 +233,6 @@ struct PositionLogView: View {
 
     // MARK: - Helpers
 
-    private func reloadEntries() {
-        entries = PositionLogger.shared.loadEntries()
-        uniqueEventNames = Array(Set(entries.map(\.event))).sorted()
-        if let eventFilter = selectedEventFilter, !uniqueEventNames.contains(eventFilter) {
-            selectedEventFilter = nil
-        }
-    }
-
     private static let exportBaseFileName = "position_log"
 
     private func export(_ format: PositionLogger.ExportFormat) {
@@ -268,7 +244,7 @@ struct PositionLogView: View {
             // 管理パネルより前面に出すため、パネルのシートとして表示する
             guard await viewModel.runDialog(panel) == .OK, let url = panel.url else { return }
             do {
-                try PositionLogger.shared.export(format, to: url)
+                try browser.logger.export(format, to: url)
             } catch {
                 exportErrorMessage = error.localizedDescription
             }
@@ -295,5 +271,59 @@ struct PositionLogView: View {
         Calendar.current.isDateInToday(date)
             ? timeFormatter.string(from: date)
             : dateTimeFormatter.string(from: date)
+    }
+}
+
+@MainActor @Observable
+final class PositionLogBrowser {
+    let logger: PositionLogger
+    var isEnabled: Bool {
+        didSet { logger.isEnabled = isEnabled }
+    }
+    var filterText = ""
+    var selectedEventFilter: String?
+    var selectedEntryId: UUID?
+    var sortOrder = [KeyPathComparator<PositionLogger.LogEntry>(\.timestamp, order: .forward)] {
+        didSet { entries.sort(using: sortOrder) }
+    }
+    private var entries: [PositionLogger.LogEntry] = []
+    private(set) var eventNames: [String] = []
+    var entryCount: Int { entries.count }
+
+    init(logger: PositionLogger = .shared) {
+        self.logger = logger
+        isEnabled = logger.isEnabled
+    }
+
+    var visibleEntries: [PositionLogger.LogEntry] {
+        let event = selectedEventFilter
+        let query = filterText.lowercased()
+        guard event != nil || !query.isEmpty else { return entries }
+        return entries.filter { $0.matches(event: event, query: query) }
+    }
+
+    func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
+        guard let id = selectedEntryId else { return nil }
+        return visibleEntries.first { $0.id == id }
+    }
+
+    func reload() {
+        entries = logger.loadEntries()
+        entries.sort(using: sortOrder)
+        eventNames = Set(entries.lazy.map(\.event)).sorted()
+        if let selectedEventFilter, !eventNames.contains(selectedEventFilter) {
+            self.selectedEventFilter = nil
+        }
+    }
+
+    func setVisible(_ isVisible: Bool) {
+        if isVisible {
+            reload()
+        } else {
+            // 管理パネルは閉じても再利用されるため、ログのスナップショットだけ解放する。
+            entries = []
+            // 非表示中も Picker の選択値には対応する項目が必要。
+            eventNames = selectedEventFilter.map { [$0] } ?? []
+        }
     }
 }
