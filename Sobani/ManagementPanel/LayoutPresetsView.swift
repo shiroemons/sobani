@@ -120,7 +120,8 @@ struct LayoutPresetsView: View {
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
             refreshPresets()
         }
-        .onChange(of: viewModel.registeredImageNames) {
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { _ in
+            CroppedImageHelper.invalidateCache()
             rebuildThumbnails()
             rebuildPresetImages(for: selectedPreset)
         }

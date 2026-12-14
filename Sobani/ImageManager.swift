@@ -58,7 +58,8 @@ final class ImageManager {
     }
 
     private func uniqueDestinationURL(for name: String, in directory: URL) -> URL? {
-        guard let initialURL = PathSanitizer.safeURL(name: name, in: directory) else { return nil }
+        let visibleName = name.hasPrefix(".") ? "_" + name.dropFirst() : name
+        guard let initialURL = PathSanitizer.safeURL(name: visibleName, in: directory) else { return nil }
         let baseName = initialURL.deletingPathExtension().lastPathComponent
         let ext = initialURL.pathExtension
         let extSuffix = ext.isEmpty ? "" : ".\(ext)"
@@ -82,7 +83,13 @@ final class ImageManager {
     /// 登録画像名に対応する `images/` 直下の URL。パストラバーサル対策済み。
     private func registeredImageURL(named name: String) -> URL? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
-        return PathSanitizer.safeURL(name: name, in: imagesDir)
+        guard let url = PathSanitizer.safeURL(name: name, in: imagesDir) else { return nil }
+        // 大文字小文字を区別しないボリュームでも、一覧とキャッシュは実ファイル名で統一する。
+        if let actual = try? url.resourceValues(forKeys: [.nameKey]).name,
+           actual != url.lastPathComponent {
+            return PathSanitizer.safeURL(name: actual, in: imagesDir)
+        }
+        return url
     }
 
     // MARK: - Validation
@@ -202,7 +209,8 @@ final class ImageManager {
         }
         guard let finalURL = uniqueDestinationURL(for: name, in: imagesDir) else { return nil }
         do {
-            try FileManager.default.copyItem(at: sourceURL, to: finalURL)
+            // Finder のロック属性を引き継ぐと、登録後に削除できなくなる。
+            try Data(contentsOf: sourceURL, options: .mappedIfSafe).write(to: finalURL, options: .withoutOverwriting)
             let finalName = finalURL.lastPathComponent
             insertIntoCache(finalName)
             NotificationCenter.default.post(
@@ -321,20 +329,11 @@ final class ImageManager {
             logger.error("Rejected invalid or oversized default image: \(url.lastPathComponent)")
             return false
         }
-        let fm = FileManager.default
-        let tempURL = destURL.deletingLastPathComponent()
-            .appendingPathComponent(".\(destURL.lastPathComponent).\(UUID().uuidString).tmp")
         do {
-            try fm.copyItem(at: sourceURL, to: tempURL)
-            if fm.fileExists(atPath: destURL.path) {
-                _ = try fm.replaceItemAt(destURL, withItemAt: tempURL)
-            } else {
-                try fm.moveItem(at: tempURL, to: destURL)
-            }
-            cachedDefaultImage = nil
+            try Data(contentsOf: sourceURL, options: .mappedIfSafe).write(to: destURL, options: .atomic)
+            invalidateDefaultImage()
             return true
         } catch {
-            try? fm.removeItem(at: tempURL)
             logger.error("Failed to set custom default: \(error.localizedDescription)")
             return false
         }
@@ -343,11 +342,16 @@ final class ImageManager {
     func resetCustomDefault() {
         guard let url = customDefaultURL else { return }
         do {
-            try FileManager.default.removeItem(at: url)
-            cachedDefaultImage = nil
+            if hasCustomDefault { try FileManager.default.removeItem(at: url) }
+            invalidateDefaultImage()
         } catch {
             logger.error("Failed to reset custom default: \(error.localizedDescription)")
         }
+    }
+
+    private func invalidateDefaultImage() {
+        cachedDefaultImage = nil
+        NotificationCenter.default.post(name: AppConstants.registeredImagesDidChange, object: self)
     }
 }
 
