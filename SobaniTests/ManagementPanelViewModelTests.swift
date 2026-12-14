@@ -76,6 +76,28 @@ import Testing
         #expect(host.view.window == nil)
     }
 
+    @Test(arguments: [0, 1])
+    func croppedDetailPreservesRenderedImageAndSelection(quarterTurns: Int) throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 80)
+        let window = delegate.makeImageWindow(image: image, displayName: "crop.png", windowId: 1)
+        defer {
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1, quarterTurns: quarterTurns)
+        try #require(window.imageView.applyCrop(crop))
+        let rendered = try #require(window.imageView.image)
+        delegate.zOrderedWindows = [window]
+        model.setPanelVisible(true)
+        model.selectedWindowIds = [window.windowId]
+        checkLayout(WindowDetailView(viewModel: model))
+        #expect(model.windows.first?.thumbnail === rendered)
+        #expect(model.windows.first?.originalImage === image)
+        #expect(model.selectedWindowIds == [window.windowId])
+    }
+
     @Test func windowManagementReflectsSelectionAndHiddenWindowOrder() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate)

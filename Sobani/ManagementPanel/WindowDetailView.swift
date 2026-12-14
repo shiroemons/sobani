@@ -59,9 +59,10 @@ struct WindowDetailView: View {
 
     @ViewBuilder
     private func previewSection(_ window: ManagementPanelViewModel.WindowInfo) -> some View {
-        if let originalImage = window.originalImage, let cropRect = window.cropRect {
+        // 変換後の座標では元画像に枠を重ねられないため、窓に表示中の切り出し結果を使う。
+        if let originalImage = window.originalImage, let cropRect = window.cropRect, !cropRect.hasImageTransform {
             GroupBox {
-                CropOverlayPreviewView(originalImage: originalImage, cropRect: cropRect, imageName: window.imageName)
+                CropOverlayPreviewView(originalImage: originalImage, cropRect: cropRect)
                     .frame(maxWidth: .infinity, maxHeight: AppConstants.managementPreviewMaxHeight)
             }
         } else {

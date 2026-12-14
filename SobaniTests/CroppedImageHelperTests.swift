@@ -26,13 +26,21 @@ import Testing
         CroppedImageHelper.invalidateCache()
     }
 
+    private func thumbnail(from image: NSImage, cropRect: CropRect, imageName: String) throws -> NSImage {
+        try #require(CroppedImageHelper.thumbnail(named: imageName, crop: cropRect, maxPixelSize: 640) {
+            CropImageSource.extractCGImage(from: image)
+        })
+    }
+
     // MARK: - Tests
 
     @Test(arguments: [16, 640])
     func cacheEvictsOldPreviewsByCountAndBitmapCost(size: Int) throws {
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: size, height: size)
         func preview(_ index: Int) -> NSImage? {
-            CroppedImageHelper.thumbnail(named: "image-\(index)", crop: .full, maxPixelSize: 640) { image }
+            CroppedImageHelper.thumbnail(named: "image-\(index)", crop: .full, maxPixelSize: 640) {
+                CropImageSource.extractCGImage(from: image)
+            }
         }
         let oldest = try #require(preview(0))
         let count = size == 16 ? 100 : 16
@@ -116,7 +124,6 @@ import Testing
         let original = try #require(manager.image(named: name))
         let before = CroppedImageHelper.previews(for: states, in: manager)
         #expect(before.map { $0.image?.size } == [CGSize(width: 60, height: 60), first.size])
-        let live = CroppedImageHelper.croppedImage(from: original, cropRect: crop, imageName: name)
 
         let pixels = try #require(second.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let data = try #require(ImageManager.pngData(from: pixels))
@@ -126,7 +133,7 @@ import Testing
         #expect(replacement !== original)
         let after = CroppedImageHelper.previews(for: states, in: manager)
         #expect(after.map { $0.image?.size } == [CGSize(width: 30, height: 120), second.size])
-        #expect(CroppedImageHelper.croppedImage(from: replacement, cropRect: crop, imageName: name) !== live)
+        #expect(after[0].image !== before[0].image)
     }
 
     @Test func cacheKeepsSeparateSizesAndLoadsSourceOnlyOnMiss() throws {
@@ -136,7 +143,7 @@ import Testing
         func thumbnail(_ size: CGFloat) -> NSImage? {
             CroppedImageHelper.thumbnail(named: "sizes", crop: crop, maxPixelSize: size) {
                 loads += 1
-                return original
+                return CropImageSource.extractCGImage(from: original)
             }
         }
         let compact = try #require(thumbnail(48))
@@ -150,36 +157,61 @@ import Testing
         let original = makeTestImage(width: 100, height: 100)
         original.size = NSSize(width: 100, height: 50)
         let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
-        let preview = CroppedImageHelper.croppedImage(from: original, cropRect: crop, imageName: "dpi")
+        let preview = try thumbnail(from: original, cropRect: crop, imageName: "dpi")
         #expect(preview.size.width == preview.size.height)
         let narrow = makeTestImage(width: 16_384, height: 4)
         let oversized = CropRect(x: 0, y: 0, width: 3, height: 1)
-        #expect(CroppedImageHelper.croppedImage(from: narrow, cropRect: oversized, imageName: "wide") === narrow)
+        let result = CroppedImageHelper.thumbnail(named: "wide", crop: oversized, maxPixelSize: 640) {
+            CropImageSource.extractCGImage(from: narrow)
+        }
+        #expect(result == nil)
     }
 
-    @Test func testNilCropRectReturnsOriginal() throws {
-        let original = makeTestImage(width: 200, height: 100)
-        let result = CroppedImageHelper.croppedImage(
-            from: original, cropRect: nil, imageName: "test"
-        )
-        #expect(abs(result.size.width - 200) < 0.001)
-        #expect(abs(result.size.height - 100) < 0.001)
+    @Test func cropsOfTheSameImageUseItsDisplayAspectAtBothResolutions() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try DraggableImageViewImageReplacementTests.makeImage(width: 200, height: 200)
+        original.size = NSSize(width: 200, height: 100)
+        let pixels = try #require(original.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let data = try #require(ImageManager.pngData(from: pixels))
+        let name = try #require(manager.registerPNGData(data, name: "dpi.png", original: original))
+        let half = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        let states = [half, half.with(quarterTurns: 1), half].map {
+            WindowState(imageName: name, originX: 0, originY: 0, width: 100, height: 100,
+                        isFlippedHorizontally: false, cropRect: $0)
+        }
+        let previews = CroppedImageHelper.previews(for: states, maxPixelSize: 80, selectedIndex: 0, in: manager)
+        #expect(previews.map { $0.image?.size } == [
+            CGSize(width: 100, height: 100), CGSize(width: 20, height: 80), CGSize(width: 80, height: 80),
+        ])
     }
 
-    @Test func testIdentityCropReturnsOriginal() throws {
-        let original = makeTestImage(width: 200, height: 100)
-        // x:0 y:0 width:1 height:1 with no transforms is identity — should return original directly
-        let crop = makeCropRect(x: 0, y: 0, width: 1, height: 1)
-        let result = CroppedImageHelper.croppedImage(
-            from: original, cropRect: crop, imageName: "test"
-        )
-        #expect(result === original)
+    @Test func missingAndIdentityCropsShareTheSameFullPreview() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 200, height: 100)
+        let name = try #require(manager.registerImage(image, name: "full"))
+        let states = [nil, CropRect.full].map {
+            WindowState(imageName: name, originX: 0, originY: 0, width: 200, height: 100,
+                        isFlippedHorizontally: false, cropRect: $0)
+        }
+        let previews = CroppedImageHelper.previews(for: states, maxPixelSize: 80, in: manager)
+        let full = try #require(previews[0].image)
+        #expect(full.size == CGSize(width: 80, height: 40))
+        #expect(previews[1].image === full)
     }
 
+}
+
+// MARK: - Thumbnail Rendering and Cache
+
+extension CroppedImageHelperTests {
     @Test func testFullCropReturnsSameDimensions() throws {
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 1, height: 1)
-        let result = CroppedImageHelper.croppedImage(
+        let result = try thumbnail(
             from: original, cropRect: crop, imageName: "test"
         )
 
@@ -194,7 +226,7 @@ import Testing
     @Test func testHalfWidthCrop() throws {
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
-        let result = CroppedImageHelper.croppedImage(
+        let result = try thumbnail(
             from: original, cropRect: crop, imageName: "test"
         )
 
@@ -209,7 +241,7 @@ import Testing
     @Test func testQuarterCropFromCenter() throws {
         let original = makeTestImage(width: 200, height: 200)
         let crop = makeCropRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
-        let result = CroppedImageHelper.croppedImage(
+        let result = try thumbnail(
             from: original, cropRect: crop, imageName: "test"
         )
 
@@ -225,10 +257,10 @@ import Testing
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
 
-        let first = CroppedImageHelper.croppedImage(
+        let first = try thumbnail(
             from: original, cropRect: crop, imageName: "cached-test"
         )
-        let second = CroppedImageHelper.croppedImage(
+        let second = try thumbnail(
             from: original, cropRect: crop, imageName: "cached-test"
         )
 
@@ -240,10 +272,10 @@ import Testing
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
 
-        let resultA = CroppedImageHelper.croppedImage(
+        let resultA = try thumbnail(
             from: original, cropRect: crop, imageName: "imageA"
         )
-        let resultB = CroppedImageHelper.croppedImage(
+        let resultB = try thumbnail(
             from: original, cropRect: crop, imageName: "imageB"
         )
 
@@ -255,11 +287,11 @@ import Testing
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
 
-        let before = CroppedImageHelper.croppedImage(
+        let before = try thumbnail(
             from: original, cropRect: crop, imageName: "inv-test"
         )
         CroppedImageHelper.invalidateCache()
-        let after = CroppedImageHelper.croppedImage(
+        let after = try thumbnail(
             from: original, cropRect: crop, imageName: "inv-test"
         )
 
@@ -272,24 +304,24 @@ import Testing
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
 
-        let targetBefore = CroppedImageHelper.croppedImage(
+        let targetBefore = try thumbnail(
             from: original, cropRect: crop, imageName: "per-name-target"
         )
-        let otherBefore = CroppedImageHelper.croppedImage(
+        let otherBefore = try thumbnail(
             from: original, cropRect: crop, imageName: "per-name-other"
         )
         CroppedImageHelper.invalidateCache(forImageNamed: "per-name-target")
-        let targetAfter = CroppedImageHelper.croppedImage(
+        let targetAfter = try thumbnail(
             from: original, cropRect: crop, imageName: "per-name-target"
         )
-        let otherAfter = CroppedImageHelper.croppedImage(
+        let otherAfter = try thumbnail(
             from: original, cropRect: crop, imageName: "per-name-other"
         )
 
         #expect(!(targetBefore === targetAfter))
         #expect(otherBefore === otherAfter)
         // 無効化後に作り直したエントリは再びキャッシュから返る
-        let targetCached = CroppedImageHelper.croppedImage(
+        let targetCached = try thumbnail(
             from: original, cropRect: crop, imageName: "per-name-target"
         )
         #expect(targetAfter === targetCached)
@@ -300,11 +332,11 @@ import Testing
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.5, height: 1)
 
-        let plain = CroppedImageHelper.croppedImage(from: original, cropRect: crop, imageName: "transform-test")
-        let flipped = CroppedImageHelper.croppedImage(
+        let plain = try thumbnail(from: original, cropRect: crop, imageName: "transform-test")
+        let flipped = try thumbnail(
             from: original, cropRect: crop.with(isFlippedInCrop: true), imageName: "transform-test"
         )
-        let circle = CroppedImageHelper.croppedImage(
+        let circle = try thumbnail(
             from: original, cropRect: crop.with(shape: .circle), imageName: "transform-test"
         )
 
@@ -317,7 +349,7 @@ import Testing
     @Test func testNearFullCropIsNotTreatedAsIdentity() throws {
         let original = makeTestImage(width: 200, height: 100)
         let crop = makeCropRect(x: 0, y: 0, width: 0.995, height: 1)
-        let result = CroppedImageHelper.croppedImage(
+        let result = try thumbnail(
             from: original, cropRect: crop, imageName: "near-full"
         )
         #expect(!(result === original))
@@ -328,11 +360,11 @@ import Testing
         let original = makeTestImage(width: 4000, height: 2000)
         let crop = makeCropRect(x: 0, y: 0, width: 1, height: 1)
             .with(isFlippedInCrop: true)
-        let result = CroppedImageHelper.croppedImage(
+        let result = try thumbnail(
             from: original, cropRect: crop, imageName: "large"
         )
         let cgImage = try #require(result.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        #expect(max(cgImage.width, cgImage.height) <= 1024)
+        #expect(max(cgImage.width, cgImage.height) == 640)
         #expect(abs(CGFloat(cgImage.width) / CGFloat(cgImage.height) - 2) < AppConstants.floatingPointTolerance)
     }
 }

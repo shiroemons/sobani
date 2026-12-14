@@ -3,8 +3,6 @@ import SwiftUI
 struct CropOverlayPreviewView: View {
     let originalImage: NSImage
     let cropRect: CropRect
-    /// クロップ結果のキャッシュキーに使う画像名。nil の場合は画像オブジェクトから生成する
-    var imageName: String?
 
     private static let strokeOpacity: CGFloat = 0.8
     private static let strokeWidth: CGFloat = 1
@@ -19,29 +17,9 @@ struct CropOverlayPreviewView: View {
         return size.width / size.height
     }
 
-    private var cacheName: String {
-        if let imageName { return imageName }
-        let size = originalImage.size
-        return "overlay-preview-\(ObjectIdentifier(originalImage))-\(size.width)x\(size.height)"
-    }
-
     // MARK: - Body
 
     var body: some View {
-        if cropRect.hasImageTransform {
-            // 回転・反転・傾き補正があると cropRect は変換後の座標系なので、元画像に枠を重ねても位置が合わない。
-            // ウィンドウに表示されるのと同じクロップ結果を表示する
-            Image(nsImage: CroppedImageHelper.croppedImage(
-                from: originalImage, cropRect: cropRect, imageName: cacheName
-            ))
-            .resizable()
-            .scaledToFit()
-        } else {
-            overlayPreview
-        }
-    }
-
-    private var overlayPreview: some View {
         ZStack {
             // Base: original image
             Image(nsImage: originalImage)
