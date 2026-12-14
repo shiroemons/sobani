@@ -252,20 +252,21 @@ struct CropRect: Codable, Hashable, Sendable {
     }
 
     func encode(to encoder: Encoder) throws {
+        let safe = sanitized()
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(x, forKey: .x)
-        try container.encode(y, forKey: .y)
-        try container.encode(width, forKey: .width)
-        try container.encode(height, forKey: .height)
-        try container.encode(straightenAngle, forKey: .straightenAngle)
-        try container.encode(quarterTurns, forKey: .quarterTurns)
-        try container.encode(isFlippedInCrop, forKey: .isFlippedInCrop)
-        try container.encode(aspectRatioPreset, forKey: .aspectRatioPreset)
-        try container.encode(verticalPerspective, forKey: .verticalPerspective)
-        try container.encode(horizontalPerspective, forKey: .horizontalPerspective)
-        try container.encode(shape, forKey: .shapeType)
-        try container.encode(cornerRadii, forKey: .cornerRadii)
-        try container.encode(cornersLinked, forKey: .cornersLinked)
+        try container.encode(safe.x, forKey: .x)
+        try container.encode(safe.y, forKey: .y)
+        try container.encode(safe.width, forKey: .width)
+        try container.encode(safe.height, forKey: .height)
+        try container.encode(safe.straightenAngle, forKey: .straightenAngle)
+        try container.encode(safe.quarterTurns, forKey: .quarterTurns)
+        try container.encode(safe.isFlippedInCrop, forKey: .isFlippedInCrop)
+        try container.encode(safe.aspectRatioPreset, forKey: .aspectRatioPreset)
+        try container.encode(safe.verticalPerspective, forKey: .verticalPerspective)
+        try container.encode(safe.horizontalPerspective, forKey: .horizontalPerspective)
+        try container.encode(safe.shape, forKey: .shapeType)
+        try container.encode(safe.cornerRadii, forKey: .cornerRadii)
+        try container.encode(safe.cornersLinked, forKey: .cornersLinked)
     }
 
     // MARK: - Approximate Equality

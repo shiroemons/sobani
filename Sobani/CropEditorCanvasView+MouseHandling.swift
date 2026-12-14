@@ -74,9 +74,14 @@ extension CropEditorCanvasView {
         let lines = event.hasPreciseScrollingDeltas
             ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
             : event.scrollingDeltaY
+        guard lines.isFinite else { return }
         let oldZoom = imageZoom
+        // 既にズームインされた cropRect からは縮小（< 1.0）でき、かつ実効ズームが maxZoom を超えないよう制限する
+        let baseScale = 1 / max(min(cropRect.width, cropRect.height), AppConstants.normalizedTolerance)
+        let allowedMinZoom = Swift.min(Self.minZoom, Swift.max(Self.minZoom / baseScale, 1 / Self.maxZoom))
+        let allowedMaxZoom = Swift.max(Self.minZoom, Self.maxZoom / Swift.max(baseScale, 1))
         let newZoom = Swift.min(
-            Swift.max(oldZoom + lines * Self.zoomSensitivity, Self.minZoom), Self.maxZoom
+            Swift.max(oldZoom + lines * Self.zoomSensitivity, allowedMinZoom), allowedMaxZoom
         )
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
 

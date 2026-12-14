@@ -727,6 +727,40 @@ extension CropGeometryTests {
         #expect(path.contains(CGPoint(x: 98, y: 98)))   // 右上は角のまま
         #expect(path.contains(CGPoint(x: 2, y: 2)))     // 左下も角のまま
     }
+
+    @Test func quarterTurn_rotatesCornerRadiiClockwise() {
+        let crop = CropRect(
+            x: 0, y: 0, width: 1, height: 1, shape: .roundedRectangle,
+            cornerRadii: CornerRadii(topLeft: 0.1, topRight: 0.2, bottomLeft: 0.3, bottomRight: 0.4)
+        )
+        let rotated = CropGeometry.cropRectAfterQuarterTurn(cropRect: crop, turns: 1)
+        #expect(abs(rotated.cornerRadii.topLeft - 0.3) < Self.tol)
+        #expect(abs(rotated.cornerRadii.topRight - 0.1) < Self.tol)
+        #expect(abs(rotated.cornerRadii.bottomRight - 0.2) < Self.tol)
+        #expect(abs(rotated.cornerRadii.bottomLeft - 0.4) < Self.tol)
+    }
+
+    @Test func constrainCropRect_clampsHeightExceedingOne() {
+        let rect = CropRect(x: 0.1, y: 0.2, width: 0.5, height: 1.5)
+        let constrained = CropGeometry.constrainCropRect(
+            rect, toAspectRatio: 0.5, within: CGSize(width: 100, height: 100)
+        )
+        #expect(constrained.height <= 1.0)
+        #expect(constrained.y >= 0)
+        #expect(constrained.x >= 0)
+    }
+
+    @Test func numericHelpers_handleNaNAndZeroSafely() {
+        #expect(CropGeometry.clampStraightenAngle(.nan) == 0)
+        #expect(CropGeometry.pixelCornerRadius(normalized: .nan, shorterSide: 100) == 0)
+        #expect(CropGeometry.pixelCornerRadius(normalized: 0.5, shorterSide: -10) == 0)
+        #expect(CropGeometry.pixelExtent(100, limit: .infinity) == nil)
+        let fallback = CropGeometry.viewRectToNormalizedCrop(
+            cropFrame: CGRect(x: 0, y: 0, width: 10, height: 10),
+            imageRect: .zero
+        )
+        #expect(fallback.width == 1 && fallback.height == 1)
+    }
 }
 
 // MARK: - 許容誤差付き比較ヘルパー

@@ -87,7 +87,7 @@ final class CropEditorCanvasView: NSView {
     }
 
     private static func makeDisplayImage(from image: NSImage) -> NSImage {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+        guard let cgImage = DraggableImageView.extractCGImage(from: image),
               CGFloat(max(cgImage.width, cgImage.height)) > displayImageMaxPixelSize,
               let downsampled = CropImageProcessor.applyFullCrop(
                 to: cgImage, cropRect: .full, maxOutputPixelSize: displayImageMaxPixelSize
@@ -129,7 +129,7 @@ final class CropEditorCanvasView: NSView {
         context.restoreGState()
         drawOverlay(context: context, cropFrame: cropFrame, shapePath: shapePath)
         drawCropBorder(context: context, cropFrame: cropFrame, shapePath: shapePath)
-        drawGrid(context: context, cropFrame: cropFrame)
+        drawGrid(context: context, cropFrame: cropFrame, shapePath: shapePath)
         drawHandles(context: context, cropFrame: cropFrame)
         if cropShape == .roundedRectangle {
             drawCornerRadiusHandles(context: context, cropFrame: cropFrame)
@@ -157,6 +157,13 @@ final class CropEditorCanvasView: NSView {
 
     /// 現在のズーム/オフセット状態から最終的な正規化 CropRect を計算
     func computeFinalCropRect() -> CropRect {
+        // ハンドルリサイズや角丸ドラッグ中は cropRect 自体が最新値であり imageOffset は未同期のためそのまま返す
+        switch dragState {
+        case .resizingHandle, .adjustingCornerRadius:
+            return cropRect
+        case .idle, .movingImage:
+            break
+        }
         let cropFrame = calculateCropFrameRect()
         let imgRect = calculateImageDrawRect(cropFrame: cropFrame)
         guard imgRect.width > 0, imgRect.height > 0 else { return cropRect }
@@ -169,6 +176,16 @@ final class CropEditorCanvasView: NSView {
             x: normalized.x, y: normalized.y,
             width: normalized.width, height: normalized.height
         )
+    }
+
+    /// 待機中のスクロールズーム記録を即時確定させる
+    func flushPendingScroll() {
+        scrollEndDebouncer.flush()
+    }
+
+    /// 待機中のスクロールズーム記録を破棄する（クローズ時用）
+    func cancelPendingScroll() {
+        scrollEndDebouncer.cancel()
     }
 
     // MARK: - State Initialization

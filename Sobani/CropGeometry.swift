@@ -76,10 +76,10 @@ enum CropGeometry {
     /// 長さ（ピクセル）を、浮動小数点誤差を吸収したうえで切り上げた整数ピクセル数に変換する
     /// - Returns: 有限かつ 0 より大きく `limit` 以下ならピクセル数、それ以外は nil
     static func pixelExtent(_ value: CGFloat, limit: CGFloat) -> Int? {
-        guard value.isFinite, value > 0 else { return nil }
+        guard value.isFinite, value > 0, limit.isFinite, limit >= 1 else { return nil }
         let extent = ceil(snappedToPixel(value))
-        guard extent <= limit else { return nil }
-        return max(Int(extent), 1)
+        guard extent <= limit, let intExtent = Int(exactly: extent) else { return nil }
+        return max(intExtent, 1)
     }
 
     private static func quarterTurnTransform(_ turns: Int) -> CGAffineTransform {
@@ -113,6 +113,7 @@ enum CropGeometry {
         var y = cropRect.y
         var w = cropRect.width
         var h = cropRect.height
+        var radii = cropRect.cornerRadii
 
         for _ in 0..<normalizedTurns {
             let newX = y
@@ -123,15 +124,22 @@ enum CropGeometry {
             y = newY
             w = newW
             h = newH
+            radii = CornerRadii(
+                topLeft: radii.bottomLeft,
+                topRight: radii.topLeft,
+                bottomLeft: radii.bottomRight,
+                bottomRight: radii.topRight
+            )
         }
 
-        let turnDelta = cropRect.isFlippedInCrop ? -turns : turns
+        let turnDelta = cropRect.isFlippedInCrop ? -normalizedTurns : normalizedTurns
         let swapsAxes = normalizedTurns % 2 == 1
         return cropRect.with(
             x: x, y: y, width: w, height: h,
             quarterTurns: normalizeQuarterTurns(cropRect.quarterTurns + turnDelta),
             verticalPerspective: swapsAxes ? cropRect.horizontalPerspective : cropRect.verticalPerspective,
-            horizontalPerspective: swapsAxes ? cropRect.verticalPerspective : cropRect.horizontalPerspective
+            horizontalPerspective: swapsAxes ? cropRect.verticalPerspective : cropRect.horizontalPerspective,
+            cornerRadii: radii
         )
     }
 
@@ -158,7 +166,9 @@ enum CropGeometry {
     static func cropRectForAspectRatio(
         ratio: CGFloat, within bounds: CGSize, centered: Bool = true
     ) -> CropRect {
-        guard ratio > 0, bounds.width > 0, bounds.height > 0 else { return .full }
+        guard ratio.isFinite, ratio > 0,
+              bounds.width.isFinite, bounds.width > 0,
+              bounds.height.isFinite, bounds.height > 0 else { return .full }
         let boundsRatio = bounds.width / bounds.height
         let cropW: CGFloat
         let cropH: CGFloat
@@ -180,12 +190,15 @@ enum CropGeometry {
     static func constrainCropRect(
         _ rect: CropRect, toAspectRatio ratio: CGFloat, within bounds: CGSize
     ) -> CropRect {
-        guard ratio > 0, bounds.width > 0, bounds.height > 0 else { return rect }
+        guard ratio.isFinite, ratio > 0,
+              bounds.width.isFinite, bounds.width > 0,
+              bounds.height.isFinite, bounds.height > 0 else { return rect }
         let boundsRatio = bounds.width / bounds.height
         let normalizedRatio = ratio / boundsRatio
+        guard normalizedRatio.isFinite, normalizedRatio > 0 else { return rect }
 
-        var w = rect.width
-        var h = rect.height
+        var h = min(rect.height.isFinite && rect.height > 0 ? rect.height : 1.0, 1.0)
+        var w: CGFloat
 
         // 高さを基準にして幅を調整
         let targetW = h * normalizedRatio
@@ -197,8 +210,8 @@ enum CropGeometry {
         }
 
         // 範囲内に収める
-        let x = min(max(rect.x, 0), 1 - w)
-        let y = min(max(rect.y, 0), 1 - h)
+        let x = min(max(rect.x.isFinite ? rect.x : 0, 0), max(0, 1 - w))
+        let y = min(max(rect.y.isFinite ? rect.y : 0, 0), max(0, 1 - h))
 
         return rect.with(x: x, y: y, width: w, height: h)
     }
@@ -259,12 +272,19 @@ enum CropGeometry {
     /// 比率を保って拡大縮小する。範囲に収まらない場合も固定側は動かさず、全体を同じ倍率で縮める。
     static func constrainedResize(input: ConstrainedResizeInput) -> ConstrainedResizeResult {
         let start = input.start
-        guard input.normalizedRatio.isFinite, input.normalizedRatio > 0 else {
+        guard input.normalizedRatio.isFinite, input.normalizedRatio > 0,
+              input.newWidth.isFinite, input.newHeight.isFinite,
+              input.minSize.isFinite else {
             return ConstrainedResizeResult(
                 width: start.width, height: start.height, originX: start.x, originY: start.y
             )
         }
         var size = proportionalSize(input: input)
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
+            return ConstrainedResizeResult(
+                width: start.width, height: start.height, originX: start.x, originY: start.y
+            )
+        }
 
         // 最小サイズ（比率を保ったまま拡大）
         let growScale = max(1, input.minSize / size.width, input.minSize / size.height)
@@ -418,6 +438,10 @@ enum CropGeometry {
     static func viewRectToNormalizedCrop(
         cropFrame: CGRect, imageRect: CGRect
     ) -> NormalizedCrop {
+        guard imageRect.width.isFinite, imageRect.height.isFinite,
+              imageRect.width > 0, imageRect.height > 0 else {
+            return NormalizedCrop(x: 0, y: 0, width: 1, height: 1)
+        }
         let x = (cropFrame.minX - imageRect.minX) / imageRect.width
         let y = (cropFrame.minY - imageRect.minY) / imageRect.height
         let w = cropFrame.width / imageRect.width
@@ -436,9 +460,10 @@ enum CropGeometry {
         return result
     }
 
-    /// straightenAngleを-45〜+45にクランプ
+    /// straightenAngleを-45〜+45にクランプ（非有限値は 0 にフォールバック）
     static func clampStraightenAngle(_ angle: CGFloat) -> CGFloat {
-        min(max(angle, AppConstants.straightenMinAngle), AppConstants.straightenMaxAngle)
+        guard angle.isFinite else { return 0 }
+        return min(max(angle, AppConstants.straightenMinAngle), AppConstants.straightenMaxAngle)
     }
 
     // MARK: - Shape Path
@@ -509,6 +534,7 @@ enum CropGeometry {
     /// 正規化された角丸半径をピクセル値に変換
     /// normalizedRadius 1.0 = 短辺の半分（最大丸み）
     static func pixelCornerRadius(normalized: CGFloat, shorterSide: CGFloat) -> CGFloat {
+        guard normalized.isFinite, shorterSide.isFinite, shorterSide > 0 else { return 0 }
         let clamped = max(
             AppConstants.cornerRadiusMin, min(AppConstants.cornerRadiusMax, normalized))
         return clamped * shorterSide / 2
@@ -549,7 +575,8 @@ enum CropGeometry {
         corner: Corner, cropFrame: CGRect, dragPoint: CGPoint
     ) -> CGFloat {
         let shorterSide = min(cropFrame.width, cropFrame.height)
-        guard shorterSide > 0 else { return 0 }
+        guard shorterSide.isFinite, shorterSide > 0,
+              dragPoint.x.isFinite, dragPoint.y.isFinite else { return 0 }
         let halfShorter = shorterSide / 2
 
         let pixelDistance: CGFloat

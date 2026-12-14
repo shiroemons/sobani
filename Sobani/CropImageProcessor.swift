@@ -23,6 +23,15 @@ enum CropImageProcessor {
     static func applyFullCrop(
         to image: CGImage, cropRect: CropRect, maxOutputPixelSize: CGFloat? = nil
     ) -> CGImage? {
+        guard cropRect.x.isFinite, cropRect.y.isFinite,
+              cropRect.width.isFinite, cropRect.height.isFinite,
+              cropRect.straightenAngle.isFinite,
+              cropRect.verticalPerspective.isFinite,
+              cropRect.horizontalPerspective.isFinite else {
+            logger.error("Invalid non-finite values in CropRect")
+            return nil
+        }
+
         let sourceSize = CGSize(width: image.width, height: image.height)
         let effectiveSize = CropGeometry.effectiveSize(sourceSize, quarterTurns: cropRect.quarterTurns)
         let cropSize = CGSize(
@@ -43,16 +52,16 @@ enum CropImageProcessor {
             return nil
         }
 
-        // 変換なし・矩形・等倍で画像内に収まる場合は再サンプリングせずに切り出す
-        if scale >= 1, cropRect.shape == .rectangle, !cropRect.hasImageTransform,
-           let cropped = croppedWithoutResampling(image, cropRect: cropRect) {
-            return cropped
-        }
-
         // 1 辺の上限だけでは 32768² RGBA（約 4GiB）まで確保しうるため、登録画像と同じ総ピクセル数の上限も課す
         guard outputWidth * outputHeight <= AppConstants.maxImagePixelCount else {
             logger.error("Crop output exceeds the pixel count limit: \(outputWidth)x\(outputHeight)")
             return nil
+        }
+
+        // 変換なし・矩形・等倍で画像内に収まる場合は再サンプリングせずに切り出す
+        if scale >= 1, cropRect.shape == .rectangle, !cropRect.hasImageTransform,
+           let cropped = croppedWithoutResampling(image, cropRect: cropRect) {
+            return cropped
         }
 
         guard let context = makeBitmapContext(
@@ -73,8 +82,15 @@ enum CropImageProcessor {
             context.clip()
         }
 
-        let imageRect = CropGeometry.outputImageRect(
-            for: cropRect, effectiveSize: effectiveSize, scale: scale
+        // 切り上げによる出力サイズとの微小な端数差で右端・上端に 1px 透明フチが出ないよう、
+        // 実出力サイズに合わせたスケールで配置する
+        let actualScaleX = CGFloat(outputWidth) / cropSize.width
+        let actualScaleY = CGFloat(outputHeight) / cropSize.height
+        let imageRect = CGRect(
+            x: -cropRect.x * effectiveSize.width * actualScaleX,
+            y: -cropRect.y * effectiveSize.height * actualScaleY,
+            width: effectiveSize.width * actualScaleX,
+            height: effectiveSize.height * actualScaleY
         )
         context.concatenate(
             CropGeometry.imageTransform(for: cropRect, sourceSize: sourceSize, imageRect: imageRect)

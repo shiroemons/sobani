@@ -16,10 +16,9 @@ extension CropEditorPanelController {
         case .horizontalPerspective:
             updated = currentCropRect.with(horizontalPerspective: clamped)
         }
-        updated = applyCurrentAspectRatioConstraint(to: updated)
         currentCropRect = updated
-        // アスペクト比制約で位置・サイズが変わることがあるため、ズーム/オフセットも作り直す
-        canvasView?.initializeFromCropRect(currentCropRect)
+        // 傾き・パース変更はクロップ矩形のアスペクト比を変えないため、自由パン位置を保ったまま角度だけ同期する
+        canvasView?.cropRect = currentCropRect
         // スライダー操作中は毎フレーム再描画されるため、キャンバスの描画品質を下げる（終了時に高品質で描き直す）
         canvasView?.isExternallyAdjusting = toolbarView?.isStraightenSliderInteracting ?? false
         updateRevertButtonVisibility()
@@ -38,6 +37,7 @@ extension CropEditorPanelController {
     }
 
     func handleAspectRatioSelected(_ preset: AspectRatioPreset) {
+        commitPendingInteractions()
         let imageSize = effectiveImageSize(for: currentCropRect)
         if let ratio = preset.ratio(forImageSize: imageSize) {
             let base = CropGeometry.cropRectForAspectRatio(
@@ -49,8 +49,8 @@ extension CropEditorPanelController {
                 aspectRatioPreset: .some(preset.rawValue)
             )
         } else {
-            // フリー: aspectRatioPresetのみ更新、サイズ変更なし
-            currentCropRect = currentCropRect.with(aspectRatioPreset: .some(preset.rawValue))
+            // フリー: CropRect.full と揃えて nil に統一し、不要な「変更あり」誤判定を防ぐ
+            currentCropRect = currentCropRect.with(aspectRatioPreset: .some(nil))
         }
         canvasView?.initializeFromCropRect(currentCropRect)
         toolbarView?.updateAspectRatioSelection(preset)

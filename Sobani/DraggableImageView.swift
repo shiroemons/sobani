@@ -249,10 +249,11 @@ final class DraggableImageView: NSImageView {
     }
 
     func setOriginalImage(_ newImage: NSImage) {
-        originalImage = newImage
         if cropRect != nil {
+            originalImage = newImage
             applyCrop()
         } else {
+            originalImage = nil
             image = newImage
         }
     }
@@ -328,32 +329,24 @@ final class DraggableImageView: NSImageView {
 // MARK: - CGImage Extraction
 
 extension DraggableImageView {
-    /// NSImage から CGImage を安全に取得する
-    /// cgImage(forProposedRect:) が nil を返す場合は
-    /// NSBitmapImageRep に描画してフォールバック
+    /// NSImage から CGImage を安全に取得する（EXIF 回転・非正方 DPI も表示向きへ正規化）
+    /// cgImage(forProposedRect:) が nil、または向き・縦横比が NSImage.size と一致しない場合は
+    /// NSBitmapImageRep に描画して正規化する
     nonisolated static func extractCGImage(from nsImage: NSImage) -> CGImage? {
-        // 高速パス: 埋め込みCGImageを直接取得
-        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let imageSize = nsImage.size
+        // 高速パス: 埋め込みCGImageがNSImageの表示向き・縦横比と一致し、EXIF回転がない場合のみ直接取得
+        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           !needsOrientationNormalization(nsImage: nsImage, cgImage: cgImage) {
             return cgImage
         }
 
-        // 低速パス: NSBitmapImageRep に描画して向きを正規化
-        // ピクセル寸法を使用（Retina対応）
-        let pixelWidth: Int
-        let pixelHeight: Int
-        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
-           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-            pixelWidth = rep.pixelsWide
-            pixelHeight = rep.pixelsHigh
-        } else {
-            pixelWidth = Int(nsImage.size.width)
-            pixelHeight = Int(nsImage.size.height)
-        }
-        guard pixelWidth > 0, pixelHeight > 0 else { return nil }
+        // 低速パス: NSBitmapImageRep に描画して向きと DPI を正規化（Retina対応）
+        let pixelSize = normalizedPixelSize(for: nsImage, imageSize: imageSize)
+        guard pixelSize.width > 0, pixelSize.height > 0 else { return nil }
 
         guard let bitmapRep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
-            pixelsWide: pixelWidth, pixelsHigh: pixelHeight,
+            pixelsWide: pixelSize.width, pixelsHigh: pixelSize.height,
             bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB,
@@ -361,14 +354,56 @@ extension DraggableImageView {
             return nil
         }
 
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmapRep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmapRep)
+        NSGraphicsContext.current = context
         nsImage.draw(
-            in: NSRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight),
+            in: NSRect(x: 0, y: 0, width: pixelSize.width, height: pixelSize.height),
             from: .zero, operation: .copy, fraction: 1.0)
         NSGraphicsContext.restoreGraphicsState()
 
         return bitmapRep.cgImage
+    }
+
+    private nonisolated static func needsOrientationNormalization(
+        nsImage: NSImage, cgImage: CGImage
+    ) -> Bool {
+        if let bitmapRep = nsImage.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
+           let exif = bitmapRep.value(forProperty: .exifData) as? [String: Any],
+           let orientation = exif["Orientation"] as? Int,
+           orientation != 1 {
+            return true
+        }
+        let imageSize = nsImage.size
+        guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
+            return false
+        }
+        let imageRatio = imageSize.width / imageSize.height
+        let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
+        return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01
+    }
+
+    private nonisolated static func normalizedPixelSize(
+        for nsImage: NSImage, imageSize: NSSize
+    ) -> (width: Int, height: Int) {
+        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
+           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            let maxPixel = max(rep.pixelsWide, rep.pixelsHigh)
+            if imageSize.width > 0, imageSize.height > 0 {
+                let isImagePortrait = imageSize.height > imageSize.width
+                let isRepPortrait = rep.pixelsHigh > rep.pixelsWide
+                if isImagePortrait != isRepPortrait {
+                    return (width: rep.pixelsHigh, height: rep.pixelsWide)
+                }
+                let scale = CGFloat(maxPixel) / max(imageSize.width, imageSize.height)
+                return (
+                    width: max(1, Int((imageSize.width * scale).rounded())),
+                    height: max(1, Int((imageSize.height * scale).rounded()))
+                )
+            }
+            return (width: rep.pixelsWide, height: rep.pixelsHigh)
+        }
+        return (width: Int(imageSize.width), height: Int(imageSize.height))
     }
 }
 

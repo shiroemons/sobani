@@ -200,11 +200,17 @@ final class CropEditorPanelController: NSObject {
         canvas.setImage(image)
         canvas.initializeFromCropRect(currentCropRect)
         canvas.onCropRectChanged = { [weak self] newRect in
-            self?.currentCropRect = newRect
-            self?.updateRevertButtonVisibility()
+            guard let self else { return }
+            self.currentCropRect = newRect
+            self.toolbarView?.updateShapeAspectOrientation(self.currentAspectOrientation(newRect))
+            self.updateRevertButtonVisibility()
         }
         canvas.onDragEnded = { [weak self] in
-            self?.recordCurrentState()
+            guard let self else { return }
+            self.toolbarView?.updateShapeAspectOrientation(
+                self.currentAspectOrientation(self.currentCropRect)
+            )
+            self.recordCurrentState()
         }
         contentView.addSubview(canvas)
         canvasView = canvas
@@ -222,23 +228,34 @@ final class CropEditorPanelController: NSObject {
         redoButton = nil
         modeButtons = []
         history = nil
+        canvasView?.cancelPendingScroll()
         canvasView = nil
         toolbarView?.cleanup()
         toolbarView = nil
         topBarView = nil
+        panel?.delegate = nil
         panel?.orderOut(nil)
         panel = nil
         originalImage = nil
     }
 
+    /// 待機中のスクロールズームやスライダー慣性を履歴へ確定させてから次の編集へ進む
+    func commitPendingInteractions() {
+        canvasView?.flushPendingScroll()
+        toolbarView?.commitPendingSliderInteraction()
+    }
+
     // MARK: - Button Actions
 
     @objc func cancelTapped() {
+        guard panel != nil else { return }
         delegate?.cropEditorDidCancel(self)
         close()
     }
 
     @objc func doneTapped() {
+        guard panel != nil else { return }
+        commitPendingInteractions()
         let finalRect = canvasView?.computeFinalCropRect() ?? currentCropRect
         currentCropRect = finalRect
         delegate?.cropEditorDidConfirm(self, cropRect: finalRect)
@@ -246,6 +263,7 @@ final class CropEditorPanelController: NSObject {
     }
 
     @objc func resetTapped() {
+        commitPendingInteractions()
         // スライダーのリセットは保留中のスクロール操作を先に履歴へ確定させるため、状態を戻す前に呼ぶ
         toolbarView?.resetStraightenAngle()
         currentCropRect = .full
@@ -257,6 +275,7 @@ final class CropEditorPanelController: NSObject {
     }
 
     @objc func flipTapped() {
+        commitPendingInteractions()
         currentCropRect = CropGeometry.cropRectAfterFlip(currentCropRect)
         canvasView?.initializeFromCropRect(currentCropRect)
         syncToolbarState(to: currentCropRect)
@@ -265,17 +284,20 @@ final class CropEditorPanelController: NSObject {
     }
 
     @objc func rotate90Tapped() {
+        commitPendingInteractions()
         handleRotate90()
         recordCurrentState()
         updateRevertButtonVisibility()
     }
 
     @objc func undoTapped() {
+        commitPendingInteractions()
         guard let state = history?.undo() else { return }
         applyHistoryState(state)
     }
 
     @objc func redoTapped() {
+        commitPendingInteractions()
         guard let state = history?.redo() else { return }
         applyHistoryState(state)
     }
@@ -415,20 +437,22 @@ extension CropEditorPanelController {
     }
 
     func updateAppearanceDependentColors() {
-        let pillBg = Self.pillBackgroundCGColor()
-        for container in pillContainers {
-            container.layer?.backgroundColor = pillBg
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let pillBg = Self.pillBackgroundCGColor()
+            for container in pillContainers {
+                container.layer?.backgroundColor = pillBg
+            }
+            let sepColor = Self.separatorCGColor()
+            for separator in separatorViews {
+                separator.layer?.backgroundColor = sepColor
+            }
+            // トップバー・パネル背景色の再適用
+            let toolbarBg = Self.toolbarBackgroundNSColor()
+            topBarView?.layer?.backgroundColor = toolbarBg.cgColor
+            panel?.backgroundColor = toolbarBg
+            // donePillContainerは状態依存のため updateDoneButtonAppearance で再適用
+            updateDoneButtonAppearance()
         }
-        let sepColor = Self.separatorCGColor()
-        for separator in separatorViews {
-            separator.layer?.backgroundColor = sepColor
-        }
-        // トップバー・パネル背景色の再適用
-        let toolbarBg = Self.toolbarBackgroundNSColor()
-        topBarView?.layer?.backgroundColor = toolbarBg.cgColor
-        panel?.backgroundColor = toolbarBg
-        // donePillContainerは状態依存のため updateDoneButtonAppearance で再適用
-        updateDoneButtonAppearance()
     }
 
     /// このパネルがキーウィンドウのときだけ Esc でキャンセルする（他のウィンドウの Esc は奪わない）
@@ -437,15 +461,14 @@ extension CropEditorPanelController {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == AppConstants.escKeyCode else { return event }
             let eventWindowNumber = event.windowNumber
-            let isForPanel = MainActor.assumeIsolated {
-                guard let panel = self?.panel else { return false }
-                return panel.windowNumber == eventWindowNumber
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let panel = self.panel, panel.windowNumber == eventWindowNumber else {
+                    return false
+                }
+                self.cancelTapped()
+                return true
             }
-            guard isForPanel else { return event }
-            DispatchQueue.main.async {
-                self?.cancelTapped()
-            }
-            return nil
+            return handled ? nil : event
         }
     }
 
@@ -461,6 +484,7 @@ extension CropEditorPanelController {
 
 extension CropEditorPanelController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
+        guard panel != nil else { return }
         delegate?.cropEditorDidCancel(self)
         close()
     }

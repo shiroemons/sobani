@@ -147,6 +147,13 @@ final class CropShapeSelectorView: NSView {
 
     // MARK: - Appearance
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            updateButtonAppearances()
+        }
+    }
+
     private func updateButtonAppearances() {
         let shapes = CropShape.allCases
         for (index, button) in shapeButtons.enumerated() {

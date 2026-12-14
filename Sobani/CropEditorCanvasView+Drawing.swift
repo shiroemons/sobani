@@ -40,19 +40,27 @@ extension CropEditorCanvasView {
 
         switch cropShape {
         case .rectangle:
-            // 既存: bounds全体からクロップ枠を除外して塗る
+            // 既存: bounds全体からクロップ枠を除外して塗る（負幅・負高で内側が塗られないよう max(0, ...)）
+            let topHeight = max(0, bounds.maxY - cropFrame.maxY)
+            let bottomHeight = max(0, cropFrame.minY - bounds.minY)
+            let leftWidth = max(0, cropFrame.minX - bounds.minX)
+            let rightWidth = max(0, bounds.maxX - cropFrame.maxX)
             // 上
-            context.fill(NSRect(x: bounds.minX, y: cropFrame.maxY,
-                                width: bounds.width, height: bounds.maxY - cropFrame.maxY))
+            if topHeight > 0 {
+                context.fill(NSRect(x: bounds.minX, y: cropFrame.maxY, width: bounds.width, height: topHeight))
+            }
             // 下
-            context.fill(NSRect(x: bounds.minX, y: bounds.minY,
-                                width: bounds.width, height: cropFrame.minY - bounds.minY))
+            if bottomHeight > 0 {
+                context.fill(NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bottomHeight))
+            }
             // 左
-            context.fill(NSRect(x: bounds.minX, y: cropFrame.minY,
-                                width: cropFrame.minX - bounds.minX, height: cropFrame.height))
+            if leftWidth > 0 {
+                context.fill(NSRect(x: bounds.minX, y: cropFrame.minY, width: leftWidth, height: cropFrame.height))
+            }
             // 右
-            context.fill(NSRect(x: cropFrame.maxX, y: cropFrame.minY,
-                                width: bounds.maxX - cropFrame.maxX, height: cropFrame.height))
+            if rightWidth > 0 {
+                context.fill(NSRect(x: cropFrame.maxX, y: cropFrame.minY, width: rightWidth, height: cropFrame.height))
+            }
 
         case .circle, .roundedRectangle:
             // Even-Odd: bounds全体 - 形状 → 外側のみ塗る
@@ -82,7 +90,12 @@ extension CropEditorCanvasView {
         }
     }
 
-    func drawGrid(context: CGContext, cropFrame: NSRect) {
+    func drawGrid(context: CGContext, cropFrame: NSRect, shapePath: CGPath?) {
+        context.saveGState()
+        if let path = shapePath {
+            context.addPath(path)
+            context.clip()
+        }
         context.setStrokeColor(NSColor.white.withAlphaComponent(Self.gridLineAlpha).cgColor)
         context.setLineWidth(AppConstants.cropEditorGridLineWidth)
 
@@ -97,6 +110,7 @@ extension CropEditorCanvasView {
             context.addLine(to: CGPoint(x: cropFrame.maxX, y: lineY))
         }
         context.strokePath()
+        context.restoreGState()
     }
 }
 
@@ -116,7 +130,7 @@ extension CropEditorCanvasView {
     func drawHandle(
         at position: HandlePosition, cropFrame: NSRect, context: CGContext
     ) {
-        let len = AppConstants.cropEditorHandleLength
+        let len = min(AppConstants.cropEditorHandleLength, cropFrame.width / 3, cropFrame.height / 3)
         let point = handleCornerPoint(for: position, cropFrame: cropFrame)
 
         switch position {

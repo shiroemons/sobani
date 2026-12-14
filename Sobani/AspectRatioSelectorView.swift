@@ -92,6 +92,13 @@ final class AspectRatioSelectorView: NSView {
 
     // MARK: - Appearance
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            updateButtonAppearances()
+        }
+    }
+
     private func updateButtonAppearances() {
         let allPresets = AspectRatioPreset.allCases
         for (index, button) in buttons.enumerated() {
