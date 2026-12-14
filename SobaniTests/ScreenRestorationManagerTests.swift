@@ -176,6 +176,26 @@ import Testing
 
     // MARK: - Persistence
 
+    @Test func expiredWhileClosedDoesNotQueueMissingDisplayAgain() {
+        let start = Date()
+        manager.currentDate = { start }
+        var original = makeState(originX: 2500)
+        original.displayAnchor = DisplayAnchor(displayUUID: "external", screenFrame: Self.singleScreen[0].frame)
+        manager.addPending(windowId: 1, originalState: original, displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        manager.savePending()
+
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        let screens = Self.singleScreen
+        let states = ioManager.loadPending(matching: [original], screens: screens)
+        #expect(states == [makeState(originX: 350)])
+        let delegate = AppDelegate()
+        delegate.restoreWindows(states, screens: screens)
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        #expect(!delegate.screenRestorationManager.hasPending)
+        #expect(!delegate.launchContext.isActive)
+    }
+
     @Test func resumingPendingDoesNotRestartExpiry() {
         let start = Date()
         manager.currentDate = { start }

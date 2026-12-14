@@ -195,7 +195,9 @@ extension AppDelegate {
         }
         intended.merge(launchContext.states) { _, launch in launch }
         intended.merge(wakeContext.states) { _, wake in wake }
-        return Self.persistableStates(current: captureCurrentWindowStates(), intendedPositions: intended)
+        let current = captureCurrentWindowStates()
+        screenRestorationManager.recordFallbackOrigins(current)
+        return Self.persistableStates(current: current, intendedPositions: intended)
     }
 
     nonisolated static func persistableStates(
