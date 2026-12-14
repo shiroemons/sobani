@@ -47,7 +47,7 @@ struct MinimapLayout {
     static func computeTotalBounds(states: [WindowState], screenFrames: [CGRect]? = nil) -> CGRect {
         totalBounds(
             screenFrames: screenFrames ?? NSScreen.screens.map(\.frame),
-            windowFrames: states.map(\.frame)
+            windowFrames: states.map(\.displayFrame)
         )
     }
 

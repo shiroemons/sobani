@@ -5,6 +5,7 @@ struct LayoutPresetsView: View {
     @State private var presets: [LayoutPreset] = []
     @State private var selectedPreset: LayoutPreset?
     @State private var selectedPresetWindowIndex: Int?
+    @State private var screens = ScreenInfo.current()
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     /// プリセットごとのサムネイル（ウィンドウ順）。描画のたびにクロップ画像を作らないよう事前に計算する
@@ -111,6 +112,9 @@ struct LayoutPresetsView: View {
         }
         .onDisappear {
             toastTimerTask?.cancel()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = ScreenInfo.current()
         }
         // この画面・メニューなど、すべての経路からの保存・更新・削除・リネーム・復元をここで反映する
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
@@ -256,7 +260,7 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = preset.frontToBackStates
+        let states = preset.frontToBackStates.map { $0.resolvedForRestore(on: screens).state }
         VStack(spacing: 0) {
             // Navigation bar
             HStack {

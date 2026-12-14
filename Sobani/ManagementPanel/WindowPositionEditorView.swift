@@ -84,7 +84,10 @@ struct WindowPositionEditorView: View {
         }
         viewModel.changePositionAndSize(
             windowId: windowInfo.windowId,
-            origin: frame.origin,
+            origin: CGPoint(
+                x: fields.x == currentFields.x ? windowInfo.originX : frame.minX,
+                y: fields.y == currentFields.y ? windowInfo.originY : frame.minY
+            ),
             size: targetSize,
             preferWidth: preferWidth
         )
