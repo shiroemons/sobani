@@ -1,26 +1,23 @@
 import AppKit
+import CoreImage
 import Foundation
 import Testing
 
 @testable import Sobani
 
-/// 背景除去エラーの説明文と、空画像・有効画像に対するremoveBackgroundの動作を検証するテスト
 @Suite(.serialized)
 @MainActor struct BackgroundRemovalManagerTests {
 
     // MARK: - Helpers
 
-    private func createTestImage() throws -> NSImage {
-        let size = NSSize(width: 100, height: 100)
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 100, pixelsHigh: 100,
+    private func createTestImage(pixelWidth: Int) throws -> NSImage {
+        let size = NSSize(width: pixelWidth, height: pixelWidth)
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: pixelWidth, pixelsHigh: pixelWidth,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
             isPlanar: false, colorSpaceName: .deviceRGB,
             bytesPerRow: 0, bitsPerPixel: 0
-        ) else {
-            Issue.record("Failed to create NSBitmapImageRep")
-            return NSImage()
-        }
+        ))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         NSColor.red.setFill()
@@ -70,16 +67,60 @@ import Testing
         }
     }
 
-    /// 有効な画像に対してremoveBackgroundがクラッシュせず完了することを検証
-    @Test func removeBackgroundWithValidImageDoesNotCrash() async throws {
-        let image = try createTestImage()
+    @Test(arguments: [1, 100])
+    func uniformImageCompletesWithVision(pixelWidth: Int) async throws {
+        let source = try createTestImage(pixelWidth: pixelWidth)
+        switch await removeBackground(from: source, using: .shared) {
+        case .success(let result):
+            #expect(result.image.size == source.size)
+        case .failure(let error):
+            // 単色の画像から前景を抽出できるかは OS のモデルに依存する。
+            #expect(error == .noForegroundDetected || error == .maskGenerationFailed)
+        }
+    }
 
-        let _: Result<BackgroundRemovalResult, BackgroundRemovalError> =
-            await withCheckedContinuation { continuation in
-                BackgroundRemovalManager.shared.removeBackground(from: image) { result in
-                    continuation.resume(returning: result)
-                }
-            }
+    @Test func removalRegistersOriginalPixelsAndKeepsWindowCrop() async throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let images = ImageManager(baseDirectory: directory)
+        let window = ImageWindow(image: try createTestImage(pixelWidth: 100))
+        defer {
+            window.dismiss()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        window.displayName = "sample.png"
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(window.imageView.applyCrop(crop))
+        let processor = BackgroundRemovalManager { image, _ in
+            CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        await withCheckedContinuation { continuation in
+            window.removeBackground(using: processor, in: images) { continuation.resume() }
+        }
+        #expect(images.registeredImageNames() == ["sample_nobg.png"])
+        #expect(window.displayName == "sample_nobg.png")
+        #expect(images.loadRegisteredImage(named: window.displayName)?.size.width == 100)
+        #expect(window.imageView.savedCrop == crop)
+        #expect(window.imageView.image?.size.width == 50)
+        #expect(!window.isRemovingBackground)
+        #expect(window.spinnerOverlay == nil)
+    }
+
+    @Test(arguments: [1, 100], [true, false])
+    func removeBackgroundAppliesMaskAndPreservesSizes(pixelWidth: Int, opaque: Bool) async throws {
+        let source = try createTestImage(pixelWidth: pixelWidth)
+        source.size = NSSize(width: 50, height: 50)
+        let manager = BackgroundRemovalManager { image, _ in
+            CIImage(color: opaque ? .white : .black).cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        let result = try await removeBackground(from: source, using: manager).get()
+        let png = try #require(NSBitmapImageRep(data: result.pngData))
+
+        #expect(result.image.size == source.size)
+        #expect(png.pixelsWide == pixelWidth)
+        #expect(png.pixelsHigh == pixelWidth)
+        let pixel = try #require(png.colorAt(x: 0, y: 0))
+        #expect(pixel.alphaComponent == (opaque ? 1 : 0))
+        if opaque { #expect(pixel.redComponent == 1) }
     }
 
     /// removeBackgroundの完了コールバックがメインスレッドで呼ばれることを検証
@@ -94,27 +135,79 @@ import Testing
         #expect(isMainThread, "Completion should be called on main thread")
     }
 
-    /// 1x1ピクセルの最小画像に対してremoveBackgroundがクラッシュせず完了することを検証
-    @Test func removeBackgroundWith1x1Image() async {
-        let tiny = NSImage(size: NSSize(width: 1, height: 1))
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-            isPlanar: false, colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return }
-        tiny.addRepresentation(rep)
+    @Test(arguments: [BackgroundRemovalError.noForegroundDetected, .maskGenerationFailed])
+    func foregroundMaskErrorsReachTheCaller(error: BackgroundRemovalError) async throws {
+        let manager = BackgroundRemovalManager { _, _ in throw error }
+        let source = try createTestImage(pixelWidth: 10)
+        await #expect(throws: error) { try await removeBackground(from: source, using: manager).get() }
+    }
 
-        let result: Result<BackgroundRemovalResult, BackgroundRemovalError> =
-            await withCheckedContinuation { continuation in
-                BackgroundRemovalManager.shared.removeBackground(from: tiny) { result in
-                    continuation.resume(returning: result)
-                }
+    @Test func unexpectedMaskErrorBecomesMaskGenerationFailure() async throws {
+        let manager = BackgroundRemovalManager { _, _ in throw CocoaError(.fileReadUnknown) }
+        let source = try createTestImage(pixelWidth: 10)
+        await #expect(throws: BackgroundRemovalError.maskGenerationFailed) {
+            try await removeBackground(from: source, using: manager).get()
+        }
+    }
+
+    @Test func cancellationDuringMaskGenerationDiscardsTheMask() async throws {
+        let manager = BackgroundRemovalManager { _, progress in
+            progress.cancel()
+            return CIImage(color: .white)
+        }
+        let source = try createTestImage(pixelWidth: 10)
+        await #expect(throws: BackgroundRemovalError.cancelled) { try await removeBackground(from: source, using: manager).get() }
+    }
+
+    private func removeBackground(
+        from source: NSImage, using manager: BackgroundRemovalManager
+    ) async -> Result<BackgroundRemovalResult, BackgroundRemovalError> {
+        await withCheckedContinuation { continuation in
+            manager.removeBackground(from: source) { continuation.resume(returning: $0) }
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func changingImageOrDismissingCancelsBackgroundRemoval(replaceImage: Bool) async throws {
+        let source = try createTestImage(pixelWidth: 10)
+        let replacement = try createTestImage(pixelWidth: 20)
+        let window = ImageWindow(image: source)
+        defer { window.dismiss() }
+
+        await withCheckedContinuation { continuation in
+            window.removeBackground { continuation.resume() }
+            #expect(window.isRemovingBackground)
+            #expect(window.spinnerOverlay?.superview != nil)
+            if replaceImage {
+                window.applyImage(replacement)
+            } else {
+                window.dismiss()
             }
-        // 1x1画像は成功または失敗どちらでもクラッシュしないことが重要
-        switch result {
-        case .success, .failure:
-            break // No crash = pass
+            #expect(!window.isRemovingBackground)
+            #expect(window.spinnerOverlay == nil)
+        }
+
+        #expect(!window.isRemovingBackground)
+        #expect(window.imageView.sourceImage === (replaceImage ? replacement : source))
+        #expect(window.backgroundRemovalRequest == nil)
+    }
+
+    @Test func dismissingFromEditingNotificationCancelsBackgroundRemoval() async throws {
+        let window = ImageWindow(image: try createTestImage(pixelWidth: 10))
+        let observer = NotificationCenter.default.addObserver(
+            forName: AppConstants.imageWindowStateDidChange, object: window, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                if window.isRemovingBackground { window.dismiss() }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        await withCheckedContinuation { continuation in
+            window.removeBackground { continuation.resume() }
+            #expect(!window.isRemovingBackground)
+            #expect(window.spinnerOverlay == nil)
+            #expect(window.backgroundRemovalRequest == nil)
         }
     }
 

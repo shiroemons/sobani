@@ -10,33 +10,39 @@ extension ImageWindow {
         removeBackground(completion: nil)
     }
 
-    func removeBackground(completion: (@MainActor @Sendable () -> Void)?) {
+    func removeBackground(
+        using processor: BackgroundRemovalManager = .shared,
+        in images: ImageManager = .shared,
+        completion: (@MainActor @Sendable () -> Void)?
+    ) {
         guard !isRemovingBackground, !isEditingCrop else { return }
         // クロップ済みの表示画像ではなく元画像を処理する（クロップは結果に再適用する）
         guard let sourceImage = imageView.sourceImage else { return }
-        isRemovingBackground = true
         let token = UUID()
         backgroundRemovalToken = token
         showSpinner()
-        backgroundRemovalRequest = BackgroundRemovalManager.shared.removeBackground(from: sourceImage) { [weak self, weak sourceImage] result in
+        backgroundRemovalRequest = processor.removeBackground(from: sourceImage) { [weak self, weak sourceImage] result in
             defer { completion?() }
             guard let self, self.backgroundRemovalToken == token else { return }
             self.backgroundRemovalRequest = nil
             self.hideSpinner()
             self.isRemovingBackground = false
+            guard self.backgroundRemovalToken == token else { return }
             guard let sourceImage, self.imageView.sourceImage === sourceImage else {
                 Self.backgroundRemovalLogger.notice("Discarded stale background removal result")
                 return
             }
             switch result {
             case .success(let removal):
-                self.applyBackgroundRemovedImage(removal)
+                self.applyBackgroundRemovedImage(removal, in: images)
             case .failure(.cancelled):
                 break
             case .failure(let error):
                 self.showBackgroundRemovalError(error.localizedDescription)
             }
         }
+        // 状態通知の購読側でもキャンセルできるよう、先にリクエストを保持する。
+        isRemovingBackground = true
     }
 
     func cancelPendingBackgroundRemoval() {
@@ -51,11 +57,11 @@ extension ImageWindow {
     /// 背景除去済みの画像を登録し、クロップを保ったまま元画像として差し替える。
     ///
     /// PNG へのエンコードは処理キューで済んでいるため、ここではファイルの書き込みと画像の差し替えだけを行う。
-    private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult) {
+    private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult, in images: ImageManager) {
         // URL(fileURLWithPath:) は相対名をカレントディレクトリ基準で解決するため、文字列だけで分割する
         let baseName = PathSanitizer.splitExtension(PathSanitizer.lastPathComponent(of: displayName)).base
         // 同名ファイルがあると自動リネームされるため、戻り値の名前を使う
-        guard let savedName = ImageManager.shared.registerPNGData(
+        guard let savedName = images.registerPNGData(
             removal.pngData, name: "\(baseName)_nobg.png", original: removal.image
         ) else {
             Self.backgroundRemovalLogger.error("Failed to register background-removed image")
@@ -63,7 +69,7 @@ extension ImageWindow {
             return
         }
         guard imageView.setOriginalImage(removal.image) else {
-            if !ImageManager.shared.removeRegisteredImage(named: savedName) {
+            if !images.removeRegisteredImage(named: savedName) {
                 Self.backgroundRemovalLogger.error("Failed to roll back background removal registration")
             }
             showBackgroundRemovalError(L("crop.apply_failed"))
