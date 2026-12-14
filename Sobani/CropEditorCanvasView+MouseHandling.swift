@@ -231,8 +231,17 @@ extension CropEditorCanvasView {
 
     func handleCornerRadiusDrag(corner: CropGeometry.Corner, currentPoint: NSPoint) {
         let cropFrame = dragStartCropFrame
+        // ハンドルの端をつかんでも半径が飛ばないよう、開始時の中心から移動量を測る。
+        let center = CropGeometry.cornerRadiusHandlePosition(
+            corner: corner, cropFrame: cropFrame,
+            normalizedRadius: dragStartCropRect.cornerRadii.radius(for: corner)
+        )
+        let movedCenter = CGPoint(
+            x: center.x + (currentPoint.x - dragStartPoint.x),
+            y: center.y + (currentPoint.y - dragStartPoint.y)
+        )
         let newRadius = CropGeometry.cornerRadiusFromDrag(
-            corner: corner, cropFrame: cropFrame, dragPoint: currentPoint
+            corner: corner, cropFrame: cropFrame, dragPoint: movedCenter
         )
 
         let newRadii: CornerRadii

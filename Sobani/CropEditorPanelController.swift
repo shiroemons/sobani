@@ -248,8 +248,9 @@ final class CropEditorPanelController: NSObject {
 
     @objc func cancelTapped() {
         guard panel != nil else { return }
-        delegate?.cropEditorDidCancel(self)
+        currentCropRect = initialCropRect
         close()
+        delegate?.cropEditorDidCancel(self)
     }
 
     @objc func doneTapped() {
@@ -266,8 +267,6 @@ final class CropEditorPanelController: NSObject {
 
     @objc func resetTapped() {
         commitPendingInteractions()
-        // スライダーのリセットは保留中のスクロール操作を先に履歴へ確定させるため、状態を戻す前に呼ぶ
-        toolbarView?.resetStraightenAngle()
         currentCropRect = .full
         canvasView?.initializeFromCropRect(currentCropRect)
         switchToolbarMode(to: .correction)
@@ -486,8 +485,7 @@ extension CropEditorPanelController {
 
 extension CropEditorPanelController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
-        guard panel != nil else { return }
-        delegate?.cropEditorDidCancel(self)
-        close()
+        guard let panel, notification.object as? NSWindow === panel else { return }
+        cancelTapped()
     }
 }

@@ -55,11 +55,7 @@ final class CropEditorToolbarView: NSView {
     private var toolbarMode: ToolbarMode = .aspectRatio
     private var straightenMode: StraightenMode = .straighten
 
-    private var modeAngles: [StraightenMode: CGFloat] = [
-        .straighten: 0,
-        .verticalPerspective: 0,
-        .horizontalPerspective: 0
-    ]
+    private var modeAngles: [StraightenMode: CGFloat] = [:]
 
     // MARK: - Subviews
 
@@ -99,7 +95,8 @@ final class CropEditorToolbarView: NSView {
         sliderView = slider
 
         // アスペクト比セレクター
-        let selector = AspectRatioSelectorView(frame: .zero)
+        // 初回レイアウト前にも内部のスタックがボタンを収められる幅を渡す。
+        let selector = AspectRatioSelectorView(frame: bounds)
         selector.onPresetSelected = { [weak self] preset in
             self?.onAspectRatioSelected?(preset)
         }
@@ -108,7 +105,7 @@ final class CropEditorToolbarView: NSView {
         selectorView = selector
 
         // 形状セレクター
-        let shapeSelector = CropShapeSelectorView(frame: .zero)
+        let shapeSelector = CropShapeSelectorView(frame: bounds)
         shapeSelector.onShapeSelected = { [weak self] shape in
             self?.onShapeSelected?(shape)
         }
@@ -130,22 +127,12 @@ final class CropEditorToolbarView: NSView {
         updateModeButtonViews()
     }
 
-    private struct ModeButtonSpec {
-        let symbol: String
-        let tooltip: String
-        let mode: StraightenMode
-    }
-
     private func createModeButtonViews() -> [ModeButtonView] {
-        let specs: [ModeButtonSpec] = StraightenMode.allCases.map { mode in
-            ModeButtonSpec(symbol: mode.symbolName, tooltip: L(mode.localizationKey), mode: mode)
-        }
-
-        return specs.map { spec in
-            let view = ModeButtonView(symbolName: spec.symbol)
-            view.toolTip = spec.tooltip
+        StraightenMode.allCases.map { mode in
+            let view = ModeButtonView(symbolName: mode.symbolName)
+            view.toolTip = L(mode.localizationKey)
             view.onClick = { [weak self] in
-                self?.switchStraightenMode(to: spec.mode)
+                self?.switchStraightenMode(to: mode)
             }
             return view
         }
@@ -165,22 +152,15 @@ final class CropEditorToolbarView: NSView {
     }
 
     private func switchStraightenMode(to mode: StraightenMode) {
-        sliderView?.commitPendingInteraction()
-        let result = Self.resolveModeSwitchAngle(
-            targetMode: mode, currentMode: straightenMode, modeAngles: modeAngles
-        )
-        if result.shouldReset {
-            modeAngles = Self.anglesAfterReset(modeAngles, resettingMode: mode)
-            sliderView?.stopFadeTrail()
-            sliderView?.setAngleSilently(0)
-            updateModeButtonViews()
-            onStraightenAngleChanged?(0)
+        if mode == straightenMode {
+            sliderView?.reset()
             onSliderDragEnded?()
             return
         }
+        sliderView?.commitPendingInteraction()
         straightenMode = mode
         sliderView?.stopFadeTrail()
-        sliderView?.setAngleSilently(result.newAngle)
+        sliderView?.setAngleSilently(angleForMode(mode))
         updateModeButtonViews()
         needsLayout = true
     }
@@ -188,7 +168,7 @@ final class CropEditorToolbarView: NSView {
     // MARK: - Slider Callback
 
     private func handleSliderAngleChanged(_ angle: CGFloat) {
-        modeAngles = Self.anglesAfterSliderChange(modeAngles, currentMode: straightenMode, newAngle: angle)
+        modeAngles[straightenMode] = angle
         onStraightenAngleChanged?(angle)
         updateModeButtonViews()
     }
@@ -226,12 +206,6 @@ final class CropEditorToolbarView: NSView {
         sliderView?.commitPendingInteraction()
     }
 
-    func resetStraightenAngle() {
-        modeAngles = Self.anglesAfterFullReset()
-        sliderView?.reset()
-        updateModeButtonViews()
-    }
-
     func updateAspectRatioSelection(_ preset: AspectRatioPreset) {
         selectorView?.updateSelection(preset)
     }
@@ -262,71 +236,13 @@ final class CropEditorToolbarView: NSView {
         straighten: CGFloat, verticalPerspective: CGFloat, horizontalPerspective: CGFloat
     ) {
         sliderView?.cancelPendingInteraction()
-        modeAngles = Self.buildSyncedAngles(
-            straighten: straighten,
-            verticalPerspective: verticalPerspective,
-            horizontalPerspective: horizontalPerspective
-        )
-        sliderView?.setAngleSilently(angleForMode(straightenMode))
-        updateModeButtonViews()
-    }
-
-    // MARK: - Testable Static Methods
-
-    /// モード切替時の角度を決定する
-    /// - Returns: (newAngle, shouldReset) — newAngle: スライダーに設定すべき角度, shouldReset: リセット操作かどうか
-    nonisolated static func resolveModeSwitchAngle(
-        targetMode: StraightenMode,
-        currentMode: StraightenMode,
-        modeAngles: [StraightenMode: CGFloat]
-    ) -> (newAngle: CGFloat, shouldReset: Bool) {
-        if targetMode == currentMode {
-            return (0, true)
-        }
-        return (modeAngles[targetMode, default: 0], false)
-    }
-
-    /// 全モードの角度を一括更新した新しい辞書を返す
-    nonisolated static func buildSyncedAngles(
-        straighten: CGFloat,
-        verticalPerspective: CGFloat,
-        horizontalPerspective: CGFloat
-    ) -> [StraightenMode: CGFloat] {
-        [
+        modeAngles = [
             .straighten: straighten,
             .verticalPerspective: verticalPerspective,
             .horizontalPerspective: horizontalPerspective
         ]
-    }
-
-    /// 指定モードの角度をリセットした新しい辞書を返す
-    nonisolated static func anglesAfterReset(
-        _ modeAngles: [StraightenMode: CGFloat],
-        resettingMode: StraightenMode
-    ) -> [StraightenMode: CGFloat] {
-        var result = modeAngles
-        result[resettingMode] = 0
-        return result
-    }
-
-    /// 全モードの角度をリセットした辞書を返す
-    nonisolated static func anglesAfterFullReset() -> [StraightenMode: CGFloat] {
-        [
-            .straighten: 0,
-            .verticalPerspective: 0,
-            .horizontalPerspective: 0
-        ]
-    }
-
-    /// スライダー角度変更時に更新された辞書を返す
-    nonisolated static func anglesAfterSliderChange(
-        _ modeAngles: [StraightenMode: CGFloat],
-        currentMode: StraightenMode,
-        newAngle: CGFloat
-    ) -> [StraightenMode: CGFloat] {
-        var result = modeAngles
-        result[currentMode] = newAngle
-        return result
+        sliderView?.setAngleSilently(angleForMode(straightenMode))
+        updateModeButtonViews()
     }
 }
 
@@ -395,17 +311,9 @@ extension CropEditorToolbarView {
 extension CropEditorToolbarView {
 
     private func updateModeButtonViews() {
-        let modes = StraightenMode.allCases
-        for (index, buttonView) in modeButtonViews.enumerated() {
-            guard index < modes.count else { continue }
-            let newSelected = modes[index] == straightenMode
-            let newAngle = angleForMode(modes[index])
-            if buttonView.isSelected != newSelected {
-                buttonView.isSelected = newSelected
-            }
-            if !GeometryUtils.isApproximatelyEqual(buttonView.angle, newAngle) {
-                buttonView.angle = newAngle
-            }
+        for (mode, button) in zip(StraightenMode.allCases, modeButtonViews) {
+            button.isSelected = mode == straightenMode
+            button.angle = angleForMode(mode)
         }
     }
 }

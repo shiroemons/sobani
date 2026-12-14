@@ -44,141 +44,81 @@ struct CropEditorToolbarViewTests {
         #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: crop))
     }
 
-    // MARK: - resolveModeSwitchAngle Tests
-
-    @Test("同じモードを選択するとリセットされる")
-    func resolveModeSwitchAngleSameMode() {
-        let angles: [StraightenMode: CGFloat] = [
-            .straighten: 15.0, .verticalPerspective: 0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.resolveModeSwitchAngle(
-            targetMode: .straighten, currentMode: .straighten, modeAngles: angles
-        )
-        #expect(result.shouldReset)
-        #expect(abs(result.newAngle) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("異なるモードに切替時、そのモードの角度を返す")
-    func resolveModeSwitchAngleDifferentMode() {
-        let angles: [StraightenMode: CGFloat] = [
-            .straighten: 0, .verticalPerspective: 10.0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.resolveModeSwitchAngle(
-            targetMode: .verticalPerspective, currentMode: .straighten, modeAngles: angles
-        )
-        #expect(!result.shouldReset)
-        #expect(abs(result.newAngle - 10.0) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("存在しないモードの角度はデフォルト0")
-    func resolveModeSwitchAngleEmptyAngles() {
-        let angles: [StraightenMode: CGFloat] = [:]
-        let result = CropEditorToolbarView.resolveModeSwitchAngle(
-            targetMode: .horizontalPerspective, currentMode: .straighten, modeAngles: angles
-        )
-        #expect(!result.shouldReset)
-        #expect(abs(result.newAngle) < AppConstants.floatingPointTolerance)
-    }
-
-    // MARK: - buildSyncedAngles Tests
-
-    @Test("全モードの角度が正しく設定される")
-    func buildSyncedAnglesBasic() {
-        let angles = CropEditorToolbarView.buildSyncedAngles(
-            straighten: 5.0, verticalPerspective: 10.0, horizontalPerspective: -3.0
-        )
-        #expect(abs(angles[.straighten, default: 0] - 5.0) < AppConstants.floatingPointTolerance)
-        #expect(abs(angles[.verticalPerspective, default: 0] - 10.0) < AppConstants.floatingPointTolerance)
-        #expect(abs(angles[.horizontalPerspective, default: 0] - (-3.0)) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("ゼロ値で同期")
-    func buildSyncedAnglesAllZero() {
-        let angles = CropEditorToolbarView.buildSyncedAngles(
-            straighten: 0, verticalPerspective: 0, horizontalPerspective: 0
-        )
-        for mode in StraightenMode.allCases {
-            #expect(abs(angles[mode, default: 0]) < AppConstants.floatingPointTolerance)
+    @MainActor @Test("補正ボタンの再クリックは選択した補正だけをリセットし、直前のスクロールに戻せる",
+                     arguments: StraightenMode.allCases)
+    func resetSelectedCorrection(mode: StraightenMode) throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        let initial = CropRect.full.with(straightenAngle: 5, verticalPerspective: 10, horizontalPerspective: -3)
+        let editor = CropEditorPanelController(cropRect: initial)
+        editor.show(image: image, near: window)
+        defer { editor.close() }
+        let toolbar = try #require(editor.toolbarView)
+        toolbar.setMode(.correction)
+        toolbar.layoutSubtreeIfNeeded()
+        let slider = try #require(toolbar.subviews.compactMap { $0 as? StraightenSliderView }.first)
+        let button = try #require(toolbar.subviews.first { $0.toolTip == L(mode.localizationKey) })
+        let click = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: button.window?.windowNumber ?? 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        if mode != .straighten { button.mouseDown(with: click) }
+        let originalAngle = slider.angle
+        #expect(toolbar.currentStraightenMode == mode)
+        #expect(editor.currentCropRect == initial)
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 5, wheel2: 0, wheel3: 0))
+        slider.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
+        let edited = editor.currentCropRect
+        let editedAngle = slider.angle
+        #expect(editedAngle != originalAngle)
+        button.mouseDown(with: click)
+        #expect(slider.angle == 0)
+        let expected = switch mode {
+        case .straighten: initial.with(straightenAngle: 0)
+        case .verticalPerspective: initial.with(verticalPerspective: 0)
+        case .horizontalPerspective: initial.with(horizontalPerspective: 0)
         }
+        #expect(editor.currentCropRect == expected)
+        #expect(editor.canvasView?.computeFinalCropRect() == expected)
+        editor.undoTapped()
+        #expect(editor.currentCropRect == edited)
+        #expect(slider.angle == editedAngle)
+        editor.undoTapped()
+        #expect(editor.currentCropRect == initial)
+        #expect(slider.angle == originalAngle)
     }
 
-    // MARK: - anglesAfterReset Tests
-
-    @Test("指定モードのみリセットされる")
-    func anglesAfterResetSpecificMode() {
-        let initial: [StraightenMode: CGFloat] = [
-            .straighten: 15.0, .verticalPerspective: 10.0, .horizontalPerspective: 5.0
-        ]
-        let result = CropEditorToolbarView.anglesAfterReset(initial, resettingMode: .straighten)
-        #expect(abs(result[.straighten, default: 0]) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.verticalPerspective, default: 0] - 10.0) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.horizontalPerspective, default: 0] - 5.0) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("他のモードは影響を受けない")
-    func anglesAfterResetOtherModesUnchanged() {
-        let initial: [StraightenMode: CGFloat] = [
-            .straighten: 0, .verticalPerspective: 20.0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.anglesAfterReset(
-            initial, resettingMode: .verticalPerspective
-        )
-        #expect(abs(result[.verticalPerspective, default: 0]) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.straighten, default: 0]) < AppConstants.floatingPointTolerance)
-    }
-
-    // MARK: - anglesAfterFullReset Tests
-
-    @Test("全モードがゼロにリセットされる")
-    func anglesAfterFullResetAllZero() {
-        let result = CropEditorToolbarView.anglesAfterFullReset()
-        for mode in StraightenMode.allCases {
-            #expect(abs(result[mode, default: 0]) < AppConstants.floatingPointTolerance)
-        }
-    }
-
-    @Test("全モードが含まれる")
-    func anglesAfterFullResetContainsAllModes() {
-        let result = CropEditorToolbarView.anglesAfterFullReset()
-        #expect(result.count == StraightenMode.allCases.count)
-    }
-
-    // MARK: - anglesAfterSliderChange Tests
-
-    @Test("現在のモードの角度のみ更新される")
-    func anglesAfterSliderChangeUpdatesCurrentMode() {
-        let initial: [StraightenMode: CGFloat] = [
-            .straighten: 0, .verticalPerspective: 0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.anglesAfterSliderChange(
-            initial, currentMode: .straighten, newAngle: 12.5
-        )
-        #expect(abs(result[.straighten, default: 0] - 12.5) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.verticalPerspective, default: 0]) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.horizontalPerspective, default: 0]) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("負の角度も正しく設定される")
-    func anglesAfterSliderChangeNegativeAngle() {
-        let initial: [StraightenMode: CGFloat] = [
-            .straighten: 0, .verticalPerspective: 5.0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.anglesAfterSliderChange(
-            initial, currentMode: .verticalPerspective, newAngle: -7.5
-        )
-        #expect(abs(result[.verticalPerspective, default: 0] - (-7.5)) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[.straighten, default: 0]) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("既存の角度を上書きする")
-    func anglesAfterSliderChangeOverwritesExisting() {
-        let initial: [StraightenMode: CGFloat] = [
-            .straighten: 10.0, .verticalPerspective: 0, .horizontalPerspective: 0
-        ]
-        let result = CropEditorToolbarView.anglesAfterSliderChange(
-            initial, currentMode: .straighten, newAngle: 20.0
-        )
-        #expect(abs(result[.straighten, default: 0] - 20.0) < AppConstants.floatingPointTolerance)
+    @MainActor @Test("角丸の連動を解除し、正方形に切り抜いた後にフリーへ戻しても枠を保つ")
+    func changeShapeAndAspectRatio() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 128, height: 64)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        let editor = CropEditorPanelController()
+        editor.show(image: image, near: window)
+        defer { editor.close() }
+        let toolbar = try #require(editor.toolbarView)
+        toolbar.setMode(.aspectRatio)
+        toolbar.layoutSubtreeIfNeeded()
+        let stacks = toolbar.subviews.flatMap(\.subviews).compactMap { $0 as? NSStackView }
+        let buttons = stacks.flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
+        try #require(buttons.first { $0.toolTip == L("crop_editor.shape_rounded_rect") }).performClick(nil)
+        try #require(buttons.first { $0.toolTip == L("crop_editor.corners_linked") }).performClick(nil)
+        let rounded = CropRect.full.with(shape: .roundedRectangle, cornerRadii: .defaultLinked, cornersLinked: false)
+        #expect(editor.currentCropRect == rounded)
+        try #require(buttons.first { $0.title == AspectRatioPreset.square.localizedName }).performClick(nil)
+        let square = rounded.with(x: 0.25, width: 0.5, aspectRatioPreset: AspectRatioPreset.square.rawValue)
+        #expect(editor.currentCropRect == square)
+        try #require(buttons.first { $0.title == AspectRatioPreset.free.localizedName }).performClick(nil)
+        #expect(editor.currentCropRect == rounded.with(x: 0.25, width: 0.5))
+        editor.undoTapped()
+        #expect(editor.currentCropRect == square)
+        editor.rotate90Tapped()
+        let rotated = editor.currentCropRect
+        #expect(rotated.width == 1)
+        #expect(rotated.height == 0.5)
+        #expect(editor.canvasView?.computeFinalCropRect().isEffectivelyEqual(to: rotated) == true)
     }
 
     // MARK: - StraightenMode Properties Tests
@@ -319,5 +259,75 @@ struct CropEditorInteractionTests {
         let expected = CropRect(x: -0.25, y: 0.125, width: 1, height: 1)
         #expect(commits == [expected])
         #expect(canvas.computeFinalCropRect() == expected)
+    }
+
+    @Test("角丸ハンドルの端をつかんでも移動量だけ半径を変える", arguments: [true, false])
+    func dragCornerRadius(linked: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        let initial = CropRect.full.with(shape: .roundedRectangle, cornerRadii: .uniform(0.25), cornersLinked: linked)
+        canvas.initializeFromCropRect(initial)
+        // 左上のハンドル中心は (40, 160)。中心の 4pt 左をつかみ、内側へ 20pt 動かす。
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 36, y: 160, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 46, y: 150, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 56, y: 140, in: window))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 56, y: 140, in: window))
+        let radii = linked ? CornerRadii.uniform(0.5) : initial.cornerRadii.with(topLeft: 0.5)
+        #expect(canvas.computeFinalCropRect() == initial.with(cornerRadii: radii))
+    }
+
+    @Test("右端を縮めると固定比率のときだけ高さも縮む", arguments: [true, false])
+    func resizeFromRight(locked: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        let preset = locked ? AspectRatioPreset.square.rawValue : nil
+        canvas.initializeFromCropRect(.full.with(aspectRatioPreset: .some(preset)))
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 180, y: 100, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 140, y: 100, in: window))
+        let preview = canvas.computeFinalCropRect()
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 140, y: 100, in: window))
+        #expect(preview.width == 0.75)
+        #expect(preview.height == (locked ? 0.75 : 1))
+        #expect(preview.x == 0)
+        #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: preview))
+    }
+
+    @Test("キャンセルとウィンドウを閉じる操作は編集を破棄し一度だけ通知する", arguments: [true, false])
+    func cancelEdit(closeWindow: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let initial = CropRect.full.with(straightenAngle: 7)
+        let editor = CropEditorPanelController(cropRect: initial)
+        let delegate = CropDelegate()
+        editor.delegate = delegate
+        editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64), near: window)
+        defer { editor.close() }
+        editor.flipTapped()
+        #expect(editor.currentCropRect != initial)
+        if closeWindow {
+            editor.panel?.close()
+        } else {
+            editor.cancelTapped()
+        }
+        editor.cancelTapped()
+        #expect(delegate.cancellations == [initial])
+        #expect(editor.panel == nil)
+        #expect(editor.currentCropRect == initial)
+    }
+
+    private final class CropDelegate: CropEditorPanelDelegate {
+        var cancellations: [CropRect] = []
+
+        func cropEditorDidCancel(_ editor: CropEditorPanelController) {
+            cancellations.append(editor.currentCropRect)
+        }
+
+        func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
+            Issue.record("キャンセル操作で確定が呼ばれた")
+            return true
+        }
     }
 }
