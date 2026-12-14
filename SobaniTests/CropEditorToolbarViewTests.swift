@@ -205,3 +205,92 @@ struct CropEditorToolbarViewTests {
         #expect(StraightenMode.allCases.count == 3)
     }
 }
+
+@Suite("クロップ編集の描画とマウス入力")
+@MainActor
+struct CropEditorInteractionTests {
+    private let frame = NSRect(x: 0, y: 0, width: 200, height: 200)
+
+    private func render(_ view: NSView) throws -> NSBitmapImageRep {
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(frame.width), pixelsHigh: Int(frame.height),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.cgContext.clear(view.bounds)
+        view.draw(view.bounds)
+        return bitmap
+    }
+
+    private func mouse(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+    }
+
+    @Test("クロップ枠の形状に応じて画像の外側だけを暗くする", arguments: CropShape.allCases)
+    func canvasOverlay(shape: CropShape) throws {
+        let canvas = CropEditorCanvasView(frame: frame)
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        canvas.initializeFromCropRect(CropRect(
+            x: 0.25, y: 0.25, width: 0.5, height: 0.5, shape: shape, cornerRadii: .uniform(1)
+        ))
+        let bitmap = try render(canvas)
+        let center = try #require(bitmap.colorAt(x: 100, y: 100)).redComponent
+        let outside = try #require(bitmap.colorAt(x: 8, y: 80)).redComponent
+        let corner = try #require(bitmap.colorAt(x: 30, y: 30)).redComponent
+        #expect(center > 0.9)
+        #expect(outside > 0)
+        #expect(outside < center - 0.2)
+        #expect(abs(corner - (shape == .rectangle ? center : outside)) < 0.05)
+    }
+
+    @Test("回転ダイヤルの針は角度の更新で時計回りに移動する")
+    func dialIndicator() throws {
+        let dial = RotationDialView(frame: frame)
+        let initial = try render(dial)
+        dial.angle = 90
+        let rotated = try render(dial)
+        #expect(try #require(initial.colorAt(x: 125, y: 100)).alphaComponent == 0)
+        #expect(try #require(rotated.colorAt(x: 125, y: 100)).alphaComponent > 0.8)
+    }
+
+    @Test("中心のクリックを無視し、ドラッグ角を5度刻みに吸着して一周させる")
+    func dialDragWrapsOnce() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let dial = RotationDialView(frame: frame)
+        window.contentView = dial
+        var changes: [CGFloat] = []
+        dial.onAngleChanged = { changes.append($0) }
+        dial.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window))
+        for positionX: CGFloat in [94, 93, 99, 101] {
+            dial.mouseDragged(with: try mouse(.leftMouseDragged, x: positionX, y: 175, in: window))
+        }
+        dial.mouseUp(with: try mouse(.leftMouseUp, x: 101, y: 175, in: window))
+        dial.mouseDragged(with: try mouse(.leftMouseDragged, x: 175, y: 100, in: window))
+        #expect(changes == [355, 0])
+        #expect(dial.angle == 0)
+    }
+
+    @Test("キャンバスをドラッグすると表示距離に応じてクロップ位置を一度確定する")
+    func panCommitsOnMouseUp() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        var commits: [CropRect] = []
+        canvas.onCropRectChanged = { commits.append($0) }
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 140, y: 80, in: window))
+        #expect(commits.isEmpty)
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 140, y: 80, in: window))
+        let expected = CropRect(x: -0.25, y: 0.125, width: 1, height: 1)
+        #expect(commits == [expected])
+        #expect(canvas.computeFinalCropRect() == expected)
+    }
+}
