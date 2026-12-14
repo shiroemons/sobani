@@ -72,8 +72,17 @@ extension AppDelegate {
     func restoreWindows(
         _ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current(), images: ImageManager = .shared
     ) {
-        let windows = states.map { createImageWindow(from: $0, in: images) }
-        let resolutions = zip(windows, states).map { $0.restore(from: $1, screens: screens) }
+        let windows = createImageWindows(from: states, in: images)
+        // 復元後の再編集は窓ごとに独立させ、同じ元画像と切り出し範囲の描画結果だけを共有する。
+        var rendered: [String: [CropRect: DraggableImageView]] = [:]
+        let resolutions = zip(windows, states).map { window, state in
+            let source = state.cropRect.flatMap { rendered[window.displayName]?[$0] }
+            let resolution = window.restore(from: state, screens: screens, reusingCropFrom: source)
+            if let crop = window.imageView.cropRect, source == nil {
+                rendered[window.displayName, default: [:]][crop] = window.imageView
+            }
+            return resolution
+        }
         zOrderedWindows = windows.reversed()
         applyZOrderToWindows()
         beginLaunchRestoration(windows: windows, savedStates: states, resolutions: resolutions, screens: screens)

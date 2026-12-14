@@ -4,14 +4,15 @@ import Cocoa
 
 extension AppDelegate {
 
-    /// WindowState から ImageWindow を生成・設定して返す共通ファクトリメソッド。
-    /// restore(from:) は呼び出さないため、呼び出し側で必要に応じて呼び出すこと。
-    /// - Parameters:
-    ///   - state: 復元元のウィンドウ状態
-    /// - Returns: 設定済みの ImageWindow（restore 前）
-    func createImageWindow(from state: WindowState, in manager: ImageManager = .shared) -> ImageWindow {
-        let resolved = Self.resolvedImage(named: state.imageName, in: manager)
-        return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId)
+    /// 1 回の復元中は、欠損時の代替画像も含めて同じ名前を一度だけ解決する。
+    func createImageWindows(from states: [WindowState], in manager: ImageManager = .shared) -> [ImageWindow] {
+        var sources: [String: (image: NSImage, displayName: String)] = [:]
+        return states.map { state in
+            let name = state.imageName
+            let resolved = sources[name] ?? Self.resolvedImage(named: name, in: manager)
+            sources[name] = resolved
+            return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId)
+        }
     }
 
     /// ウィンドウに表示する画像と表示名を画像名から決める。

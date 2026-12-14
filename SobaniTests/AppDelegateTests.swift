@@ -114,6 +114,38 @@ final class AppDelegateImageResolutionTests {
         #expect(resolved.image === imageManager.defaultImage())
     }
 
+    @Test func restoredWindowsShareMatchingCrops() throws {
+        let delegate = AppDelegate()
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100)
+        let name = try #require(imageManager.registerImage(image, name: "source.png"))
+        let other = try #require(imageManager.registerImage(image, name: "other.png"))
+        let crop = CropRect.full.with(shape: .circle)
+        let states = (1...4).map { index in
+            WindowState(
+                imageName: index == 3 ? other : name, originX: 100, originY: 100, width: 200, height: 200,
+                isFlippedHorizontally: index.isMultiple(of: 2), windowId: index,
+                cropRect: index == 2 ? crop.with(width: 0.5) : crop, isHidden: true
+            )
+        }
+        delegate.restoreWindows(states, images: imageManager)
+        defer {
+            delegate.teardownStatePersistenceObservers()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let windows = delegate.zOrderedWindows
+        try #require(windows.map(\.windowId) == [4, 3, 2, 1])
+        let rendered = try #require(windows[0].imageView.image)
+        #expect(windows[3].imageView.image === rendered)
+        #expect(windows[1].imageView.image !== rendered)
+        #expect(windows[2].imageView.image?.size.width == 50)
+        #expect(windows[0].imageView.isFlippedHorizontally)
+        #expect(!windows[3].imageView.isFlippedHorizontally)
+        windows[0].imageView.resetCrop()
+        #expect(windows[0].imageView.image !== rendered)
+        #expect(windows[3].imageView.image === rendered)
+        #expect(windows[3].imageView.savedCrop == crop)
+    }
+
     @Test func missingRotatedImageUsesVisibleDefaultInPreviewAndWindow() throws {
         let state = WindowState(
             imageName: UUID().uuidString, originX: -350, originY: 100, width: 100, height: 1000,
@@ -128,7 +160,7 @@ final class AppDelegateImageResolutionTests {
         #expect(thumbnails[0].image === thumbnails[1].image)
         let thumbnail = try #require(thumbnails[0].image)
         #expect(max(thumbnail.size.width, thumbnail.size.height) <= 96)
-        let window = delegate.createImageWindow(from: state)
+        let window = try #require(delegate.createImageWindows(from: [state]).first)
         defer { window.dismiss() }
         let result = try #require(window.restore(from: state, screens: screens))
         let preview = state.forDisplayedImage(named: AppConstants.defaultImageName).resolvedForRestore(on: screens)
