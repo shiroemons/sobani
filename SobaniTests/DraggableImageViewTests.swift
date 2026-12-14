@@ -55,11 +55,11 @@ struct DraggableImageViewTests {
 
     @Test("非精密スクロール（ホイール）のデルタは行単位として点に換算される")
     func scaleFactorNonPreciseUsesLineHeight() {
-        let wheel = DraggableImageView.scaleFactor(fromScrollDelta: 1, isPrecise: false)
-        let trackpad = DraggableImageView.scaleFactor(fromScrollDelta: 1, isPrecise: true)
+        let wheel = DraggableImageView.scaleFactor(fromScrollDelta: NSEvent.scrollPoints(1, isPrecise: false))
+        let trackpad = DraggableImageView.scaleFactor(fromScrollDelta: NSEvent.scrollPoints(1, isPrecise: true))
         #expect(wheel > trackpad)
         // 1 行 = 10pt
-        let tenPoints = DraggableImageView.scaleFactor(fromScrollDelta: 10, isPrecise: true)
+        let tenPoints = DraggableImageView.scaleFactor(fromScrollDelta: 10)
         #expect(abs(wheel - tenPoints) < AppConstants.floatingPointTolerance)
     }
 

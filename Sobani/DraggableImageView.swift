@@ -1,6 +1,20 @@
 import Cocoa
 import os.log
 
+extension NSEvent {
+    nonisolated static func scrollPoints(_ delta: CGFloat, isPrecise: Bool) -> CGFloat {
+        isPrecise ? delta : delta * AppConstants.scrollPointsPerLine
+    }
+
+    var verticalScrollPoints: CGFloat {
+        Self.scrollPoints(scrollingDeltaY, isPrecise: hasPreciseScrollingDeltas)
+    }
+
+    var verticalScrollLines: CGFloat {
+        verticalScrollPoints / AppConstants.scrollPointsPerLine
+    }
+}
+
 // MARK: - Draggable Image View
 
 @MainActor
@@ -159,16 +173,13 @@ final class DraggableImageView: NSImageView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let rawDelta = event.scrollingDeltaY
-        guard rawDelta.isFinite, !GeometryUtils.isApproximatelyZero(rawDelta) else { return }
+        let points = event.verticalScrollPoints
+        guard points.isFinite, !GeometryUtils.isApproximatelyZero(points) else { return }
         if let handler = scrollRotationHandler {
-            let adjustedDelta = event.hasPreciseScrollingDeltas
-                ? rawDelta
-                : rawDelta * AppConstants.scrollPointsPerLine
-            handler(adjustedDelta)
+            handler(points)
             return
         }
-        let scaleFactor = Self.scaleFactor(fromScrollDelta: rawDelta, isPrecise: event.hasPreciseScrollingDeltas)
+        let scaleFactor = Self.scaleFactor(fromScrollDelta: points)
         if event.modifierFlags.contains(.option) {
             for imageWindow in visibleImageWindows {
                 resizeWindow(
@@ -276,10 +287,9 @@ final class DraggableImageView: NSImageView {
     /// スクロールデルタからスケールファクターを計算する。
     ///
     /// 指数関数にすることで +δ と −δ の拡大縮小が打ち消し合い（往復しても大きさがずれない）、
-    /// 大きな負のデルタでも倍率が 0 以下にならない。非精密スクロールのデルタは行単位のため点に換算する。
-    nonisolated static func scaleFactor(fromScrollDelta delta: CGFloat, isPrecise: Bool = true) -> CGFloat {
-        let points = isPrecise ? delta : delta * AppConstants.scrollPointsPerLine
-        return exp(points * AppConstants.scrollScaleSensitivity)
+    /// 大きな負のデルタでも倍率が負にならない。
+    nonisolated static func scaleFactor(fromScrollDelta points: CGFloat) -> CGFloat {
+        exp(points * AppConstants.scrollScaleSensitivity)
     }
 
     /// リサイズ時のウィンドウフレームと画像ビューフレームを計算する（画像の中心を固定）

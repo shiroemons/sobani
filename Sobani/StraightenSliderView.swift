@@ -238,9 +238,7 @@ final class StraightenSliderView: NSView {
     override func scrollWheel(with event: NSEvent) {
         guard !isDragging else { return }
         stopInertia()
-        let lines = event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
-            : event.scrollingDeltaY
+        let lines = event.verticalScrollLines
         let delta = lines * AppConstants.straightenScrollSensitivity
         guard delta.isFinite, abs(delta) >= AppConstants.normalizedTolerance else { return }
         angle = CropGeometry.clampStraightenAngle(angle - delta)

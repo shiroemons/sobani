@@ -71,9 +71,7 @@ extension CropEditorCanvasView {
 
     override func scrollWheel(with event: NSEvent) {
         guard case .idle = dragState else { return }
-        let lines = event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
-            : event.scrollingDeltaY
+        let lines = event.verticalScrollLines
         guard lines.isFinite else { return }
         let oldZoom = imageZoom
         let range = CropGeometry.zoomRange(for: cropRect, maximum: Self.maxZoom)

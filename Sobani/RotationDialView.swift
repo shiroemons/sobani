@@ -96,11 +96,8 @@ final class RotationDialView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let rawDelta = event.scrollingDeltaY
-        guard rawDelta.isFinite, !GeometryUtils.isApproximatelyZero(rawDelta) else { return }
-        let delta = event.hasPreciseScrollingDeltas
-            ? rawDelta
-            : rawDelta * AppConstants.scrollPointsPerLine
+        let delta = event.verticalScrollPoints
+        guard delta.isFinite, !GeometryUtils.isApproximatelyZero(delta) else { return }
         let newAngle = GeometryUtils.normalizeAngle(angle + delta * scrollSensitivity)
         angle = newAngle
         onAngleChanged?(angle)
