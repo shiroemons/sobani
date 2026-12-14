@@ -54,6 +54,29 @@ import Testing
         #expect(regenerated.size == oldest.size)
     }
 
+    @Test func menuAndPresetShareTheCurrentDefaultThumbnail() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 1024, height: 512)
+        let name = try #require(manager.registerImage(image, name: "custom"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        try #require(manager.setCustomDefault(from: url))
+
+        let preview = try #require(CroppedImageHelper.defaultThumbnail(maxPixelSize: 256, in: manager))
+        #expect(preview.size == CGSize(width: 256, height: 128))
+        let state = WindowState(
+            imageName: AppConstants.defaultImageName, originX: 0, originY: 0, width: 100, height: 50, isFlippedHorizontally: false
+        )
+        let preset = CroppedImageHelper.previews(for: [state], maxPixelSize: 256, in: manager)
+        #expect(preset.first?.image === preview)
+
+        try #require(manager.resetCustomDefault())
+        let restored = try #require(CroppedImageHelper.defaultThumbnail(maxPixelSize: 256, in: manager))
+        #expect(restored !== preview)
+        #expect(max(restored.size.width, restored.size.height) <= 256)
+    }
+
     @Test func missingImageDropsCropWhileCustomDefaultRetainsItsOwnCrop() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)

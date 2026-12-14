@@ -51,7 +51,7 @@ final class ImagePreviewPanel {
     }
 
     /// 表示中のメニューの横（入らなければ反対側）に画像のプレビューを出す。
-    func show(image: NSImage) {
+    private func show(image: NSImage, mouseLocation: NSPoint, mouseScreen: NSScreen?) {
         let (panelSize, imageFrame) = Self.calculatePanelFrames(imageSize: image.size)
 
         NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -60,7 +60,7 @@ final class ImagePreviewPanel {
         imageView.image = image
         imageView.frame = imageFrame
 
-        let panelOrigin = calculatePosition(panelSize: panelSize)
+        let panelOrigin = calculatePosition(panelSize: panelSize, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
 
         panel.setFrame(
             NSRect(origin: panelOrigin, size: panelSize),
@@ -160,40 +160,27 @@ final class ImagePreviewPanel {
         return (panelSize, imageFrame)
     }
 
-    /// ウィンドウフレーム情報からメニューウィンドウをフィルタリング
-    nonisolated static func filterMenuWindowFrames(
-        frames: [(frame: NSRect, level: Int)],
+    nonisolated static func menuWindowBounds(
+        frames: some Sequence<(frame: NSRect, level: Int)>,
         menuLevel: Int,
         minWidth: CGFloat = AppConstants.menuWindowMinWidth
-    ) -> [NSRect] {
-        return frames
-            .filter { $0.level >= menuLevel && $0.frame.width > minWidth }
-            .map { $0.frame }
-    }
-
-    /// メニューウィンドウフレーム群の境界
-    /// （右端最大値と左端最小値）を計算
-    nonisolated static func menuWindowBounds(frames: [NSRect])
-        -> (rightmostX: CGFloat, leftmostX: CGFloat)? {
-        guard let rightmostX = frames.map({ $0.maxX }).max(),
-              let leftmostX = frames.map({ $0.minX }).min() else {
-            return nil
+    ) -> (rightmostX: CGFloat, leftmostX: CGFloat)? {
+        var bounds = NSRect.null
+        for (frame, level) in frames where level >= menuLevel && frame.width > minWidth {
+            bounds = bounds.union(frame)
         }
-        return (rightmostX, leftmostX)
+        guard !bounds.isNull else { return nil }
+        return (bounds.maxX, bounds.minX)
     }
 
     // MARK: - Private
 
-    private func calculatePosition(panelSize: NSSize) -> NSPoint {
-        let visibleWindows = NSApp.windows.filter { $0 !== panel && $0.isVisible }
-        let menuFrames = Self.filterMenuWindowFrames(
+    private func calculatePosition(panelSize: NSSize, mouseLocation: NSPoint, mouseScreen: NSScreen?) -> NSPoint {
+        let visibleWindows = NSApp.windows.lazy.filter { [panel] in $0 !== panel && $0.isVisible }
+        guard let bounds = Self.menuWindowBounds(
             frames: visibleWindows.map { (frame: $0.frame, level: $0.level.rawValue) },
             menuLevel: Int(CGWindowLevelForKey(.popUpMenuWindow))
-        )
-
-        let mouseLocation = NSEvent.mouseLocation
-        let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
-        guard let bounds = Self.menuWindowBounds(frames: menuFrames) else {
+        ) else {
             return Self.fallbackPosition(
                 mouseLocation: mouseLocation, panelSize: panelSize,
                 visibleFrame: (mouseScreen ?? NSScreen.main)?.visibleFrame
@@ -227,27 +214,19 @@ extension ImagePreviewPanel {
         registeredImageActions: Set<Selector>,
         defaultImageActions: Set<Selector>
     ) {
-        if let item,
-           let name = item.representedObject as? String,
-           let action = item.action,
-           registeredImageActions.contains(action) {
-            let hoverScreen = NSScreen.screen(containingPoint: NSEvent.mouseLocation) ?? NSScreen.main
-            let maxPx = AppConstants.previewMaxDimension * (hoverScreen?.backingScaleFactor ?? 2)
-            if let image = ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPx) {
-                show(image: image)
-            } else {
-                hide()
-            }
-        } else if let item,
-                  let action = item.action,
-                  defaultImageActions.contains(action) {
-            if let image = ImageManager.shared.defaultImage() {
-                show(image: image)
-            } else {
-                hide()
-            }
+        guard let item, let action = item.action else { return hide() }
+        let name = registeredImageActions.contains(action) ? item.representedObject as? String : nil
+        guard name != nil || defaultImageActions.contains(action) else { return hide() }
+
+        let mouseLocation = NSEvent.mouseLocation
+        let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
+        let maxPixels = AppConstants.previewMaxDimension * ((mouseScreen ?? NSScreen.main)?.backingScaleFactor ?? 2)
+        let image = if let name {
+            ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixels)
         } else {
-            hide()
+            CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixels)
         }
+        guard let image else { return hide() }
+        show(image: image, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
     }
 }

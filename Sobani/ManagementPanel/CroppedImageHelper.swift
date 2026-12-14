@@ -106,6 +106,13 @@ enum CroppedImageHelper {
         return results
     }
 
+    static func defaultThumbnail(maxPixelSize: CGFloat, in manager: ImageManager = .shared) -> NSImage? {
+        fullPreview(
+            file: manager.customDefaultURL.flatMap(ImageManager.ImageFile.init),
+            displayName: AppConstants.defaultImageName, maxPixelSize: maxPixelSize, in: manager
+        ).image
+    }
+
     private static func fullPreview(
         file: ImageManager.ImageFile?, displayName: String, maxPixelSize: CGFloat, in manager: ImageManager
     ) -> Preview {

@@ -267,61 +267,51 @@ struct ImagePreviewPanelTests {
         #expect(abs(result.imageFrame.size.height - 30) < AppConstants.floatingPointTolerance)
     }
 
-    // MARK: - filterMenuWindowFrames Tests
+    // MARK: - menuWindowBounds Tests
 
     /// レベルとサイズでフィルタリングされることを検証
     @Test("レベルとサイズでフィルタリング")
-    func filterMenuWindowFramesBasic() {
+    func menuWindowBoundsIgnoresNarrowAndLowerWindows() throws {
         let frames: [(frame: NSRect, level: Int)] = [
             (frame: NSRect(x: 0, y: 0, width: 200, height: 300), level: 100),
-            (frame: NSRect(x: 100, y: 0, width: 50, height: 300), level: 100),  // 幅不足
-            (frame: NSRect(x: 200, y: 0, width: 200, height: 300), level: 50),   // レベル不足
+            (frame: NSRect(x: -100, y: 0, width: 50, height: 300), level: 100),
+            (frame: NSRect(x: 600, y: 0, width: 200, height: 300), level: 50),
             (frame: NSRect(x: 300, y: 0, width: 200, height: 300), level: 150),
         ]
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: frames, menuLevel: 100, minWidth: 60
-        )
-        #expect(result.count == 2)
-        #expect(abs(result[0].origin.x - 0) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[1].origin.x - 300) < AppConstants.floatingPointTolerance)
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60))
+        #expect(result.leftmostX == 0)
+        #expect(result.rightmostX == 500)
     }
 
-    /// 空配列を渡すと空配列が返されることを検証
-    @Test("空配列→空配列")
-    func filterMenuWindowFramesEmpty() {
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: [], menuLevel: 100, minWidth: 60
-        )
-        #expect(result.isEmpty)
+    @Test("最小幅と等しいウィンドウは除外")
+    func menuWindowBoundsExcludesExactMinimumWidth() {
+        let frames = [(frame: NSRect(x: -100, y: 0, width: 60, height: 300), level: 100)]
+        #expect(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60) == nil)
     }
 
     /// すべてフィルタアウトされる場合を検証
     @Test("すべてフィルタアウト")
-    func filterMenuWindowFramesAllFiltered() {
+    func menuWindowBoundsAllFiltered() {
         let frames: [(frame: NSRect, level: Int)] = [
             (frame: NSRect(x: 0, y: 0, width: 10, height: 300), level: 100),  // 幅不足
             (frame: NSRect(x: 0, y: 0, width: 200, height: 300), level: 10),  // レベル不足
         ]
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: frames, menuLevel: 100, minWidth: 60
-        )
-        #expect(result.isEmpty)
+        let result = ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60)
+        #expect(result == nil)
     }
-
-    // MARK: - menuWindowBounds Tests
 
     /// 空配列で nil が返されることを検証
     @Test("空配列→nil")
     func menuWindowBoundsEmpty() {
-        let result = ImagePreviewPanel.menuWindowBounds(frames: [])
+        let result = ImagePreviewPanel.menuWindowBounds(frames: [], menuLevel: 100)
         #expect(result == nil)
     }
 
     /// 1フレームの境界計算を検証
     @Test("1フレームの境界計算")
     func menuWindowBoundsSingleFrame() throws {
-        let frames = [NSRect(x: 100, y: 200, width: 300, height: 400)]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
+        let frames = [(frame: NSRect(x: 100, y: 200, width: 300, height: 400), level: 100)]
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100))
         #expect(abs(result.rightmostX - 400) < AppConstants.floatingPointTolerance)
         #expect(abs(result.leftmostX - 100) < AppConstants.floatingPointTolerance)
     }
@@ -334,7 +324,7 @@ struct ImagePreviewPanelTests {
             NSRect(x: 100, y: 0, width: 400, height: 100),  // minX=100, maxX=500
             NSRect(x: 30, y: 0, width: 100, height: 100),   // minX=30, maxX=130
         ]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames.lazy.map { (frame: $0, level: 100) }, menuLevel: 100))
         #expect(abs(result.rightmostX - 500) < AppConstants.floatingPointTolerance)
         #expect(abs(result.leftmostX - 30) < AppConstants.floatingPointTolerance)
     }
@@ -346,7 +336,7 @@ struct ImagePreviewPanelTests {
             NSRect(x: 100, y: 0, width: 200, height: 100),  // minX=100, maxX=300
             NSRect(x: 100, y: 0, width: 200, height: 100),  // 同一フレーム
         ]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames.lazy.map { (frame: $0, level: 100) }, menuLevel: 100))
         #expect(abs(result.rightmostX - 300) < AppConstants.floatingPointTolerance)
         #expect(abs(result.leftmostX - 100) < AppConstants.floatingPointTolerance)
     }
