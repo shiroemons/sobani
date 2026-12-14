@@ -113,7 +113,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     /// パネルを生成して `window` の横に表示する。
     ///
     /// コントローラーは表示ごとに作り直す前提（`ImageWindow.showAdjustmentPanel` 参照）。
-    /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` / `updateMonitor` で行う。
+    /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` で行う。
     func show(near window: NSWindow, state: AdjustmentPanelState) {
         imageWindow = window
         NotificationCenter.default.addObserver(

@@ -336,6 +336,18 @@ struct ImageWindowNotificationTests {
         }
     }
 
+    @Test func equivalentRotationDoesNotNotifyAgain() {
+        let window = ImageWindow(image: NSImage(size: NSSize(width: 40, height: 20)))
+        defer { window.dismiss() }
+        let capture = NotificationCapture()
+        let observer = observeStateChanges(of: window, into: capture)
+        defer { NotificationCenter.default.removeObserver(observer) }
+        window.applyRotation(45)
+        window.applyRotation(405)
+        window.applyRotation(-315)
+        #expect(capture.triggers == [AppConstants.SnapshotTrigger.rotation.rawValue])
+    }
+
     @Test func backgroundRemovalBlocksCropEditor() {
         let window = ImageWindow(image: NSImage(size: NSSize(width: 10, height: 10)))
         window.isRemovingBackground = true

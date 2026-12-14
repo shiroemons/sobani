@@ -3,8 +3,52 @@ import Foundation
 import Testing
 @testable import Sobani
 
-/// AdjustmentPanelController の静的ヘルパーメソッドと状態初期化を検証するテスト
 @Suite @MainActor struct AdjustmentPanelControllerTests {
+
+    @Test func editsKeepThePanelInSyncWithTheUnrotatedImage() throws {
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 200, height: 100)))
+        defer { window.dismiss() }
+        window.showAdjustmentPanel()
+        let panel = try #require(window.adjustmentPanelController)
+        let xField = try #require(panel.xField)
+        let yField = try #require(panel.yField)
+        let width = try #require(panel.wField)
+        let height = try #require(panel.hField)
+        let screen = try #require(panel.currentScreen)
+        window.rotationPanel(panel, didChangeAngle: -90)
+        #expect(window.imageView.rotationAngle == 270)
+
+        xField.stringValue = "100"
+        panel.xFieldChanged(xField)
+        yField.stringValue = "120"
+        panel.yFieldChanged(yField)
+        let origin = CGPoint(x: screen.frame.minX + 100, y: screen.frame.minY + 120)
+        #expect(window.imageFrameInScreen.origin == origin)
+        width.stringValue = "400"
+        panel.wFieldChanged(width)
+        #expect(height.stringValue == "200")
+        #expect(panel.currentPosition == window.imageFrameInScreen.origin)
+        height.stringValue = "150"
+        panel.hFieldChanged(height)
+        #expect(window.imageFrameInScreen.size == CGSize(width: 300, height: 150))
+        #expect(width.stringValue == "300")
+        width.stringValue = "-1"
+        panel.wFieldChanged(width)
+        height.stringValue = "nan"
+        panel.hFieldChanged(height)
+        #expect(width.stringValue == "300" && height.stringValue == "150")
+
+        panel.resetPositionAndSize()
+        #expect(window.imageView.rotationAngle == 270)
+        #expect(panel.currentPosition == window.imageFrameInScreen.origin)
+        #expect(panel.currentSize == window.imageFrameInScreen.size)
+        window.rotationPanelDidReset(panel)
+        #expect(window.imageView.rotationAngle == 0)
+        window.hideThisWindow()
+        #expect(!panel.isVisible)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(window.imageView.scrollRotationHandler == nil)
+    }
 
     @Test func positionInputReformatsEvenWhenWindowDoesNotMove() throws {
         let controller = AdjustmentPanelController()

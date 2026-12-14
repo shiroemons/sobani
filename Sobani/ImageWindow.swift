@@ -192,7 +192,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             near: window,
             state: AdjustmentPanelState(
                 angle: imageView.rotationAngle,
-                position: currentImageOrigin(),
+                position: imageFrameInScreen.origin,
                 size: imageView.frame.size,
                 aspectRatio: imageView.aspectRatio
             )
@@ -209,8 +209,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         ) { @Sendable [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.adjustmentPanelController?.updatePosition(self.currentImageOrigin())
-                self.adjustmentPanelController?.updateMonitor(self.window)
+                self.adjustmentPanelController?.updatePosition(of: self)
             }
         }
     }
@@ -238,7 +237,9 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     func applyRotation(_ angle: CGFloat) {
         // NaN/無限大はフレームや CALayer を壊し、JSON 保存も失敗させるため無視する
         guard angle.isFinite else { return }
-        imageView.rotationAngle = GeometryUtils.normalizeAngle(angle)
+        let normalized = GeometryUtils.normalizeAngle(angle)
+        guard normalized != imageView.rotationAngle else { return }
+        imageView.rotationAngle = normalized
         adjustWindowForRotation()
         notifyStateDidChange(.rotation)
     }
@@ -262,6 +263,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         window.setFrame(frames.windowFrame, display: false)
         imageView.frame = frames.imageViewFrame
         imageView.needsLayout = true
+        // 窓の移動通知が来ない微小な変更でも、画像の原点は変わりうる。
+        adjustmentPanelController?.updatePosition(of: self)
         syncAdjustmentPanelSize()
     }
 
@@ -361,8 +364,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         imageView.resetCrop()
         imageView.rotationAngle = 0
         resetPositionAndSize()
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
-        adjustmentPanelController?.updateMonitor(window)
         isApplyingState = false
         notifyStateDidChange(.reset)
     }
@@ -562,14 +563,13 @@ extension ImageWindow: AdjustmentPanelDelegate {
 
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangeSize size: CGSize) {
         adjustWindowForRotation(imageSize: size)
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
         notifyStateDidChange(.size)
     }
 
     func adjustmentPanel(_ panel: AdjustmentPanelController, didSelectMonitor screen: NSScreen) {
         // 元のディスプレイ上の相対位置を保って移し、移動先の可視領域に収める
         let newImageOrigin = ScreenRestorationUtils.computeRestoredOrigin(
-            savedOrigin: currentImageOrigin(),
+            savedOrigin: imageFrameInScreen.origin,
             oldScreenFrame: NSScreen.screen(containing: window.frame)?.frame,
             currentScreenFrame: screen.frame
         )
@@ -577,22 +577,15 @@ extension ImageWindow: AdjustmentPanelDelegate {
         window.setFrameOrigin(ScreenRestorationUtils.clampOrigin(
             window.frame.origin, windowSize: window.frame.size, to: screen.visibleFrame
         ))
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
+        panel.updatePosition(of: self)
         notifyStateDidChange(.position)
     }
 
     func adjustmentPanelDidResetPositionAndSize(_ panel: AdjustmentPanelController) {
         // パネルの「リセット」は位置・サイズのみ。クロップ・反転・回転などは保つ
         resetPositionAndSize()
-        panel.updatePosition(currentImageOrigin())
-        panel.updateMonitor(window)
         notifyStateDidChange(.position)
         notifyStateDidChange(.size)
-    }
-
-    // MARK: Helpers
-    private func currentImageOrigin() -> CGPoint {
-        imageFrameInScreen.origin
     }
 }
 

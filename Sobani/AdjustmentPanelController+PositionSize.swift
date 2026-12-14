@@ -204,11 +204,6 @@ extension AdjustmentPanelController {
 
     // MARK: Public Update Methods
 
-    func updatePosition(_ position: CGPoint) {
-        currentPosition = position
-        updatePositionFields()
-    }
-
     /// サイズと縦横比を更新する。クロップや画像変更で縦横比が変わるため、W/H 入力の換算にも反映する。
     func updateSize(_ size: CGSize, aspectRatio: CGFloat) {
         currentSize = size
@@ -220,13 +215,17 @@ extension AdjustmentPanelController {
     ///
     /// ドラッグ中は移動のたびに呼ばれるため、ポップアップの作り直しは
     /// ディスプレイが変わったとき（または接続数が変わったとき）だけ行う。
-    func updateMonitor(_ window: NSWindow) {
-        let screen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
+    func updatePosition(of imageWindow: ImageWindow) {
+        let position = imageWindow.imageFrameInScreen.origin
+        let screen = NSScreen.screen(containing: imageWindow.window.frame) ?? NSScreen.main
         if screen != currentScreen || monitorPopup?.numberOfItems != NSScreen.screens.count {
             currentScreen = screen
             populateMonitorPopup()
             updateResolutionLabel()
+        } else if currentPosition == position {
+            return
         }
+        currentPosition = position
         updatePositionFields()
     }
 
