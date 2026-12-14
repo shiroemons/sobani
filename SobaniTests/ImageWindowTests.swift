@@ -258,11 +258,12 @@ struct ImageWindowNotificationTests {
             try? FileManager.default.removeItem(at: directory)
         }
         let menu = try #require(window.imageView.menu)
+        #expect(menu.numberOfItems == 0)
+        window.toggleFlip()
+        window.menuNeedsUpdate(menu)
         let change = try #require(menu.item(withMenuTag: .changeImageSubmenu)?.submenu)
         let add = try #require(menu.item(withMenuTag: .addNewWindowSubmenu)?.submenu)
         let other = try #require(menu.item(withMenuTag: .otherSubmenu)?.submenu)
-        window.toggleFlip()
-        window.menuNeedsUpdate(menu)
         #expect(menu.item(withMenuTag: .flipContext)?.state == .on)
         #expect([change, add, other].allSatisfy { $0.delegate === window && $0.items.isEmpty })
 
@@ -279,6 +280,10 @@ struct ImageWindowNotificationTests {
 
         window.applyRotation(45)
         window.applyOpacity(0.5)
+        window.menuNeedsUpdate(menu)
+        let container = try #require(menu.item(withMenuTag: .opacitySliderContext)?.view)
+        #expect(SliderMenuItemFactory.slider(in: container)?.doubleValue == 0.5)
+        #expect(menu.item(withMenuTag: .otherSubmenu)?.submenu === other)
         try #require(window.imageView.applyCrop(.full.with(shape: .circle)))
         window.updateContextSubmenu(other, in: manager)
         #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == true)

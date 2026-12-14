@@ -7,7 +7,10 @@ extension ImageWindow {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
+        imageView.menu = menu
+    }
 
+    private func populateContextMenu(_ menu: NSMenu) {
         let registeredItem = NSMenuItem(title: L("image.change"), action: nil, keyEquivalent: "")
         registeredItem.tag = MenuItemTag.changeImageSubmenu.rawValue
         registeredItem.submenu = NSMenu()
@@ -72,7 +75,6 @@ extension ImageWindow {
         quitWithoutSavingItem.target = self
         quitWithoutSavingItem.image = SFSymbolUtils.icon("power")
         menu.addItem(quitWithoutSavingItem)
-        imageView.menu = menu
     }
 
     private func buildOpacitySliderMenuItem() -> NSMenuItem {
@@ -103,7 +105,12 @@ extension ImageWindow {
             updateContextSubmenu(menu)
             return
         }
-        updateTopLevelMenuTitles(menu)
+        // 復元時にすべての窓でスライダーの描画用ビューを確保しない。
+        if menu.numberOfItems == 0 {
+            populateContextMenu(menu)
+        } else {
+            updateTopLevelMenuTitles(menu)
+        }
 
         if let flipItem = menu.item(withMenuTag: .flipContext) {
             flipItem.state = imageView.isFlippedHorizontally ? .on : .off
