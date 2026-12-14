@@ -153,17 +153,26 @@ struct WindowListView: View {
 
 struct ImagePickerHover {
     private(set) var name: String?
+    private(set) var preview: NSImage?
 
-    mutating func update(_ image: String, isHovered: Bool) {
+    mutating func update(_ image: String, isHovered: Bool, load: (String) -> NSImage?) {
         if isHovered {
+            guard name != image else { return }
             name = image
+            preview = load(image)
         } else if name == image {
             clear()
         }
     }
 
+    mutating func refresh(changedNames: Set<String>, load: (String) -> NSImage?) {
+        guard let name, changedNames.contains(name) else { return }
+        preview = load(name)
+    }
+
     mutating func clear() {
         name = nil
+        preview = nil
     }
 }
 
@@ -209,6 +218,13 @@ private struct RegisteredImagePicker: View {
             height: AppConstants.managementImagePickerPopoverHeight
         )
         .onDisappear { hover.clear() }
+        .onChange(of: viewModel.isPanelVisible) { _, visible in
+            if !visible { hover.clear() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
+            guard let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
+            hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
+        }
     }
 
     private var imageList: some View {
@@ -230,8 +246,8 @@ private struct RegisteredImagePicker: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hover.update(name, isHovered: $0) }
-                    .onDisappear { hover.update(name, isHovered: false) }
+                    .onHover { hover.update(name, isHovered: $0, load: viewModel.registeredImagePreview) }
+                    .onDisappear { hover.update(name, isHovered: false, load: viewModel.registeredImagePreview) }
                 }
             }
             .padding(4)
@@ -241,7 +257,7 @@ private struct RegisteredImagePicker: View {
 
     @ViewBuilder
     private var preview: some View {
-        if let name = hover.name, let image = viewModel.registeredImagePreview(name: name) {
+        if let image = hover.preview {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFit()

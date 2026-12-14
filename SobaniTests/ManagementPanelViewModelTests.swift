@@ -5,18 +5,32 @@ import SwiftUI
 import Testing
 @testable import Sobani
 
-@Suite struct ImagePickerHoverTests {
-    @Test func dismissClearsPreviewAndLateExitKeepsNewSelection() {
+@Suite @MainActor struct ImagePickerHoverTests {
+    @Test func previewReloadsOnlyForNewSelectionOrChangedImage() {
         var hover = ImagePickerHover()
-        hover.update("A", isHovered: true)
-        hover.update("B", isHovered: true)
-        hover.update("A", isHovered: false)
+        var requests: [String] = []
+        func load(_ name: String) -> NSImage? {
+            requests.append(name)
+            return NSImage(size: CGSize(width: 1, height: 1))
+        }
+        hover.update("A", isHovered: true, load: load)
+        hover.update("B", isHovered: true, load: load)
+        hover.update("A", isHovered: false, load: load)
+        hover.update("B", isHovered: true, load: load)
+        hover.refresh(changedNames: ["A"], load: load)
         #expect(hover.name == "B")
+        #expect(requests == ["A", "B"])
+        let previous = hover.preview
+        hover.refresh(changedNames: ["B"], load: load)
+        #expect(requests == ["A", "B", "B"])
+        #expect(hover.preview !== previous)
         hover.clear()
         #expect(hover.name == nil)
-        hover.update("A", isHovered: true)
-        hover.update("A", isHovered: false)
+        #expect(hover.preview == nil)
+        hover.update("A", isHovered: true, load: load)
+        hover.update("A", isHovered: false, load: load)
         #expect(hover.name == nil)
+        #expect(hover.preview == nil)
     }
 }
 
