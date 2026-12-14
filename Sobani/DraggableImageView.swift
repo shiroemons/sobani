@@ -463,10 +463,11 @@ extension DraggableImageView {
               imagePoint.x >= 0, imagePoint.y >= 0,
               imageSize.width.isFinite, imageSize.height.isFinite,
               imageSize.width > 0, imageSize.height > 0 else { return nil }
-        let pixelX = Int(imagePoint.x * CGFloat(mask.width) / imageSize.width)
-        let pixelY = Int(imagePoint.y * CGFloat(mask.height) / imageSize.height)
-        guard pixelX >= 0, pixelX < mask.width,
-              pixelY >= 0, pixelY < mask.height else { return nil }
+        // Y 軸を反転するため、表示矩形の下端はちょうど imageSize.height になる。
+        guard imagePoint.x < imageSize.width, imagePoint.y <= imageSize.height,
+              mask.width > 0, mask.height > 0 else { return nil }
+        let pixelX = min(Int(imagePoint.x / imageSize.width * CGFloat(mask.width)), mask.width - 1)
+        let pixelY = min(Int(imagePoint.y / imageSize.height * CGFloat(mask.height)), mask.height - 1)
         return pixelY * mask.width + pixelX
     }
 

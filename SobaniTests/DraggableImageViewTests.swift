@@ -462,6 +462,14 @@ struct DraggableImageViewHitTestTests {
         #expect(idx == 10 * 10 - 1)
     }
 
+    @Test func lowerBoundaryUsesLastMaskRow() throws {
+        let size = CGSize(width: 10, height: 10)
+        let point = try #require(DraggableImageView.imagePointFromViewPoint(
+            viewPoint: CGPoint(x: 2, y: 0), viewSize: size, imageSize: size, rotationDegrees: 0, isFlipped: false))
+        #expect(DraggableImageView.alphaMaskPixelIndex(imagePoint: point, imageSize: size, mask: mask10x10) == 92)
+        #expect(DraggableImageView.alphaMaskPixelIndex(imagePoint: CGPoint(x: 2, y: 11), imageSize: size, mask: mask10x10) == nil)
+    }
+
     @Test("負のx座標 → nil")
     func alphaMaskPixelIndexNegativeX() {
         let result = DraggableImageView.alphaMaskPixelIndex(
