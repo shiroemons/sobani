@@ -75,7 +75,7 @@ struct WindowDetailView: View {
     private func infoSection(_ windowInfo: ManagementPanelViewModel.WindowInfo) -> some View {
         DetailInfoLabels(
             name: windowInfo.displayName,
-            number: "#\(windowInfo.windowId)",
+            number: "ID \(windowInfo.windowId)",
             detail: windowInfo.subtitle
         )
     }

@@ -45,12 +45,12 @@ extension AppDelegate {
         // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
         let hiddenCount = areWindowsHidden ? 0 : zOrderedWindows.filter(\.isHidden).count
         let countTitle = MenuStateUtils.formatWindowCountText(
-            count: zOrderedWindows.count,
+            count: zOrderedWindows.count - hiddenCount,
             isHidden: areWindowsHidden,
             showingFormat: L("status.showing_count"),
             hiddenFormat: L("status.hidden_window_count"),
             badges: [
-                StatusBadge(value: ghostCount, format: L("status.ghost_count")),
+                StatusBadge(value: zOrderedWindows.filter { !$0.isHidden && $0.isGhostMode }.count, format: L("status.ghost_count")),
                 StatusBadge(value: hiddenCount, format: L("status.hidden_count"))
             ]
         )

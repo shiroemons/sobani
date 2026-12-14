@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 import os.log
 
 // MARK: - Layout Preset
@@ -9,11 +10,23 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     let createdAt: Date
     let states: [WindowState]
 
-    // Migration: existing files without id get one auto-generated
+    /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
+    var frontToBackStates: [WindowState] { Array(states.reversed()) }
+
+    // 旧形式のファイルも読み込むたびに選択やサムネイルの識別子が変わらないようにする。
+    private static func legacyID(name: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(name.utf8)))
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.name = try container.decode(String.self, forKey: .name)
+        let name = try container.decode(String.self, forKey: .name)
+        self.name = name
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? Self.legacyID(name: name)
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.states = try container.decode([WindowState].self, forKey: .states)
     }

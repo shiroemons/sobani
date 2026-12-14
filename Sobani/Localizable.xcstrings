@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "layout.front_position": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "前面から%d番目" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Position from front: %d" } }
+      }
+    },
     "registered_images.delete_usage": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "「%1$@」を削除しますか？ 使用中のウィンドウは%2$d枚、参照するレイアウトは%3$d件です。削除後はデフォルト画像が表示されます。再登録すると同名の画像が使われます。" } },

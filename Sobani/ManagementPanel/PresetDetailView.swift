@@ -2,12 +2,12 @@ import SwiftUI
 
 struct PresetDetailView: View {
     let viewModel: ManagementPanelViewModel
-    let preset: LayoutPreset
+    let states: [WindowState]
     let selectedIndex: Int?
 
     var body: some View {
-        if let index = selectedIndex, index < preset.states.count {
-            let state = preset.states[index]
+        if let index = selectedIndex, states.indices.contains(index) {
+            let state = states[index]
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     previewSection(state: state)
@@ -45,7 +45,7 @@ struct PresetDetailView: View {
     private func infoSection(state: WindowState, index: Int) -> some View {
         DetailInfoLabels(
             name: state.imageName,
-            number: "#\(index + 1)",
+            number: String(format: L("layout.front_position"), index + 1),
             detail: FormatUtils.formatDimensions(width: state.width, height: state.height)
         )
     }

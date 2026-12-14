@@ -302,6 +302,7 @@ final class ManagementPanelViewModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.languageRefreshId = UUID()
+                self?.requestRefresh()
             }
         }
         // 画面復元などのプログラムによる移動・リサイズは状態変更通知を伴わないため、NSWindow の通知も監視する

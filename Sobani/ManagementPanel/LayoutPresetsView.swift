@@ -256,6 +256,7 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
+        let states = preset.frontToBackStates
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
@@ -281,7 +282,7 @@ extension LayoutPresetsView {
 
             // Minimap
             PresetMinimapView(
-                states: preset.states,
+                states: states,
                 images: presetImages,
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
@@ -294,11 +295,11 @@ extension LayoutPresetsView {
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(preset: preset)
+                presetWindowList(preset: preset, states: states)
                     .splitPanelFrame()
                 PresetDetailView(
                     viewModel: viewModel,
-                    preset: preset,
+                    states: states,
                     selectedIndex: selectedPresetWindowIndex
                 )
                 .splitPanelFrame()
@@ -307,9 +308,9 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(preset: LayoutPreset) -> some View {
+    private func presetWindowList(preset: LayoutPreset, states: [WindowState]) -> some View {
         List(selection: $selectedPresetWindowIndex) {
-            ForEach(Array(preset.states.enumerated()), id: \.offset) { index, state in
+            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
                 HStack(spacing: 8) {
                     RoundedThumbnail(image: thumbnail(for: preset, at: index), iconFont: .caption2)
 
@@ -363,9 +364,7 @@ extension LayoutPresetsView {
             if latest != selected {
                 selectedPreset = latest
             }
-            if let latest, let idx = selectedPresetWindowIndex, !latest.states.indices.contains(idx) {
-                selectedPresetWindowIndex = nil
-            } else if latest == nil {
+            if latest?.states != selected.states {
                 selectedPresetWindowIndex = nil
             }
         }
@@ -387,7 +386,7 @@ extension LayoutPresetsView {
         // 古いファイルの削除に失敗したリネームなどで同じ ID のプリセットが並ぶことがあるため、重複キーは先勝ちにする
         presetThumbnails = Dictionary(
             presets.map { preset in
-                (preset.id, preset.states.map { viewModel.croppedPreviewImage(for: $0) })
+                (preset.id, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
             },
             uniquingKeysWith: { first, _ in first }
         )

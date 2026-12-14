@@ -48,6 +48,22 @@ import Testing
 
     // MARK: - Multiple States Tests
 
+    @Test func frontToBackPresentationPreservesStorageOrderWithLegacyIDs() throws {
+        let states = ["C", "B", "A"].map { makeState(imageName: $0) }
+        #expect(presetManager.savePreset(name: "Layers", states: states))
+        let preset = try #require(presetManager.loadPreset(named: "Layers"))
+        #expect(preset.frontToBackStates.map(\.imageName) == ["A", "B", "C"])
+        #expect(preset.states == states)
+    }
+
+    @Test func legacyPresetRetainsIDAcrossLoads() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        let json = #"{"name":"Legacy","createdAt":"2026-01-01T00:00:00Z","states":[]}"#
+        try Data(json.utf8).write(to: directory.appendingPathComponent("Legacy.json"))
+        let preset = try #require(presetManager.loadPreset(named: "Legacy"))
+        #expect(presetManager.loadPresets().first?.id == preset.id)
+    }
+
     @Test func countsEachReferencingLayoutOnce() {
         let image = makeState(imageName: "cat.png")
         #expect(presetManager.savePreset(name: "A", states: [image, image]))
