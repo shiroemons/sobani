@@ -17,11 +17,15 @@ struct MinimapLayout {
 
     /// macOS のスクリーン座標（左下原点）の矩形を、ミニマップ上の矩形（左上原点）に変換する。
     func windowRect(for frame: CGRect) -> CGRect {
-        let scaledX = (frame.origin.x - rawTotalBounds.origin.x) * scale + offset.x
-        let rawY = rawTotalBounds.height - (frame.origin.y - rawTotalBounds.origin.y + frame.size.height)
-        let scaledY = rawY * scale + offset.y
-        return CGRect(
-            x: scaledX, y: scaledY, width: frame.size.width * scale, height: frame.size.height * scale
+        Self.project(frame, in: rawTotalBounds, scale: scale, offset: offset)
+    }
+
+    private static func project(_ frame: CGRect, in bounds: CGRect, scale: CGFloat, offset: CGPoint) -> CGRect {
+        CGRect(
+            x: (frame.minX - bounds.minX) * scale + offset.x,
+            y: (bounds.maxY - frame.maxY) * scale + offset.y,
+            width: frame.width * scale,
+            height: frame.height * scale
         )
     }
 
@@ -38,16 +42,37 @@ struct MinimapLayout {
         )
     }
 
+    /// パネルの再描画でウィンドウの現在値が変わっても、常に開始位置からの移動量を使う。
+    struct Drag {
+        let windowId: Int
+        let startOrigin: CGPoint
+        private(set) var origin: CGPoint
+        private(set) var offset: CGSize = .zero
+
+        init(window: WindowState) {
+            windowId = window.windowId
+            startOrigin = window.frame.origin
+            origin = startOrigin
+        }
+
+        mutating func update(translation: CGSize, layout: MinimapLayout) {
+            offset = translation
+            let delta = layout.macOSDelta(from: translation)
+            origin = CGPoint(x: startOrigin.x + delta.x, y: startOrigin.y + delta.y)
+        }
+    }
+
     /// スクリーンとウィンドウをすべて含む範囲（画面外のウィンドウも含める）
-    static func totalBounds(screenFrames: [CGRect], windowFrames: [CGRect]) -> CGRect {
-        (screenFrames + windowFrames).reduce(CGRect.null) { $0.union($1) }
+    static func totalBounds(screenFrames: [CGRect], windowFrames: some Sequence<CGRect>) -> CGRect {
+        let screens = screenFrames.reduce(CGRect.null) { $0.union($1) }
+        return windowFrames.reduce(screens) { $0.union($1) }
     }
 
     @MainActor
     static func computeTotalBounds(states: [WindowState], screenFrames: [CGRect]? = nil) -> CGRect {
         totalBounds(
             screenFrames: screenFrames ?? NSScreen.screens.map(\.frame),
-            windowFrames: states.map(\.displayFrame)
+            windowFrames: states.lazy.map(\.displayFrame)
         )
     }
 
@@ -79,25 +104,11 @@ struct MinimapLayout {
 
         let scaledWidth = totalBounds.width * scale
         let scaledHeight = totalBounds.height * scale
-        let offsetX = (availableSize.width - scaledWidth) / 2
-        let offsetY = (availableSize.height - scaledHeight) / 2
-
-        let scaledScreens = screenFrames.map { frame -> CGRect in
-            let scaledX = (frame.origin.x - totalBounds.origin.x) * scale + offsetX
-            let rawY = totalBounds.height - (frame.origin.y - totalBounds.origin.y + frame.height)
-            let scaledY = rawY * scale + offsetY
-            return CGRect(
-                x: scaledX,
-                y: scaledY,
-                width: frame.width * scale,
-                height: frame.height * scale
-            )
-        }
-
+        let offset = CGPoint(x: (availableSize.width - scaledWidth) / 2, y: (availableSize.height - scaledHeight) / 2)
         return Self(
-            screens: scaledScreens,
+            screens: screenFrames.map { project($0, in: totalBounds, scale: scale, offset: offset) },
             scale: scale,
-            offset: CGPoint(x: offsetX, y: offsetY),
+            offset: offset,
             rawTotalBounds: totalBounds
         )
     }

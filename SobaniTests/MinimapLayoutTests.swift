@@ -7,6 +7,30 @@ import Testing
 
     // MARK: - Basic Window Positioning
 
+    @Test @MainActor func screenAndWindowShareProjectionAcrossVerticalScreens() throws {
+        let lower = CGRect(x: -800, y: -900, width: 1440, height: 900)
+        let screens = [mainScreen, lower]
+        let layout = MinimapLayout.calculate(in: CGSize(width: 500, height: 400), screenFrames: screens)
+        try #require(layout.screens.count == 2)
+        #expect(layout.screens == screens.map { layout.windowRect(for: $0) })
+        #expect(layout.screens[1].minX < layout.screens[0].minX)
+        #expect(abs(layout.screens[0].maxY - layout.screens[1].minY) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test func interruptedDragRetainsLastAbsolutePosition() {
+        let layout = MinimapLayout(screens: [], scale: 0.5, offset: .zero, rawTotalBounds: mainScreen)
+        let window = WindowState(
+            imageName: "A", originX: -50, originY: 80, width: 400, height: 100,
+            isFlippedHorizontally: false, rotationAngle: 90, windowId: 7
+        )
+        var drag = MinimapLayout.Drag(window: window)
+        drag.update(translation: CGSize(width: 10, height: 10), layout: layout)
+        drag.update(translation: CGSize(width: 25, height: -20), layout: layout)
+        #expect(drag.windowId == 7)
+        #expect(drag.origin == CGPoint(x: 0, y: 120))
+        #expect(drag.startOrigin == window.frame.origin)
+    }
+
     @Test @MainActor func rotatedImageFitsInBounds() {
         let state = WindowState(
             imageName: "A", originX: 0, originY: 0, width: 400, height: 100,

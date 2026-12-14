@@ -16,40 +16,25 @@ struct PresetMinimapView: View {
     /// ミニマップ上でウィンドウを描く最小サイズ（小さすぎるとタップ・ドラッグできない）
     private static let minWindowSize: CGFloat = 8
 
-    private enum DragTarget: Equatable {
-        case windowId(Int)
-        case index(Int)
-    }
-
     @State private var screenFrames: [CGRect] = NSScreen.screens.map(\.frame)
     /// `.null` の間は描画時に `states` から計算する（初回描画で空の範囲を使わないため）
     @State private var totalBounds: CGRect = .null
-    @State private var draggingTarget: DragTarget?
-    @State private var dragOffset: CGSize = .zero
-    @State private var dragStartOrigin: CGPoint = .zero
+    @State private var drag: MinimapLayout.Drag?
+    @GestureState private var gestureActive = false
 
     var body: some View {
         minimapCanvas
             .onAppear { updateScreenInfo() }
-            .onDisappear { resetDragState() }
+            .onDisappear { finishDrag() }
+            .onChange(of: gestureActive) { _, active in
+                if !active { finishDrag() }
+            }
             .onChange(of: isDragEnabled) { _, enabled in
-                if !enabled { resetDragState() }
+                if !enabled { finishDrag() }
             }
             .onChange(of: states) {
-                if let target = draggingTarget {
-                    // ドラッグ中に対象ウィンドウが消えた場合はロック解除して更新を再開する
-                    let stillExists: Bool
-                    switch target {
-                    case .windowId(let id):
-                        stillExists = states.contains { $0.windowId == id }
-                    case .index(let idx):
-                        stillExists = states.indices.contains(idx)
-                    }
-                    if !stillExists {
-                        resetDragState()
-                    }
-                    return
-                }
+                if let drag, states.contains(where: { $0.windowId == drag.windowId }) { return }
+                drag = nil
                 updateScreenInfo()
             }
             .onReceive(
@@ -61,28 +46,19 @@ struct PresetMinimapView: View {
             }
     }
 
-    private func dragTarget(for state: WindowState, index: Int) -> DragTarget {
-        state.windowId != 0 ? .windowId(state.windowId) : .index(index)
-    }
-
-    private func resetDragState() {
-        guard draggingTarget != nil else { return }
-        draggingTarget = nil
-        dragOffset = .zero
+    /// キャンセル時も実窓は移動済みなので、最後の位置を確定して自動復元の対象から外す。
+    private func finishDrag() {
+        guard let drag else { return }
+        self.drag = nil
+        if states.contains(where: { $0.windowId == drag.windowId }) {
+            onWindowDragEnded?(drag.windowId, drag.origin)
+        }
         updateScreenInfo()
     }
 
     private func updateScreenInfo() {
         screenFrames = NSScreen.screens.map(\.frame)
         totalBounds = MinimapLayout.computeTotalBounds(states: states, screenFrames: screenFrames)
-    }
-
-    private func newOrigin(from translation: CGSize, layout: MinimapLayout) -> CGPoint {
-        let macDelta = layout.macOSDelta(from: translation)
-        return CGPoint(
-            x: dragStartOrigin.x + macDelta.x,
-            y: dragStartOrigin.y + macDelta.y
-        )
     }
 
     @ViewBuilder
@@ -105,8 +81,7 @@ struct PresetMinimapView: View {
                 GeometryReader { geometry in
                     let layout = MinimapLayout.calculate(
                         in: geometry.size,
-                        states: states,
-                        precomputedBounds: totalBounds.isNull ? nil : totalBounds,
+                        precomputedBounds: effectiveBounds,
                         screenFrames: screenFrames
                     )
                     if !layout.isEmpty {
@@ -146,13 +121,10 @@ struct PresetMinimapView: View {
     @ViewBuilder
     private func minimapWindowItem(index: Int, layout: MinimapLayout) -> some View {
         let state = states[index]
-        let target = dragTarget(for: state, index: index)
-        let isDragging = draggingTarget == target
+        let activeDrag = drag?.windowId == state.windowId ? drag : nil
         // ドラッグ中は開始位置 + ドラッグ量で描く（ドラッグ中に状態が更新されても二重に動かないように）
-        let windowRect = isDragging
-            ? layout.windowRect(for: CGRect(origin: dragStartOrigin, size: state.frame.size))
-            : layout.windowRect(for: state)
-        let displayOffset = isDragging ? dragOffset : .zero
+        let windowRect = layout.windowRect(for: CGRect(origin: activeDrag?.startOrigin ?? state.frame.origin, size: state.frame.size))
+        let displayOffset = activeDrag?.offset ?? .zero
         let width = max(windowRect.width, Self.minWindowSize)
         let height = max(windowRect.height, Self.minWindowSize)
         minimapWindow(state: state, isSelected: selectedIndices.contains(index))
@@ -168,23 +140,20 @@ struct PresetMinimapView: View {
                         ? AppConstants.minimapDragMinimumDistance : .infinity,
                     coordinateSpace: .global
                 )
+                .updating($gestureActive) { _, active, _ in active = true }
                 .onChanged { value in
-                    if draggingTarget == nil {
-                        draggingTarget = target
-                        dragStartOrigin = CGPoint(x: state.originX, y: state.originY)
-                    }
-                    guard draggingTarget == target else { return }
-                    dragOffset = value.translation
-                    let origin = newOrigin(from: value.translation, layout: layout)
-                    onWindowDragChanged?(state.windowId, origin)
+                    // 旧プリセットの ID 0 は一覧表示専用。実窓のドラッグは一意な ID で追跡する。
+                    guard isDragEnabled, state.windowId != 0 else { return }
+                    var current = drag ?? MinimapLayout.Drag(window: state)
+                    guard current.windowId == state.windowId else { return }
+                    current.update(translation: value.translation, layout: layout)
+                    drag = current
+                    onWindowDragChanged?(current.windowId, current.origin)
                 }
                 .onEnded { value in
-                    guard draggingTarget == target else { return }
-                    let origin = newOrigin(from: value.translation, layout: layout)
-                    onWindowDragEnded?(state.windowId, origin)
-                    draggingTarget = nil
-                    dragOffset = .zero
-                    updateScreenInfo()
+                    guard drag?.windowId == state.windowId else { return }
+                    drag?.update(translation: value.translation, layout: layout)
+                    finishDrag()
                 }
             )
             .onTapGesture {
@@ -200,7 +169,10 @@ struct PresetMinimapView: View {
                 from: $0, cropRect: state.cropRect, imageName: state.imageName)
         }
 
-        let ghostAlpha = state.isGhostMode ? state.customGhostAlpha ?? GhostModeSettings.globalAlpha : 1
+        let opacity = GeometryUtils.effectiveOpacity(
+            state.opacityLevel, isGhost: state.isGhostMode,
+            ghostAlpha: state.customGhostAlpha ?? GhostModeSettings.globalAlpha
+        )
         RoundedRectangle(cornerRadius: 2)
             .fill(Color.secondary.opacity(0.1))
             .overlay {
@@ -209,7 +181,7 @@ struct PresetMinimapView: View {
                         .resizable()
                         .scaledToFit()
                         .scaleEffect(x: state.isFlippedHorizontally ? -1 : 1, y: 1)
-                        .opacity(Double(state.opacityLevel * ghostAlpha))
+                        .opacity(Double(opacity))
                         .clipped()
                 }
             }
