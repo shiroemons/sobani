@@ -422,6 +422,7 @@ extension DisplayAnchorRestorationTests {
             Self.makeState(windowId: 2, originX: 10, originY: 20),
         ]
         let intended = [1: Self.makeState(windowId: 1, originX: -1300, originY: 1400)]
+        #expect(AppDelegate.persistableStates(current: current, intendedPositions: [:]) == current)
         let result = AppDelegate.persistableStates(current: current, intendedPositions: intended)
         #expect(abs(result[0].originX - -1300) < Self.tol)
         #expect(abs(result[1].originX - 10) < Self.tol)

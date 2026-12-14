@@ -204,7 +204,8 @@ extension AppDelegate {
         current: [WindowState],
         intendedPositions: [Int: WindowState]
     ) -> [WindowState] {
-        current.map { state in
+        guard !intendedPositions.isEmpty else { return current }
+        return current.map { state in
             guard let intended = intendedPositions[state.windowId] else { return state }
             return state.preservingPosition(of: intended)
         }

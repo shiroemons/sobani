@@ -188,7 +188,7 @@ final class PositionLogger {
     func windowSnapshot(from imageWindow: ImageWindow, screens: [ScreenInfo] = ScreenInfo.current()) -> WindowSnapshot {
         let frame = imageWindow.window.frame
         let imageFrame = imageWindow.imageView.frame
-        let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.map(\.frame))
+        let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.lazy.map(\.frame))
         return WindowSnapshot(
             windowId: imageWindow.windowId,
             originX: frame.origin.x,

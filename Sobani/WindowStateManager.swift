@@ -40,7 +40,7 @@ struct DisplayAnchor: Codable, Equatable, Sendable {
     /// 矩形と最も大きく重なるスクリーンをアンカーとする。UUID が取れない・どこにも重ならない場合は nil。
     static func make(for rect: NSRect, screens: [ScreenInfo]) -> Self? {
         guard let index = ScreenRestorationUtils.indexOfLargestOverlap(
-            for: rect, in: screens.map(\.frame)
+            for: rect, in: screens.lazy.map(\.frame)
         ) else { return nil }
         return Self(screen: screens[index])
     }
@@ -174,7 +174,7 @@ struct WindowState: Codable, Equatable, Sendable {
     func restoredImageOrigin(from oldFrame: NSRect?, to screen: ScreenInfo, screens: [ScreenInfo]) -> CGPoint {
         let bounds = displayFrame
         let mapped = ScreenRestorationUtils.restoredOrigin(
-            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.lazy.map(\.frame)
         )
         return CGPoint(x: originX + (mapped.x - bounds.minX), y: originY + (mapped.y - bounds.minY))
     }
@@ -212,7 +212,7 @@ struct WindowState: Codable, Equatable, Sendable {
     }
 
     func isPositionVisible(on screens: [ScreenInfo]) -> Bool {
-        ScreenRestorationUtils.isVisible(displayFrame, in: screens.map(\.frame))
+        ScreenRestorationUtils.isVisible(displayFrame, in: screens.lazy.map(\.frame))
     }
 
     func adjustedToVisibleArea(on screens: [ScreenInfo]) -> Self {

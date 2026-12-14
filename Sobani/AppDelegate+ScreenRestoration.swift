@@ -611,7 +611,7 @@ extension NSScreen {
     /// 指定された矩形と最も大きく重なるスクリーンを返す。どのスクリーンとも重ならなければ nil。
     static func screen(containing rect: NSRect) -> NSScreen? {
         let screens = screens
-        return ScreenRestorationUtils.indexOfLargestOverlap(for: rect, in: screens.map(\.frame))
+        return ScreenRestorationUtils.indexOfLargestOverlap(for: rect, in: screens.lazy.map(\.frame))
             .map { screens[$0] }
     }
 

@@ -31,7 +31,7 @@ struct WakeRestorationContext: Sendable {
 
     @MainActor mutating func capture(_ window: ImageWindow, screens: [ScreenInfo]) {
         let frame = window.window.frame
-        guard let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.map(\.frame)) else { return }
+        guard let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.lazy.map(\.frame)) else { return }
         let screen = screens[index]
         states[window.windowId] = WindowStateManager.captureState(from: window, displayAnchor: DisplayAnchor(screen: screen))
         windowOrigins[window.windowId] = frame.origin

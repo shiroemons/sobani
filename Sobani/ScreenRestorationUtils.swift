@@ -82,7 +82,7 @@ enum ScreenRestorationUtils {
         of rect: NSRect,
         from oldScreenFrame: NSRect?,
         to screenFrame: NSRect,
-        visibleIn screenFrames: [NSRect]
+        visibleIn screenFrames: some Sequence<NSRect>
     ) -> NSPoint {
         let mapped = oldScreenFrame.map { mapOrigin(of: rect, from: $0, to: screenFrame) } ?? rect.origin
         guard !isVisible(NSRect(origin: mapped, size: rect.size), in: screenFrames) else { return mapped }
@@ -92,7 +92,7 @@ enum ScreenRestorationUtils {
     /// 矩形がいずれかのスクリーンと縦横とも `threshold` 以上重なっているか（`WindowState.isPositionVisible` と同じ基準）
     static func isVisible(
         _ rect: NSRect,
-        in screenFrames: [NSRect],
+        in screenFrames: some Sequence<NSRect>,
         threshold: CGFloat = AppConstants.screenIntersectionThreshold
     ) -> Bool {
         guard rect.size.width > 0, rect.size.height > 0 else { return false }
@@ -105,7 +105,7 @@ enum ScreenRestorationUtils {
     }
 
     /// 矩形との重なり面積が最大のスクリーンのインデックスを返す。どれとも重ならなければ nil。
-    static func indexOfLargestOverlap(for rect: NSRect, in screenFrames: [NSRect]) -> Int? {
+    static func indexOfLargestOverlap(for rect: NSRect, in screenFrames: some Sequence<NSRect>) -> Int? {
         var best: (index: Int, area: CGFloat)?
         for (index, frame) in screenFrames.enumerated() {
             let intersection = frame.intersection(rect)
@@ -187,7 +187,7 @@ enum ScreenRestorationUtils {
             )
         }
         // ID がない場合、元の位置が画面端にわずかに重なるだけでは復元しない。
-        let frames = availableScreens.map(\.frame)
+        let frames = availableScreens.lazy.map(\.frame)
         guard isVisible(search.originalRect, in: frames) else { return nil }
         if let savedFrame = search.savedScreenFrame,
            let match = availableScreens.first(where: { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }) {
