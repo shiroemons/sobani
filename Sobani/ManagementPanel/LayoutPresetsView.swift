@@ -9,7 +9,7 @@ struct LayoutPresetsView: View {
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     /// プリセットごとのサムネイル（ウィンドウ順）。描画のたびにクロップ画像を作らないよう事前に計算する
-    @State private var presetThumbnails: [UUID: [NSImage?]] = [:]
+    @State private var presetThumbnails: [String: [NSImage?]] = [:]
     @State private var presetToDelete: LayoutPreset?
     @State private var isShowingDeleteConfirmation = false
     @State private var activeToast: ToastType?
@@ -162,7 +162,7 @@ struct LayoutPresetsView: View {
                 )
             } else {
                 List {
-                    ForEach(presets) { preset in
+                    ForEach(presets, id: \.name) { preset in
                         presetRow(for: preset)
                     }
                 }
@@ -237,7 +237,7 @@ struct LayoutPresetsView: View {
     // MARK: - Shared Components
 
     private func thumbnails(for preset: LayoutPreset) -> [NSImage?] {
-        presetThumbnails[preset.id] ?? []
+        presetThumbnails[preset.name] ?? []
     }
 
     private func thumbnail(for preset: LayoutPreset, at index: Int) -> NSImage? {
@@ -358,6 +358,7 @@ extension LayoutPresetsView {
     }
 
     private func refreshPresets() {
+        let presetsBeforeRefresh = presets
         let newPresets = viewModel.loadPresets()
         if newPresets != presets || presetThumbnails.isEmpty {
             presets = newPresets
@@ -365,7 +366,10 @@ extension LayoutPresetsView {
         }
         // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
         if let selected = selectedPreset {
-            let latest = newPresets.first { $0.id == selected.id }
+            // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
+            let duplicated = presetsBeforeRefresh.filter { $0.id == selected.id }.count > 1
+            let candidates = newPresets.filter { $0.id == selected.id }
+            let latest = candidates.first { $0.name == selected.name } ?? (!duplicated && candidates.count == 1 ? candidates.first : nil)
             if latest != selected {
                 selectedPreset = latest
             }
@@ -388,10 +392,10 @@ extension LayoutPresetsView {
     }
 
     private func rebuildThumbnails() {
-        // 古いファイルの削除に失敗したリネームなどで同じ ID のプリセットが並ぶことがあるため、重複キーは先勝ちにする
+        // 旧版で ID が重複したレイアウトも一覧と同じ名前で識別する。
         presetThumbnails = Dictionary(
             presets.map { preset in
-                (preset.id, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
+                (preset.name, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
             },
             uniquingKeysWith: { first, _ in first }
         )

@@ -125,6 +125,8 @@ final class LayoutPresetManager {
 
     @discardableResult
     func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
+        // 確認ダイアログの表示中に同名のレイアウトが作り直された場合は上書きしない。
+        guard loadPreset(named: preset.name)?.id == preset.id else { return false }
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
@@ -144,8 +146,8 @@ final class LayoutPresetManager {
             logger.error("Failed to list layouts directory at \(layoutsDir.path): \(error.localizedDescription)")
             return []
         }
-        var presets: [LayoutPreset] = []
-        for file in files where file.hasSuffix(".json") {
+        var presets: [String: LayoutPreset] = [:]
+        for file in files.sorted() where file.hasSuffix(".json") {
             let url = layoutsDir.appendingPathComponent(file)
             if let preset = JSONPersistence.load(
                 LayoutPreset.self,
@@ -154,10 +156,13 @@ final class LayoutPresetManager {
                 errorMessage: "Skipping invalid layout file \(file)",
                 configure: { $0.dateDecodingStrategy = .iso8601 }
             ) {
-                presets.append(preset)
+                // 手動で複製された JSON があれば、更新・削除の対象になる正規のファイルを優先する。
+                if presets[preset.name] == nil || file == sanitizedFileName(for: preset.name) + ".json" {
+                    presets[preset.name] = preset
+                }
             }
         }
-        let result = presets.sorted {
+        let result = presets.values.sorted {
             $0.createdAt == $1.createdAt ? $0.name < $1.name : $0.createdAt > $1.createdAt
         }
         cachedPresets = result
@@ -166,13 +171,14 @@ final class LayoutPresetManager {
 
     func loadPreset(named name: String) -> LayoutPreset? {
         guard let url = presetFileURL(for: name) else { return nil }
-        return JSONPersistence.load(
+        let preset = JSONPersistence.load(
             LayoutPreset.self,
             from: url,
             logger: logger,
             errorMessage: "Failed to load layout preset '\(name)'",
             configure: { $0.dateDecodingStrategy = .iso8601 }
         )
+        return preset?.name == name ? preset : nil
     }
 
     func countPresets(using imageName: String) -> Int {
@@ -196,7 +202,7 @@ final class LayoutPresetManager {
 
     @discardableResult
     func restorePreset(_ preset: LayoutPreset) -> Bool {
-        guard !presetExists(named: preset.name) else { return false }
+        guard !presetExists(named: preset.name), !loadPresets().contains(where: { $0.id == preset.id }) else { return false }
         return persistPreset(preset)
     }
 

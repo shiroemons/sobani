@@ -76,11 +76,21 @@ import Testing
         #expect(presetManager.savePreset(name: "Work/Home", states: [makeState()]))
         let original = try #require(presetManager.loadPreset(named: "Work/Home"))
         #expect(!presetManager.savePreset(name: "Work:Home", states: []))
+        #expect(presetManager.loadPreset(named: "Work:Home") == nil)
         #expect(presetManager.deletePreset(named: original.name))
         #expect(!presetManager.deletePreset(named: original.name))
         #expect(presetManager.savePreset(name: "Work_Home", states: []))
         #expect(!presetManager.restorePreset(original))
+        #expect(!presetManager.updatePreset(original, states: [makeState()]))
         #expect(presetManager.loadPreset(named: "Work_Home")?.states == [])
+    }
+
+    @Test func staleSelectionCannotReplaceRecreatedLayout() throws {
+        #expect(presetManager.savePreset(name: "Work", states: [makeState()]))
+        let original = try #require(presetManager.loadPreset(named: "Work"))
+        #expect(presetManager.savePreset(name: "Work", states: []))
+        #expect(!presetManager.updatePreset(original, states: original.states))
+        #expect(presetManager.loadPreset(named: "Work")?.states == [])
     }
 
     @Test func sameTimestampOrdersByName() {
