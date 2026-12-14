@@ -150,6 +150,36 @@ import Testing
         #expect(delegate.zOrderedWindows.isEmpty)
     }
 
+    @Test func savedLayoutListDetailAndNameSheetSupportLegacyWindows() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = LayoutPresetManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: manager)
+        let states = [0.5, 1.0].map {
+            WindowState(imageName: AppConstants.defaultImageName, originX: 20, originY: 20,
+                        width: 100, height: 100, isFlippedHorizontally: false, opacityLevel: $0)
+        }
+        try #require(model.savePreset(name: "Work", states: states))
+        model.selectedTab = .layouts
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        checkLayout(LayoutPresetsView(viewModel: model))
+        let saved = try #require(model.presetBrowser.presets.first)
+        model.presetBrowser.select(saved)
+        model.presetBrowser.selectWindow(1)
+        checkLayout(LayoutPresetsView(viewModel: model))
+        #expect(model.presetBrowser.states.map(\.opacityLevel) == [1, 0.5])
+        #expect(model.presetBrowser.selectedIndex == 1)
+        for name in ["", "Work", "New"] {
+            checkLayout(PresetNameSheetView(
+                title: L("layout.save_title"), initialName: name, isNameTaken: { manager.presetExists(named: $0) },
+                onApply: { _ in Issue.record("表示だけで保存処理が呼ばれた") }
+            ))
+        }
+        #expect(manager.loadPresets() == [saved])
+    }
+
     @Test func logDetailsIncludeWindowsOutsideTheScreenAndAllowLegacyIds() {
         let screen = PositionLogger.ScreenSnapshot(displayID: 1, originX: -800, originY: 0, width: 800, height: 600, isMain: true)
         let windows = [-500, 100].map { x in

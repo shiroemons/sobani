@@ -9,7 +9,7 @@ private struct PresetThumbnail: View {
             .onAppear { refresh() }
             .onChange(of: state) { refresh() }
             .onDisappear { preview = nil }
-            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
+            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
                 guard let preview, let names = notification.userInfo?["imageNames"] as? Set<String>,
                       names.contains(state.imageName) || names.contains(preview.displayName) else { return }
                 refresh()
@@ -22,18 +22,14 @@ private struct PresetThumbnail: View {
 }
 
 struct LayoutPresetsView: View {
-    @Bindable var viewModel: ManagementPanelViewModel
-    @State private var presets: [LayoutPreset] = []
-    @State private var selectedPreset: LayoutPreset?
-    @State private var selectedPresetWindowIndex: Int?
-    @State private var screens = ScreenInfo.current()
+    let viewModel: ManagementPanelViewModel
+    private var browser: LayoutPresetBrowser { viewModel.presetBrowser }
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     @State private var presetToDelete: LayoutPreset?
     @State private var isShowingDeleteConfirmation = false
     @State private var activeToast: ToastType?
     @State private var toastTimerTask: Task<Void, Never>?
-    @State private var previews: [CroppedImageHelper.Preview] = []
 
     private enum ToastType: Equatable {
         case deleted(LayoutPreset)
@@ -76,7 +72,7 @@ struct LayoutPresetsView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if viewModel.isPanelVisible {
-                if let preset = selectedPreset {
+                if let preset = browser.selected {
                     presetDetailScreen(preset: preset)
                 } else {
                     presetListScreen
@@ -131,27 +127,23 @@ struct LayoutPresetsView: View {
                 onApply: { name in performNameSheetAction(sheet, name: name) }
             )
         }
+        .onAppear { refreshPresets() }
         .onDisappear {
             toastTimerTask?.cancel()
-        }
-        .onChange(of: viewModel.isPanelVisible) {
-            refreshPreviews()
-        }
-        .onChange(of: selectedPresetWindowIndex) { old, new in
-            guard let selectedPreset else { return }
-            CroppedImageHelper.updatePreviews(&previews, for: selectedPreset, selectedIndex: new, change: .selection(previous: old))
+            browser.releasePreviews()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = ScreenInfo.current()
+            guard viewModel.isPanelVisible, browser.selected != nil else { return }
+            browser.updateScreens(ScreenInfo.current())
         }
         // この画面・メニューなど、すべての経路からの保存・更新・削除・リネーム・復元をここで反映する
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange, object: viewModel.presetManager)) { _ in
             refreshPresets()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
-            guard let selectedPreset,
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: ImageManager.shared)) { notification in
+            guard viewModel.isPanelVisible,
                   let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
-            CroppedImageHelper.updatePreviews(&previews, for: selectedPreset, selectedIndex: selectedPresetWindowIndex, change: .images(names))
+            browser.refresh(.images(names))
         }
     }
 
@@ -180,20 +172,19 @@ struct LayoutPresetsView: View {
             .padding(.vertical, 8)
 
             // List
-            if presets.isEmpty {
+            if browser.presets.isEmpty {
                 EmptySelectionView(
                     message: L("management.select_preset"),
                     icon: "rectangle.3.group"
                 )
             } else {
                 List {
-                    ForEach(presets, id: \.name) { preset in
+                    ForEach(browser.presets, id: \.name) { preset in
                         presetRow(for: preset)
                     }
                 }
             }
         }
-        .onAppear { refreshPresets() }
     }
 
     // MARK: - Preset Row
@@ -236,7 +227,7 @@ struct LayoutPresetsView: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture {
-            selectPreset(preset)
+            browser.select(preset)
         }
         .hoverRowHighlight()
         .contextMenu {
@@ -276,14 +267,13 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = zip(preset.frontToBackStates, previews).map { state, preview in
-            state.forDisplayedImage(named: preview.displayName).resolvedForRestore(on: screens).state
-        }
+        let states = browser.states
+        let previews = browser.previews
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
                 Button {
-                    selectPreset(nil)
+                    browser.select(nil)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
@@ -305,12 +295,10 @@ extension LayoutPresetsView {
             // Minimap
             PresetMinimapView(
                 states: states,
-                imageAt: { [previews] in previews[$0].image },
+                imageAt: { previews[$0].image },
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
-                selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
-                onWindowTapped: { index in
-                    selectedPresetWindowIndex = index
-                }
+                selectedIndices: browser.selectedIndex.map { [$0] } ?? [],
+                onWindowTapped: { browser.selectWindow($0) }
             )
 
             Divider()
@@ -322,7 +310,7 @@ extension LayoutPresetsView {
                 PresetDetailView(
                     previews: previews,
                     states: states,
-                    selectedIndex: selectedPresetWindowIndex
+                    selectedIndex: browser.selectedIndex
                 )
                 .splitPanelFrame()
             }
@@ -331,8 +319,9 @@ extension LayoutPresetsView {
 
     @ViewBuilder
     private func presetWindowList(states: [WindowState], previews: [CroppedImageHelper.Preview]) -> some View {
-        List(selection: $selectedPresetWindowIndex) {
-            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+        List(selection: Binding(get: { browser.selectedIndex }, set: { browser.selectWindow($0) })) {
+            ForEach(states.indices, id: \.self) { index in
+                let state = states[index]
                 HStack(spacing: 8) {
                     RoundedThumbnail(image: previews[index].image, iconFont: .caption2)
 
@@ -375,33 +364,8 @@ extension LayoutPresetsView {
     }
 
     private func refreshPresets() {
-        let presetsBeforeRefresh = presets
-        let newPresets = viewModel.presetManager.loadPresets()
-        guard newPresets != presets else { return }
-        presets = newPresets
-        // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
-        if let selected = selectedPreset {
-            let latest = selected.selectionAfterReload(from: presetsBeforeRefresh, to: newPresets)
-            if latest != selected {
-                selectPreset(latest)
-            }
-        }
-    }
-
-    private func selectPreset(_ preset: LayoutPreset?) {
-        let changed = selectedPreset?.states != preset?.states
-        selectedPreset = preset
-        guard changed else { return }
-        selectedPresetWindowIndex = nil
-        refreshPreviews()
-    }
-
-    private func refreshPreviews() {
-        guard viewModel.isPanelVisible, let selectedPreset else {
-            previews = []
-            return
-        }
-        previews = CroppedImageHelper.previews(for: Array(selectedPreset.frontToBackStates), selectedIndex: selectedPresetWindowIndex)
+        guard viewModel.isPanelVisible else { return }
+        browser.reload(viewModel.presetManager.loadPresets())
     }
 
     private func savePreset(name: String) {

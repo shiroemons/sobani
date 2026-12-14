@@ -5,6 +5,7 @@ import Observation
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
     let presetManager: LayoutPresetManager
+    let presetBrowser = LayoutPresetBrowser()
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
     var selectedTab: ManagementTab? = .images
@@ -79,7 +80,12 @@ final class ManagementPanelViewModel {
     /// 管理パネルの表示状態を伝える。表示に切り替わったら、非表示中に省いた更新をまとめて反映する。
     func setPanelVisible(_ visible: Bool) {
         isPanelVisible = visible
-        if visible { refreshRegisteredImageNames() }
+        if visible {
+            refreshRegisteredImageNames()
+            if selectedTab == .layouts { presetBrowser.reload(presetManager.loadPresets()) }
+        } else {
+            presetBrowser.releasePreviews()
+        }
         refreshDebouncer.cancel()
         rebuildWindows()
     }

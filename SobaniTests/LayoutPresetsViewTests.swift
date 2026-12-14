@@ -2,6 +2,73 @@ import Foundation
 import Testing
 @testable import Sobani
 
+extension LayoutPresetManagerTests {
+    @Test func layoutSelectionFollowsRenameAndReleasesPreviewsWhenHidden() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        let browser = model.presetBrowser
+        model.selectedTab = .layouts
+        let windows = [makeState(originX: 10), makeState(originX: 40)]
+        try #require(presetManager.savePreset(name: "Work", states: windows))
+        model.setPanelVisible(true)
+        let preset = try #require(browser.presets.first)
+        browser.select(preset)
+        browser.selectWindow(1)
+        browser.selectWindow(-1)
+        #expect(browser.selectedIndex == 1)
+        let preview = try #require(browser.previews.first?.image)
+        try #require(presetManager.renamePreset(preset, to: "Office"))
+        browser.reload(presetManager.loadPresets())
+        #expect(browser.selected?.name == "Office")
+        #expect(browser.selectedIndex == 1)
+        #expect(browser.previews.first?.image === preview)
+        model.setPanelVisible(false)
+        #expect(browser.previews.isEmpty)
+        #expect(browser.states.isEmpty)
+        model.setPanelVisible(true)
+        #expect(browser.selectedIndex == 1)
+        #expect(browser.previews.count == 2)
+        let renamed = try #require(browser.selected)
+        try #require(presetManager.updatePreset(renamed, states: [makeState()]))
+        browser.reload(presetManager.loadPresets())
+        #expect(browser.selectedIndex == nil)
+        #expect(browser.states.count == 1)
+        try #require(presetManager.deletePreset(renamed) != nil)
+        browser.reload(presetManager.loadPresets())
+        #expect(browser.selected == nil)
+        #expect(browser.previews.isEmpty)
+    }
+
+    @Test func layoutResolvesScreenAndImageChangesFromSavedPositions() throws {
+        let manager = ImageManager(baseDirectory: tempDirectory)
+        let browser = LayoutPresetBrowser(images: manager)
+        let data = try createTestPNGData()
+        let name = try #require(manager.registerPNGData(data, name: "front.png"))
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        var front = makeState(imageName: name, originX: 100, rotationAngle: 90)
+        front.displayAnchor = DisplayAnchor(displayUUID: "external", screenFrame: frame)
+        browser.select(LayoutPreset(name: "Work", createdAt: Date(), states: [makeState(), front]))
+        browser.selectWindow(0)
+        let shifted = ScreenInfo(frame: frame.offsetBy(dx: 1200, dy: 0), displayID: 2, isMain: true, displayUUID: "external")
+        browser.updateScreens([shifted])
+        #expect(browser.states.first?.originX == 1300)
+        #expect(browser.states.first?.rotationAngle == 90)
+        let back = try #require(browser.previews.last?.image)
+        try #require(manager.removeRegisteredImage(named: name))
+        browser.refresh(.images([name]))
+        #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
+        #expect(browser.states.first?.rotationAngle == 0)
+        #expect(browser.previews.last?.image === back)
+        try #require(manager.registerPNGData(data, name: name) == name)
+        browser.refresh(.images([name]))
+        #expect(browser.states.first?.rotationAngle == 90)
+        #expect(browser.states.first?.originX == 1300)
+        browser.updateScreens([ScreenInfo(frame: frame, displayID: 2, isMain: true, displayUUID: "external")])
+        #expect(browser.states.first == front)
+        #expect(browser.selectedIndex == 0)
+    }
+}
+
 /// 管理パネルのプリセット名入力の検証を検証するテスト
 @Suite struct PresetNameValidationTests {
 

@@ -16,6 +16,7 @@
 		A1B2C3D40100000D /* WindowDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40100000C /* WindowDetailView.swift */; };
 		A1B2C3D40100000F /* WindowPositionEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40100000E /* WindowPositionEditorView.swift */; };
 		A1B2C3D401000011 /* LayoutPresetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000010 /* LayoutPresetsView.swift */; };
+		B72A1C4B657C48D18FBD5002 /* LayoutPresetBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */; };
 		A1B2C3D401000013 /* PresetDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000012 /* PresetDetailView.swift */; };
 		A1B2C3D401000015 /* PresetMinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000014 /* PresetMinimapView.swift */; };
 		A1B2C3D401000017 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000016 /* SettingsView.swift */; };
@@ -181,6 +182,7 @@
 		A1B2C3D40100000C /* WindowDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D40100000E /* WindowPositionEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPositionEditorView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000010 /* LayoutPresetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetsView.swift; sourceTree = "<group>"; };
+		B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetBrowser.swift; sourceTree = "<group>"; };
 		A1B2C3D401000012 /* PresetDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000014 /* PresetMinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetMinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000016 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -362,6 +364,7 @@
 				A1B2C3D40100000C /* WindowDetailView.swift */,
 				A1B2C3D40100000E /* WindowPositionEditorView.swift */,
 				A1B2C3D401000010 /* LayoutPresetsView.swift */,
+				B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */,
 				A1B2C3D401000012 /* PresetDetailView.swift */,
 				A1B2C3D401000014 /* PresetMinimapView.swift */,
 				A1B2C3D401000016 /* SettingsView.swift */,
@@ -746,6 +749,7 @@
 				A1B2C3D40100000D /* WindowDetailView.swift in Sources */,
 				A1B2C3D40100000F /* WindowPositionEditorView.swift in Sources */,
 				A1B2C3D401000011 /* LayoutPresetsView.swift in Sources */,
+				B72A1C4B657C48D18FBD5002 /* LayoutPresetBrowser.swift in Sources */,
 				A1B2C3D401000013 /* PresetDetailView.swift in Sources */,
 				A1B2C3D401000015 /* PresetMinimapView.swift in Sources */,
 				A1B2C3D401000017 /* SettingsView.swift in Sources */,

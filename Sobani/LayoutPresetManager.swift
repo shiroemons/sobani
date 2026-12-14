@@ -13,6 +13,10 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
     var frontToBackStates: ReversedCollection<[WindowState]> { states.reversed() }
 
+    func state(atFrontIndex index: Int) -> WindowState {
+        states[states.count - 1 - index]
+    }
+
     func selectionAfterReload(from previous: [Self], to current: [Self]) -> Self? {
         let candidates = current.filter { $0.id == id }
         if let exact = candidates.first(where: { $0.name == name }) { return exact }

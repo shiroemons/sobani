@@ -41,30 +41,35 @@ enum CroppedImageHelper {
         case images(Set<String>)
     }
 
+    /// 画像の代替表示が変わった窓だけ、回転やクロップを含めて復元位置を計算し直す。
+    @discardableResult
     static func updatePreviews(
         _ previews: inout [Preview], for preset: LayoutPreset, selectedIndex: Int?,
         change: PreviewChange, in manager: ImageManager = .shared
-    ) {
-        guard !previews.isEmpty, previews.count == preset.states.count else { return }
-        let states = preset.frontToBackStates
-        func state(at index: Int) -> WindowState { states[states.index(states.startIndex, offsetBy: index)] }
+    ) -> [Int] {
+        guard !previews.isEmpty, previews.count == preset.states.count else { return [] }
         let size = previewPixelSize(forCount: previews.count)
         let indices: [Int]
         switch change {
         case .images(let names):
             indices = previews.indices.filter {
-                names.contains(state(at: $0).imageName) || names.contains(previews[$0].displayName)
+                names.contains(preset.state(atFrontIndex: $0).imageName) || names.contains(previews[$0].displayName)
             }
         case .selection(let previousIndex):
-            guard size < thumbnailMaxPixelSize else { return }
+            guard size < thumbnailMaxPixelSize else { return [] }
             indices = [previousIndex, selectedIndex].compactMap { $0 }.filter { previews.indices.contains($0) }
         }
-        guard !indices.isEmpty else { return }
+        guard !indices.isEmpty else { return [] }
         let updates = Self.previews(
-            for: indices.map { state(at: $0) }, maxPixelSize: size,
+            for: indices.map { preset.state(atFrontIndex: $0) }, maxPixelSize: size,
             selectedIndex: selectedIndex.flatMap { indices.firstIndex(of: $0) }, in: manager
         )
-        for (index, preview) in zip(indices, updates) { previews[index] = preview }
+        var changed: [Int] = []
+        for (index, preview) in zip(indices, updates) {
+            if previews[index].displayName != preview.displayName { changed.append(index) }
+            previews[index] = preview
+        }
+        return changed
     }
 
     static func previews(
