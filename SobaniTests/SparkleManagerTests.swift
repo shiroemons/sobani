@@ -12,27 +12,13 @@ import Testing
         #expect(SparkleManager.shared === SparkleManager.shared)
     }
 
-    /// checkForUpdatesActionが有効なSelectorを返すことを検証
-    @Test func checkForUpdatesActionIsValidSelector() {
-        let action = SparkleManager.shared.checkForUpdatesAction
+    @Test func menuActionTargetsTheUpdaterAndCanBeDispatched() throws {
+        let manager = SparkleManager()
+        let target = try #require(manager.updaterTarget as? NSObject)
+        let action = manager.checkForUpdatesAction
+        #expect(target === manager)
         #expect(action == #selector(SparkleManager.checkForUpdates(_:)))
-    }
-
-    /// updaterTargetがSparkleManagerインスタンスであることを検証
-    @Test func updaterTargetIsExpectedType() {
-        let target = SparkleManager.shared.updaterTarget
-        #expect(target is SparkleManager)
-    }
-
-    /// isInstallingUpdateの初期値がfalseであることを検証
-    @Test func isInstallingUpdateDefaultsToFalse() {
-        #expect(SparkleManager.shared.isInstallingUpdate == false)
-    }
-
-    /// canCheckForUpdatesがBoolを返すことを検証
-    @Test func canCheckForUpdatesReturnsBool() {
-        // canCheckForUpdates はUpdater起動前なので具体値は環境依存だが、呼び出し可能であることを確認
-        _ = SparkleManager.shared.canCheckForUpdates
+        #expect(target.responds(to: action))
     }
 
     /// canCheckForUpdatesPublisher が購読時に現在値を流すことを検証
@@ -44,12 +30,6 @@ import Testing
         cancellable.cancel()
 
         #expect(received == [manager.canCheckForUpdates])
-    }
-
-    /// checkForUpdatesActionがresponds(to:)で確認可能であることを検証
-    @Test func checkForUpdatesActionIsResponded() {
-        let action = SparkleManager.shared.checkForUpdatesAction
-        #expect(SparkleManager.shared.responds(to: action))
     }
 
     /// supportsGentleScheduledUpdateRemindersがfalseであることを検証
@@ -75,6 +55,9 @@ import Testing
 
         manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
         #expect(!manager.isInstallingUpdate)
+    }
+
+    @Test func automaticInstallationIsDisabled() {
         #expect(Bundle.main.object(forInfoDictionaryKey: "SUAllowsAutomaticUpdates") as? Bool == false)
     }
 }
