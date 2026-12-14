@@ -34,6 +34,35 @@ import Testing
     }
 }
 
+@Suite @MainActor struct ManagementPanelControllerTests {
+    @Test func closingAndReopeningReusesPanelAndSelectedTab() throws {
+        let delegate = AppDelegate()
+        let controller = ManagementPanelController(appDelegate: delegate)
+        defer { controller.close() }
+        #expect(!controller.isVisible)
+        controller.toggle()
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        #expect(controller.isVisible)
+        #expect(model.isPanelVisible)
+        #expect(model.presentingWindow === panel)
+        #expect(model.selectedTab == .images)
+
+        model.selectedTab = .settings
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.performClose(nil)
+        #expect(!controller.isVisible)
+        #expect(!model.isPanelVisible)
+        controller.show()
+        #expect(panel.isVisible)
+        #expect(model.isPanelVisible)
+        #expect(model.selectedTab == .settings)
+        controller.toggle()
+        #expect(!panel.isVisible)
+    }
+}
+
 @Suite @MainActor struct ManagementPanelHostingTests {
     @Test func minimapReusesEachWindowsRenderedImageAcrossReordering() throws {
         let delegate = AppDelegate()
@@ -149,11 +178,22 @@ import Testing
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
         let service = MockLoginItemService(mockStatus: status)
         let delegate = AppDelegate()
-        checkLayout(SettingsView(
-            viewModel: ManagementPanelViewModel(appDelegate: delegate),
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let host = NSHostingController(rootView: SettingsView(
+            viewModel: model,
             loginManager: LaunchAtLoginManager(service: service),
             languageManager: language
         ))
+        let panel = NSPanel(contentViewController: host)
+        model.presentingWindow = panel
+        defer { panel.orderOut(nil) }
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        let reads = service.statusReadCount
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: NSPanel())
+        #expect(service.statusReadCount == reads)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        #expect(service.statusReadCount > reads)
         #expect(!service.registerCalled)
         #expect(!service.unregisterCalled)
         #expect(language.currentLanguage == .english)
