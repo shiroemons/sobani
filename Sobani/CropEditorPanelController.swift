@@ -120,7 +120,7 @@ final class CropEditorPanelController: NSObject {
             defer: false
         )
         newPanel.title = L("crop_editor.title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.titlebarAppearsTransparent = true
         newPanel.backgroundColor = Self.toolbarBackgroundNSColor()
         newPanel.configureForFloating()
@@ -173,7 +173,7 @@ final class CropEditorPanelController: NSObject {
         newPanel.contentView = contentView
 
         // Position near the target window
-        let panelOrigin = NSPanel.auxiliaryPanelOrigin(near: window, panelSize: panelRect.size, gap: Self.panelGap)
+        let panelOrigin = NSPanel.auxiliaryPanelOrigin(near: window, panelSize: newPanel.frame.size, gap: Self.panelGap)
         newPanel.setFrameOrigin(panelOrigin)
         newPanel.makeKeyAndOrderFront(nil)
         panel = newPanel

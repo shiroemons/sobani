@@ -5,6 +5,14 @@ import Testing
 /// AdjustmentPanelController の静的ヘルパーメソッドと状態初期化を検証するテスト
 @Suite @MainActor struct AdjustmentPanelControllerTests {
 
+    @Test func dialogsStayAboveFloatingTools() {
+        let levels = [
+            SobaniWindowLevel.image, SobaniWindowLevel.management, SobaniWindowLevel.editor,
+            SobaniWindowLevel.menu, SobaniWindowLevel.dialog
+        ]
+        #expect(zip(levels, levels.dropFirst()).allSatisfy { $0.rawValue < $1.rawValue })
+    }
+
     // MARK: - formatAngle Tests
 
     /// 整数値の角度はフォーマットされることを検証

@@ -137,7 +137,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
             defer: false
         )
         newPanel.title = L("adjust.panel_title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.isFloatingPanel = true
         newPanel.delegate = self
         newPanel.becomesKeyOnlyIfNeeded = true

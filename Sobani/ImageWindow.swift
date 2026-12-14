@@ -61,7 +61,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
-        window.level = .floating
+        window.level = SobaniWindowLevel.image
         window.isMovableByWindowBackground = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isRestorable = false
@@ -267,6 +267,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func changeImage() {
+        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel()
         if panel.runModal() == .OK, let url = panel.url {
             loadAndApplyImage(from: url)
@@ -322,6 +323,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func addNewWindowWithNewImage(_ sender: NSMenuItem) {
+        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(message: L("dialog.select_add_image_message"))
         if panel.runModal() == .OK, let url = panel.url {
             delegate?.imageWindowRequestedNewWindowWithFileURL(self, fileURL: url)

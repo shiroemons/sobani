@@ -1,5 +1,13 @@
 import AppKit
 
+enum SobaniWindowLevel {
+    static let image = NSWindow.Level.floating
+    static let management: NSWindow.Level = .floating + 1
+    static let editor: NSWindow.Level = .floating + 2
+    static let menu: NSWindow.Level = .floating + 3
+    static let dialog = NSWindow.Level.modalPanel
+}
+
 extension NSPanel {
     /// Sobaniのフローティングパネル共通設定を適用
     func configureForFloating() {

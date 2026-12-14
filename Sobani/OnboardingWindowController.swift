@@ -67,7 +67,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             defer: false
         )
         newPanel.title = L("onboarding.title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.hidesOnDeactivate = false
         newPanel.delegate = self
         newPanel.isReleasedWhenClosed = false

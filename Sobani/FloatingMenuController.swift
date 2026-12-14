@@ -106,7 +106,7 @@ final class FloatingMenuController {
                 defer: false)
             newPanel.isFloatingPanel = true
             newPanel.becomesKeyOnlyIfNeeded = true
-            newPanel.level = .floating + 1
+            newPanel.level = SobaniWindowLevel.menu
             newPanel.hasShadow = true
             newPanel.isOpaque = false
             newPanel.backgroundColor = .clear
