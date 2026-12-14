@@ -82,6 +82,12 @@ import Testing
 
     // MARK: - constrainCropRect テスト
 
+    @Test func landscapeCropInPortraitImageFitsWidthAndKeepsVerticalCenter() {
+        let crop = CropRect(x: 0.25, y: 0.25, width: 0.5, height: 0.75, isFlippedInCrop: true)
+        let result = CropGeometry.constrainCropRect(crop, toAspectRatio: 2, within: CGSize(width: 100, height: 200))
+        #expect(result == crop.with(x: 0, y: 0.5, width: 1, height: 0.25))
+    }
+
     @Test func ratioConstraintKeepsCenterAfterRotation() {
         let result = CropGeometry.constrainCropRect(.full, toAspectRatio: 1, within: CGSize(width: 200, height: 100))
         #expect(result.x == 0.25)
