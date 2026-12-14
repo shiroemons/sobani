@@ -394,20 +394,21 @@ struct MenuStateUtilsTests {
         window.windowId = 73
         window.displayName = "first.png"
         delegate.zOrderedWindows = [window]
-        let actions = delegate.buildWindowActionsSubmenu(for: window, visibleIndex: 0, visibleCount: 1)
+        let actions = NSMenu()
+        delegate.updateWindowActions(actions, windowID: window.windowId)
         let parent = try #require(actions.item(withMenuTag: .changeImageSubmenu))
         let submenu = try #require(parent.submenu)
         #expect(submenu.items.count == 1)
         #expect(submenu.items.allSatisfy { $0.representedObject == nil })
 
-        delegate.updateWindowChangeImageMenu(submenu, imageNames: { ["first.png", "second.png"] })
+        delegate.updateWindowSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
         let images = submenu.items.filter { $0.representedObject is String }
         #expect(images.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
         #expect(images.map(\.tag) == [73, 73])
         #expect(images.map(\.state) == [.on, .off])
 
         window.setHidden(true)
-        delegate.updateWindowChangeImageMenu(submenu, imageNames: {
+        delegate.updateWindowSubmenu(submenu, imageNames: {
             Issue.record("非表示ウィンドウの登録画像を評価しました")
             return []
         })
@@ -417,20 +418,22 @@ struct MenuStateUtilsTests {
     @Test func newWindowMenuRefreshesRegisteredImagesWhenOpened() throws {
         let delegate = AppDelegate()
         let parent = delegate.buildNewWindowMenuItem()
+        let main = NSMenu()
+        main.addItem(parent)
         let submenu = try #require(parent.submenu)
         let fixedActions = submenu.items.map(\.action)
         #expect(fixedActions == [
             #selector(AppDelegate.addNewWindowWithNewImageFromMenu), #selector(AppDelegate.addNewWindowFromMenu)
         ])
 
-        delegate.updateNewWindowMenu(submenu, imageNames: { ["first.png", "second.png"] })
+        delegate.updateWindowSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
         let imageItems = submenu.items.filter { $0.representedObject is String }
         #expect(imageItems.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
         #expect(imageItems.allSatisfy { $0.action == #selector(AppDelegate.addNewWindowWithImageFromMenu(_:)) })
 
-        delegate.updateNewWindowMenu(submenu, imageNames: { ["third.png"] })
+        delegate.updateWindowSubmenu(submenu, imageNames: { ["third.png"] })
         #expect(submenu.items.compactMap { $0.representedObject as? String } == ["third.png"])
-        delegate.updateNewWindowMenu(submenu, imageNames: { [] })
+        delegate.updateWindowSubmenu(submenu, imageNames: { [] })
         #expect(submenu.items.map(\.action) == fixedActions)
     }
 
@@ -444,7 +447,11 @@ struct MenuStateUtilsTests {
         delegate.zOrderedWindows = [first, second]
         delegate.lastHighlightedWindow = second
 
-        let menu = delegate.buildWindowActionsSubmenu(for: second, visibleIndex: 1, visibleCount: 2)
+        let list = delegate.buildImageWindowsSubmenu()
+        let menu = try #require(list.items.last?.submenu)
+        #expect(list.items.allSatisfy { $0.submenu?.numberOfItems == 0 })
+        menu.delegate?.menuNeedsUpdate?(menu)
+        #expect(list.items.first?.submenu?.numberOfItems == 0)
         let flip = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleFlipByWindowId(_:)) })
         delegate.menu(menu, willHighlight: flip)
         #expect(delegate.lastHighlightedWindow === second)
@@ -453,9 +460,35 @@ struct MenuStateUtilsTests {
         #expect(!first.imageView.isFlippedHorizontally)
         #expect(second.imageView.isFlippedHorizontally)
 
-        let refreshedMenu = delegate.buildWindowActionsSubmenu(for: second, visibleIndex: 1, visibleCount: 2)
-        let refreshedFlip = refreshedMenu.items.first { $0.action == flip.action }
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let refreshedFlip = menu.items.first { $0.action == flip.action }
         #expect(refreshedFlip?.state == .on)
+        delegate.zOrderedWindows = [first]
+        menu.delegate?.menuNeedsUpdate?(menu)
+        #expect(menu.items.isEmpty)
+    }
+
+    @Test func reopeningUsesLiveWindowOrderAndHandlesMenuTagAsWindowID() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: CGSize(width: 32, height: 32))
+        let first = delegate.makeImageWindow(image: image, displayName: "a", windowId: 1)
+        let second = delegate.makeImageWindow(image: image, displayName: "b", windowId: MenuItemTag.changeImageSubmenu.rawValue)
+        defer {
+            first.dismiss()
+            second.dismiss()
+        }
+        delegate.zOrderedWindows = [first, second]
+        let list = delegate.buildImageWindowsSubmenu()
+        let actions = try #require(list.items.last?.submenu)
+        actions.delegate?.menuNeedsUpdate?(actions)
+        let move = #selector(AppDelegate.moveWindowForwardByWindowId(_:))
+        #expect(actions.items.first { $0.action == move }?.isEnabled == true)
+        let change = try #require(actions.items.first { $0.hasSubmenu }?.submenu)
+        delegate.updateWindowSubmenu(change, imageNames: { ["b.png"] })
+        #expect(change.items.last?.representedObject as? String == "b.png")
+        first.setHidden(true)
+        actions.delegate?.menuNeedsUpdate?(actions)
+        #expect(actions.items.first { $0.action == move }?.isEnabled == false)
     }
 
     @Test func bulkResetOnlyChangesWindowsOutsideTolerance() {

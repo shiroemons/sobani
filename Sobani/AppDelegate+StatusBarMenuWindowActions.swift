@@ -3,12 +3,28 @@ import Cocoa
 // MARK: - Status Bar Menu Window Actions
 
 extension AppDelegate {
-    func buildWindowActionsSubmenu(
+    func updateWindowActions(_ menu: NSMenu, windowID: Int) {
+        menu.removeAllItems()
+        var target: ImageWindow?
+        var visibleIndex = 0
+        var visibleCount = 0
+        for window in zOrderedWindows {
+            if window.windowId == windowID {
+                target = window
+                visibleIndex = visibleCount
+            }
+            if !window.isHidden { visibleCount += 1 }
+        }
+        guard let target else { return }
+        populateWindowActions(menu, for: target, visibleIndex: visibleIndex, visibleCount: visibleCount)
+    }
+
+    private func populateWindowActions(
+        _ submenu: NSMenu,
         for imageWindow: ImageWindow,
         visibleIndex: Int,
         visibleCount: Int
-    ) -> NSMenu {
-        let submenu = NSMenu()
+    ) {
         submenu.autoenablesItems = false
         let windowId = imageWindow.windowId
         let canReorder = MenuStateUtils.canReorder(
@@ -87,8 +103,6 @@ extension AppDelegate {
         closeItem.tag = windowId
         closeItem.image = menuIcon(AppConstants.closeSymbol)
         submenu.addItem(closeItem)
-
-        return submenu
     }
 
     private func buildGhostAndBackgroundItems(
@@ -138,12 +152,19 @@ extension AppDelegate {
         return selectItem
     }
 
-    func updateWindowChangeImageMenu(
+    func updateWindowSubmenu(
         _ menu: NSMenu,
         imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
     ) {
-        guard let parent = menu.supermenu?.item(withMenuTag: .changeImageSubmenu),
-              parent.submenu === menu, let windowId = parent.representedObject as? Int else { return }
+        // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
+        guard let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) else { return }
+        if parent.tag == MenuItemTag.addNewWindowSubmenu.rawValue {
+            return updateNewWindowMenu(menu, imageNames: imageNames)
+        }
+        guard let windowId = parent.representedObject as? Int else { return }
+        guard parent.tag == MenuItemTag.changeImageSubmenu.rawValue else {
+            return updateWindowActions(menu, windowID: windowId)
+        }
         menu.removeAllItems()
         guard let imageWindow = imageWindow(forWindowId: windowId), !imageWindow.isHidden else { return }
         menu.addItem(makeChangeImageSelectItem(windowId: windowId))

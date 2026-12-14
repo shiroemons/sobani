@@ -25,11 +25,7 @@ extension AppDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === statusItem?.menu else {
-            if menu.supermenu?.item(withMenuTag: .addNewWindowSubmenu)?.submenu === menu {
-                updateNewWindowMenu(menu)
-            } else {
-                updateWindowChangeImageMenu(menu)
-            }
+            updateWindowSubmenu(menu)
             return
         }
         menu.removeAllItems()
@@ -64,7 +60,7 @@ extension AppDelegate {
         let countItem = NSMenuItem(title: countTitle, action: nil, keyEquivalent: "")
         countItem.tag = MenuItemTag.showCount.rawValue
         if !zOrderedWindows.isEmpty {
-            countItem.submenu = buildImageWindowsSubmenu(visibleCount: summary.visibleCount)
+            countItem.submenu = buildImageWindowsSubmenu()
         } else {
             countItem.isEnabled = false
         }
@@ -193,10 +189,7 @@ extension AppDelegate {
         return newWindowItem
     }
 
-    func updateNewWindowMenu(
-        _ menu: NSMenu,
-        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
-    ) {
+    func updateNewWindowMenu(_ menu: NSMenu, imageNames: () -> [String]) {
         // 画像選択とデフォルト画像の項目を残し、登録画像の区画だけ更新する。
         while menu.numberOfItems > 2 {
             menu.removeItem(at: menu.numberOfItems - 1)
@@ -208,7 +201,7 @@ extension AppDelegate {
         )
     }
 
-    func buildImageWindowsSubmenu(visibleCount: Int) -> NSMenu {
+    func buildImageWindowsSubmenu() -> NSMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         submenu.delegate = self
@@ -248,7 +241,6 @@ extension AppDelegate {
 
         let ghostIcon = menuIcon(AppConstants.ghostModeSymbol)
         let hiddenIcon = menuIcon(AppConstants.hiddenWindowSymbol)
-        var visibleIndex = 0
         for (imageWindow, info) in windowInfoList {
             let fullText = "\(info.leftText)\t\(info.rightText)"
 
@@ -265,12 +257,9 @@ extension AppDelegate {
                 item.image = ghostIcon
             }
             item.representedObject = imageWindow.windowId
-            item.submenu = buildWindowActionsSubmenu(
-                for: imageWindow,
-                visibleIndex: visibleIndex,
-                visibleCount: visibleCount
-            )
-            if !imageWindow.isHidden { visibleIndex += 1 }
+            // スライダーと背景除去の透過判定は操作対象の窓だけに限定する。
+            item.submenu = NSMenu()
+            item.submenu?.delegate = self
             submenu.addItem(item)
         }
         return submenu
