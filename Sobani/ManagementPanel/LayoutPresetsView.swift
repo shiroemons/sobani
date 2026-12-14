@@ -395,7 +395,9 @@ extension LayoutPresetsView {
 
     private func savePreset(name: String) {
         guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        viewModel.savePreset(name: name, states: states)
+        if !viewModel.savePreset(name: name, states: states) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     private func applyPreset(_ preset: LayoutPreset) {
@@ -406,13 +408,19 @@ extension LayoutPresetsView {
 
     private func updatePreset(_ preset: LayoutPreset) {
         guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        guard viewModel.updatePreset(preset, states: states) else { return }
+        guard AlertFactory.confirmLayoutUpdate(preset.name) else { return }
+        guard viewModel.updatePreset(preset, states: states) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 
     private func renamePreset(_ preset: LayoutPreset, to newName: String) {
         guard newName != preset.name else { return }
-        viewModel.renamePreset(from: preset.name, to: newName)
+        if !viewModel.renamePreset(from: preset.name, to: newName) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     private func confirmDeletePreset(_ preset: LayoutPreset) {
@@ -422,14 +430,19 @@ extension LayoutPresetsView {
 
     private func performDeletePreset(_ preset: LayoutPreset) {
         // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        viewModel.deletePreset(named: preset.name)
+        guard viewModel.deletePreset(named: preset.name) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         showToast(.deleted(preset))
     }
 
     private func restoreDeletedPreset() {
         guard case .deleted(let preset) = activeToast else { return }
         toastTimerTask?.cancel()
-        viewModel.restorePreset(preset)
+        if !viewModel.restorePreset(preset) {
+            AlertFactory.showLayoutError()
+        }
         withAnimation {
             activeToast = nil
         }

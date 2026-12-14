@@ -182,11 +182,11 @@ extension ManagementPanelViewModel {
     func presetExists(named name: String, excluding excluded: String? = nil) -> Bool {
         LayoutPresetManager.shared.presetExists(named: name, excluding: excluded)
     }
-    func deletePreset(named name: String) {
+    func deletePreset(named name: String) -> Bool {
         LayoutPresetManager.shared.deletePreset(named: name)
     }
 
-    func restorePreset(_ preset: LayoutPreset) {
+    func restorePreset(_ preset: LayoutPreset) -> Bool {
         LayoutPresetManager.shared.restorePreset(preset)
     }
 }

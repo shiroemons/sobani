@@ -152,7 +152,9 @@ extension AppDelegate {
         ) else { return }
 
         let states = captureCurrentWindowStates()
-        LayoutPresetManager.shared.savePreset(name: name, states: states)
+        if !LayoutPresetManager.shared.savePreset(name: name, states: states) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     @objc func createNewLayoutFromMenu() {
@@ -182,7 +184,10 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else { return }
+        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else {
+            AlertFactory.showLayoutError()
+            return
+        }
 
         if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
             applyLayout(preset)
@@ -198,19 +203,12 @@ extension AppDelegate {
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
 
-        NSApp.activate()
-        let alert = AlertFactory.confirmation(
-            messageText: L("layout.overwrite_title"),
-            informativeText: String(format: L("layout.update_confirm_message"), name),
-            okTitle: L("layout.overwrite_button")
-        )
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AlertFactory.confirmLayoutUpdate(name) else { return }
         let states = captureCurrentWindowStates()
-        if let existing = LayoutPresetManager.shared.loadPreset(named: name) {
-            LayoutPresetManager.shared.updatePreset(existing, states: states)
-        } else {
-            LayoutPresetManager.shared.savePreset(name: name, states: states)
+        guard let existing = LayoutPresetManager.shared.loadPreset(named: name),
+              LayoutPresetManager.shared.updatePreset(existing, states: states) else {
+            AlertFactory.showLayoutError()
+            return
         }
     }
 
@@ -225,7 +223,9 @@ extension AppDelegate {
         )
 
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        LayoutPresetManager.shared.deletePreset(named: name)
+        if !LayoutPresetManager.shared.deletePreset(named: name) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     @objc func renameLayoutFromMenu(_ sender: NSMenuItem) {
@@ -241,6 +241,7 @@ extension AppDelegate {
         ), newName != name else { return }
 
         if !LayoutPresetManager.shared.renamePreset(from: name, to: newName) {
+            AlertFactory.showLayoutError()
             layoutPresetLogger.warning(
                 "renamePreset failed: '\(name, privacy: .public)' -> '\(newName, privacy: .public)'"
             )

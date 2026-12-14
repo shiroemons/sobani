@@ -105,6 +105,7 @@ final class LayoutPresetManager {
 
     @discardableResult
     func savePreset(name: String, states: [WindowState]) -> Bool {
+        if presetExists(named: name), loadPreset(named: name)?.name != name { return false }
         let preset = LayoutPreset(name: name, createdAt: Date(), states: states)
         return persistPreset(preset)
     }
@@ -143,7 +144,9 @@ final class LayoutPresetManager {
                 presets.append(preset)
             }
         }
-        let result = presets.sorted { $0.createdAt > $1.createdAt }
+        let result = presets.sorted {
+            $0.createdAt == $1.createdAt ? $0.name < $1.name : $0.createdAt > $1.createdAt
+        }
         cachedPresets = result
         return result
     }
@@ -159,18 +162,23 @@ final class LayoutPresetManager {
         )
     }
 
-    func deletePreset(named name: String) {
-        guard let url = presetFileURL(for: name) else { return }
+    @discardableResult
+    func deletePreset(named name: String) -> Bool {
+        guard let url = presetFileURL(for: name), loadPreset(named: name)?.name == name else { return false }
         do {
             try FileManager.default.removeItem(at: url)
             invalidateCache()
+            return true
         } catch {
             logger.error("Failed to delete layout preset '\(name)': \(error.localizedDescription)")
+            return false
         }
     }
 
-    func restorePreset(_ preset: LayoutPreset) {
-        persistPreset(preset)
+    @discardableResult
+    func restorePreset(_ preset: LayoutPreset) -> Bool {
+        guard !presetExists(named: preset.name) else { return false }
+        return persistPreset(preset)
     }
 
     func presetExists(named name: String) -> Bool {
@@ -195,7 +203,16 @@ final class LayoutPresetManager {
             logger.error("Failed to rename layout preset: '\(oldName)' not found")
             return false
         }
-        guard let newURL = presetFileURL(for: newName) else { return false }
+        guard oldPreset.name == oldName, let newURL = presetFileURL(for: newName) else { return false }
+        let replacing = presetExists(named: newName, excluding: oldName)
+        if replacing, loadPreset(named: newName)?.name != newName { return false }
+        let previousData: Data?
+        do {
+            previousData = replacing ? try Data(contentsOf: newURL) : nil
+        } catch {
+            logger.error("Failed to back up rename target: \(error.localizedDescription)")
+            return false
+        }
         let renamedPreset = LayoutPreset(
             id: oldPreset.id, name: newName,
             createdAt: oldPreset.createdAt, states: oldPreset.states
@@ -210,6 +227,17 @@ final class LayoutPresetManager {
                 try FileManager.default.removeItem(at: oldURL)
             } catch {
                 logger.warning("Failed to remove old preset file at \(oldURL.path): \(error.localizedDescription)")
+                do {
+                    if let previousData {
+                        try previousData.write(to: newURL, options: .atomic)
+                    } else {
+                        try FileManager.default.removeItem(at: newURL)
+                    }
+                } catch {
+                    logger.error("Failed to roll back rename: \(error.localizedDescription)")
+                    invalidateCache()
+                }
+                return false
             }
         }
         invalidateCache()

@@ -48,6 +48,29 @@ import Testing
 
     // MARK: - Multiple States Tests
 
+    @Test func undoDoesNotOverwriteReusedName() throws {
+        #expect(presetManager.savePreset(name: "Work/Home", states: [makeState()]))
+        let original = try #require(presetManager.loadPreset(named: "Work/Home"))
+        #expect(!presetManager.savePreset(name: "Work:Home", states: []))
+        #expect(presetManager.deletePreset(named: original.name))
+        #expect(!presetManager.deletePreset(named: original.name))
+        #expect(presetManager.savePreset(name: "Work_Home", states: []))
+        #expect(!presetManager.restorePreset(original))
+        #expect(presetManager.loadPreset(named: "Work_Home")?.states == [])
+    }
+
+    @Test func sameTimestampOrdersByName() {
+        let date = Date()
+        for name in ["B", "A"] {
+            #expect(presetManager.restorePreset(LayoutPreset(name: name, createdAt: date, states: [])))
+        }
+        #expect(presetManager.loadPresets().map(\.name) == ["A", "B"])
+    }
+
+    @Test func escapeCancelsConfirmation() {
+        #expect(AlertFactory.confirmation(messageText: "確認").buttons.last?.keyEquivalent == "\u{1b}")
+    }
+
     /// 複数WindowStateを持つプリセットが正しく保存・読み込みされることを検証
     @Test func multipleStatesInPreset() {
         let states = [

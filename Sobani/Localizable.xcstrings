@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "layout.operation_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "レイアウトを変更できませんでした。名前の重複と保存先を確認してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not change the layout. Check for a duplicate name and verify the save location." } }
+      }
+    },
     "state.save_blocked": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "保存済みの配置を読み込めないか、バックアップできませんでした。元のファイルを保護するため、今回は配置を保存しません。" } },

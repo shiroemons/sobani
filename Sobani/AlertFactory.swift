@@ -4,6 +4,20 @@ import AppKit
 
 @MainActor
 enum AlertFactory {
+    static func showLayoutError() {
+        NSApp.activate()
+        make(style: .warning, messageText: L("layout.operation_failed")).runModal()
+    }
+
+    static func confirmLayoutUpdate(_ name: String) -> Bool {
+        NSApp.activate()
+        return confirmation(
+            messageText: L("layout.overwrite_title"),
+            informativeText: String(format: L("layout.update_confirm_message"), name),
+            okTitle: L("layout.overwrite_button")
+        ).runModal() == .alertFirstButtonReturn
+    }
+
     /// 情報/警告アラートを生成
     static func make(
         style: NSAlert.Style = .informational,
@@ -16,7 +30,10 @@ enum AlertFactory {
         alert.messageText = messageText
         alert.informativeText = informativeText
         for title in buttonTitles {
-            alert.addButton(withTitle: title)
+            let button = alert.addButton(withTitle: title)
+            if title == L("common.cancel") {
+                button.keyEquivalent = "\u{1b}"
+            }
         }
         return alert
     }
