@@ -51,6 +51,8 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
     /// LSUIElement アプリでダイアログが前面に表示されるよう
     /// NSApp をアクティブ化してから実行する。
     @objc func checkForUpdates(_ sender: Any?) {
+        guard updater.canCheckForUpdates else { return }
+        isInstallingUpdate = false
         bringAppToForeground()
         updater.checkForUpdates()
     }
@@ -110,6 +112,7 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
+        isInstallingUpdate = false
         logger.error(
             "Sparkle: アップデートチェックが中断されました - \(error.localizedDescription, privacy: .public)"
         )
@@ -145,6 +148,7 @@ extension SparkleManager: SPUStandardUserDriverDelegate {
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
         MainActor.assumeIsolated {
+            isInstallingUpdate = false
             restoreBackgroundPolicy()
             logger.info("Sparkle: 更新セッション終了、アクティベーションポリシーを復元しました")
         }

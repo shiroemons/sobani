@@ -23,10 +23,15 @@ extension NSPanel {
         if x + panelSize.width > screenFrame.maxX {
             x = windowFrame.minX - panelSize.width - gap
         }
-        if x < screenFrame.minX {
+        if x < screenFrame.minX || x + panelSize.width > screenFrame.maxX {
             x = screenFrame.midX - panelSize.width / 2
         }
-        y = max(screenFrame.minY, min(y, screenFrame.maxY - panelSize.height))
+        if panelSize.height >= screenFrame.height {
+            // パネルが画面より高いときはタイトルバーが見切れないよう上端を揃える
+            y = screenFrame.maxY - panelSize.height
+        } else {
+            y = max(screenFrame.minY, min(y, screenFrame.maxY - panelSize.height))
+        }
 
         return NSPoint(x: x, y: y)
     }
@@ -34,7 +39,9 @@ extension NSPanel {
     /// `window` が表示されている画面（なければメイン画面）の可視領域を基準に付属パネルの原点を計算する。
     @MainActor
     static func auxiliaryPanelOrigin(near window: NSWindow, panelSize: NSSize, gap: CGFloat) -> NSPoint {
-        let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        let screenFrame = window.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSScreen.mainFrameOrFallback
         return auxiliaryPanelOrigin(
             near: window.frame, panelSize: panelSize, gap: gap, screenFrame: screenFrame
         )

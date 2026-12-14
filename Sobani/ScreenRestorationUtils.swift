@@ -136,20 +136,31 @@ enum ScreenRestorationUtils {
             && abs(frameA.size.height - frameB.size.height) <= tolerance
     }
 
-    /// Wake 復元時のモニタ検索: ① displayID 完全一致 → ② ジオメトリ一致
+    /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致
     static func findTargetScreen(
         savedDisplayID: CGDirectDisplayID,
+        savedDisplayUUID: String? = nil,
         savedScreenFrame: NSRect?,
         availableScreens: [ScreenInfo],
         tolerance: CGFloat
     ) -> ScreenInfo? {
+        // Phase 0: displayUUID 一致（スリープ復帰で displayID や配置が変わっても同一モニタを特定できる）
+        if let savedDisplayUUID,
+           let match = availableScreens.first(where: { $0.displayUUID == savedDisplayUUID }) {
+            return match
+        }
+        // savedDisplayUUID がある場合は、物理的に別ディスプレイと確定している別 UUID モニタへ誤マッチしないよう
+        // UUID 未取得のスクリーンだけをフォールバック対象にする
+        let fallbackScreens = savedDisplayUUID == nil
+            ? availableScreens
+            : availableScreens.filter { $0.displayUUID == nil }
         // Phase 1: displayID 完全一致
-        if let match = availableScreens.first(where: { $0.displayID == savedDisplayID }) {
+        if let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
             return match
         }
         // Phase 2: ジオメトリベースのフォールバック
         guard let savedFrame = savedScreenFrame else { return nil }
-        return availableScreens.first { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }
+        return fallbackScreens.first { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }
     }
 
     /// ペンディング復元時の検索パラメータ

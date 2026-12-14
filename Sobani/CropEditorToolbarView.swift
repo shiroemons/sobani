@@ -86,7 +86,7 @@ final class CropEditorToolbarView: NSView {
         wantsLayer = true
         layer?.backgroundColor = CropEditorPanelController.toolbarBackgroundCGColor()
 
-        // ルーラーダイヤル（上部）
+        // ルーラーダイヤル（上部。初期モードが .aspectRatio のため非表示で開始）
         let slider = StraightenSliderView(frame: .zero)
         slider.onAngleChanged = { [weak self] angle in
             self?.handleSliderAngleChanged(angle)
@@ -94,19 +94,20 @@ final class CropEditorToolbarView: NSView {
         slider.onDragEnded = { [weak self] in
             self?.onSliderDragEnded?()
         }
+        slider.isHidden = toolbarMode != .correction
         addSubview(slider)
         sliderView = slider
 
-        // アスペクト比セレクター（非表示で開始）
+        // アスペクト比セレクター
         let selector = AspectRatioSelectorView(frame: .zero)
         selector.onPresetSelected = { [weak self] preset in
             self?.onAspectRatioSelected?(preset)
         }
-        selector.isHidden = true
+        selector.isHidden = toolbarMode != .aspectRatio
         addSubview(selector)
         selectorView = selector
 
-        // 形状セレクター（非表示で開始）
+        // 形状セレクター
         let shapeSelector = CropShapeSelectorView(frame: .zero)
         shapeSelector.onShapeSelected = { [weak self] shape in
             self?.onShapeSelected?(shape)
@@ -114,13 +115,14 @@ final class CropEditorToolbarView: NSView {
         shapeSelector.onCornersLinkedToggled = { [weak self] linked in
             self?.onCornersLinkedToggled?(linked)
         }
-        shapeSelector.isHidden = true
+        shapeSelector.isHidden = toolbarMode != .aspectRatio
         addSubview(shapeSelector)
         shapeSelectorView = shapeSelector
 
         // モードボタン行（下部）
         let created = createModeButtonViews()
         for view in created {
+            view.isHidden = toolbarMode != .correction
             addSubview(view)
         }
         modeButtonViews = created
@@ -163,19 +165,22 @@ final class CropEditorToolbarView: NSView {
     }
 
     private func switchStraightenMode(to mode: StraightenMode) {
+        sliderView?.commitPendingInteraction()
         let result = Self.resolveModeSwitchAngle(
             targetMode: mode, currentMode: straightenMode, modeAngles: modeAngles
         )
         if result.shouldReset {
             modeAngles = Self.anglesAfterReset(modeAngles, resettingMode: mode)
-            sliderView?.angle = 0
+            sliderView?.stopFadeTrail()
+            sliderView?.setAngleSilently(0)
             updateModeButtonViews()
             onStraightenAngleChanged?(0)
             onSliderDragEnded?()
             return
         }
         straightenMode = mode
-        sliderView?.angle = result.newAngle
+        sliderView?.stopFadeTrail()
+        sliderView?.setAngleSilently(result.newAngle)
         updateModeButtonViews()
         needsLayout = true
     }
@@ -211,8 +216,14 @@ final class CropEditorToolbarView: NSView {
 
     func setMode(_ mode: ToolbarMode) {
         guard mode != toolbarMode else { return }
+        sliderView?.commitPendingInteraction()
         toolbarMode = mode
         needsLayout = true
+    }
+
+    /// 進行中のスライダー慣性・スクロール記録を確定させる
+    func commitPendingSliderInteraction() {
+        sliderView?.commitPendingInteraction()
     }
 
     func resetStraightenAngle() {
@@ -250,12 +261,13 @@ final class CropEditorToolbarView: NSView {
     func syncAngles(
         straighten: CGFloat, verticalPerspective: CGFloat, horizontalPerspective: CGFloat
     ) {
+        sliderView?.cancelPendingInteraction()
         modeAngles = Self.buildSyncedAngles(
             straighten: straighten,
             verticalPerspective: verticalPerspective,
             horizontalPerspective: horizontalPerspective
         )
-        sliderView?.angle = angleForMode(straightenMode)
+        sliderView?.setAngleSilently(angleForMode(straightenMode))
         updateModeButtonViews()
     }
 
@@ -407,7 +419,6 @@ private class ModeButtonView: NSView {
     private static let arcLineWidth: CGFloat = 2.0
     private static let baseCircleLineWidth: CGFloat = 1.5
     private static let angleFontSize: CGFloat = 13
-    private static let zeroAngleThreshold: CGFloat = 0.05
     private static let unselectedCircleAlpha: CGFloat = 0.5
     private static let progressTrackAlpha: CGFloat = 0.3
 
@@ -450,7 +461,8 @@ private class ModeButtonView: NSView {
         let ellipseRect = CGRect(
             x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
 
-        if abs(angle) < Self.zeroAngleThreshold {
+        let roundedAngle = angle.isFinite ? (Int(exactly: angle.rounded()) ?? 0) : 0
+        if roundedAngle == 0 {
             // 値=0: サークル全体を描画
             let baseColor: NSColor = isSelected
                 ? .labelColor : .secondaryLabelColor.withAlphaComponent(Self.unselectedCircleAlpha)
@@ -499,8 +511,8 @@ private class ModeButtonView: NSView {
             context.strokePath()
 
             // 数値テキスト表示
-            let textColor: NSColor = angle > 0 ? .systemOrange : .labelColor
-            let text = String(format: "%.0f", angle)
+            let textColor: NSColor = roundedAngle > 0 ? .systemOrange : .labelColor
+            let text = "\(roundedAngle)"
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(
                     ofSize: Self.angleFontSize, weight: .semibold),

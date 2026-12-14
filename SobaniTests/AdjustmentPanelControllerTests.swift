@@ -32,6 +32,13 @@ import Testing
         #expect(AdjustmentPanelController.formatAngle(360) == "360")
     }
 
+    /// 負のゼロ・非有限値が "-0" やクラッシュにならないことを検証
+    @Test func formatAngle_negativeZeroAndNonFinite() {
+        #expect(AdjustmentPanelController.formatAngle(-0.001) == "0")
+        #expect(AdjustmentPanelController.formatAngle(.nan) == "0")
+        #expect(AdjustmentPanelController.formatAngle(.infinity) == "0")
+    }
+
     // MARK: - globalToMonitorRelative Tests
 
     /// プライマリモニター（原点 0,0）での座標変換を検証

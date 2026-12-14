@@ -429,4 +429,35 @@ struct ImageWindowNotificationTests {
         #expect(abs(imageFrameAfter.width - imageFrameBefore.width) < AppConstants.floatingPointTolerance)
         #expect(abs(imageFrameAfter.height - imageFrameBefore.height) < AppConstants.floatingPointTolerance)
     }
+
+    @Test("setPositionAndSize は preferWidth 指定時に幅から縦横比を保ってサイズを更新する")
+    func setPositionAndSizeWidthOnlyChange() {
+        let imageWindow = ImageWindow(image: NSImage(size: NSSize(width: 200, height: 100)))
+        defer { imageWindow.window.orderOut(nil) }
+        // 高さに小数端数がある状態でも preferWidth: true で幅編集が確実に反映されることを検証
+        imageWindow.setPositionAndSize(origin: NSPoint(x: 50, y: 50), size: NSSize(width: 300.6, height: 150.3))
+
+        imageWindow.setPositionAndSize(
+            origin: NSPoint(x: 100, y: 100),
+            size: NSSize(width: 400, height: 150),
+            preferWidth: true
+        )
+
+        let updated = imageWindow.imageView.frame.size
+        #expect(abs(updated.width - 400) < AppConstants.floatingPointTolerance)
+        #expect(abs(updated.height - 200) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test("calculateWindowSize はサイズ 0 や極端な横長でも有効なサイズを返す")
+    func calculateWindowSizeEdgeCases() {
+        let zeroResult = ImageWindow.calculateWindowSize(imageSize: .zero, maxHeight: 600)
+        #expect(zeroResult.width == 600)
+        #expect(zeroResult.height == 600)
+
+        let extremeWide = ImageWindow.calculateWindowSize(
+            imageSize: NSSize(width: 16_000, height: 100), maxHeight: 600
+        )
+        #expect(extremeWide.width <= AppConstants.maxImageHeight)
+        #expect(extremeWide.height >= 1)
+    }
 }

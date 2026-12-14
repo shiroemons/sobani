@@ -5,7 +5,8 @@ import Testing
 @testable import Sobani
 
 /// 背景除去エラーの説明文と、空画像・有効画像に対するremoveBackgroundの動作を検証するテスト
-@Suite @MainActor struct BackgroundRemovalManagerTests {
+@Suite(.serialized)
+@MainActor struct BackgroundRemovalManagerTests {
 
     // MARK: - Helpers
 
@@ -134,12 +135,16 @@ import Testing
     @Test func removeBackground_MultipleCallsStable() async {
         let emptyImage = NSImage()
         for _ in 0..<3 {
-            let _: Result<BackgroundRemovalResult, BackgroundRemovalError> =
+            let result: Result<BackgroundRemovalResult, BackgroundRemovalError> =
                 await withCheckedContinuation { continuation in
                     BackgroundRemovalManager.shared.removeBackground(from: emptyImage) { result in
                         continuation.resume(returning: result)
                     }
                 }
+            #expect({
+                if case .failure(.cgImageConversionFailed) = result { return true }
+                return false
+            }())
         }
     }
 }

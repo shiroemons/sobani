@@ -19,6 +19,20 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$SCRIPT_DIR"
 BUILD_DIR="$SCRIPT_DIR/build"
 APP_NAME="Sobani"
+NOTARIZE_TMP_DIR=""
+DMG_STAGING_DIR=""
+
+cleanup() {
+    if [ -n "$NOTARIZE_TMP_DIR" ] && [ -d "$NOTARIZE_TMP_DIR" ]; then
+        rm -rf "$NOTARIZE_TMP_DIR"
+    fi
+    if [ -n "$DMG_STAGING_DIR" ] && [ -d "$DMG_STAGING_DIR" ]; then
+        rm -rf "$DMG_STAGING_DIR"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ユニバーサルバイナリ対応
 ARCH_ARGS=()

@@ -181,6 +181,9 @@ extension CropEditorPanelController {
     ) -> GroupedPillResult {
         let height = AppConstants.cropEditorPillButtonSize
         let container = makePillContainer(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        guard !symbols.isEmpty else {
+            return GroupedPillResult(container: container, buttons: [], separators: [])
+        }
 
         let buttonWidth =
             (width - CGFloat(symbols.count - 1) * Self.separatorWidth) / CGFloat(symbols.count)
@@ -219,6 +222,7 @@ extension CropEditorPanelController {
 extension CropEditorPanelController {
 
     func handleShapeSelected(_ shape: CropShape) {
+        commitPendingInteractions()
         var updated = currentCropRect.with(shape: shape)
 
         if shape == .roundedRectangle && updated.cornerRadii.isEffectivelyZero {
@@ -234,8 +238,10 @@ extension CropEditorPanelController {
     }
 
     func handleCornersLinkedToggled(_ linked: Bool) {
+        commitPendingInteractions()
         currentCropRect = currentCropRect.with(cornersLinked: linked)
-        canvasView?.initializeFromCropRect(currentCropRect)
+        canvasView?.updateCornersLinked(linked)
         recordCurrentState()
+        updateRevertButtonVisibility()
     }
 }

@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 final class ImageManager {
     private let logger = Logger(category: "ImageManager")
     static let shared = ImageManager()
-    nonisolated static let supportedExtensions = ["png", "jpg", "jpeg", "gif", "tiff", "heic"]
+    nonisolated static let supportedExtensions = ["png", "jpg", "jpeg", "gif", "tif", "tiff", "heic"]
 
     nonisolated static func isSupportedExtension(_ ext: String) -> Bool {
         supportedExtensions.contains(ext.lowercased())
@@ -21,9 +21,12 @@ final class ImageManager {
 
     private let baseDirectory: URL?
     private var cachedImageNames: [String]?
-    /// 登録画像のキャッシュ（ウィンドウ表示・プレビューで共用）。キーはサニタイズ後のファイル名。
+    /// 登録画像のキャッシュ（ウィンドウ表示で共用）。キーはサニタイズ後のファイル名。
     private var imageCache: [String: (image: NSImage, lastAccess: Date)] = [:]
     private static let imageCacheCountLimit = 20
+    /// 一覧・ホバープレビュー用の軽量サムネイルキャッシュ（フル解像度キャッシュのスラッシングを防ぐ）
+    private var thumbnailCache: [String: (image: NSImage, lastAccess: Date)] = [:]
+    private static let thumbnailCacheCountLimit = 120
     private var cachedDefaultImage: NSImage?
 
     private let appSupportURL: URL?
@@ -44,7 +47,7 @@ final class ImageManager {
     }
 
     private func insertIntoCache(_ name: String) {
-        guard var names = cachedImageNames else { return }
+        guard var names = cachedImageNames, !names.contains(name) else { return }
         let index = names.firstIndex(where: { $0 >= name }) ?? names.count
         names.insert(name, at: index)
         cachedImageNames = names
@@ -58,11 +61,19 @@ final class ImageManager {
         guard let initialURL = PathSanitizer.safeURL(name: name, in: directory) else { return nil }
         let baseName = initialURL.deletingPathExtension().lastPathComponent
         let ext = initialURL.pathExtension
+        let extSuffix = ext.isEmpty ? "" : ".\(ext)"
+        let maxFileNameBytes = 255
         var finalURL = initialURL
         var counter = 1
         while FileManager.default.fileExists(atPath: finalURL.path) {
-            let candidateName = ext.isEmpty ? "\(baseName)_\(counter)" : "\(baseName)_\(counter).\(ext)"
-            finalURL = directory.appendingPathComponent(candidateName)
+            let counterSuffix = "_\(counter)\(extSuffix)"
+            let maxBaseBytes = max(1, maxFileNameBytes - counterSuffix.utf8.count)
+            let trimmedBase = PathSanitizer.truncate(baseName, maxByteCount: maxBaseBytes)
+            let candidateName = "\(trimmedBase)\(counterSuffix)"
+            guard let candidateURL = PathSanitizer.safeURL(name: candidateName, in: directory) else {
+                return nil
+            }
+            finalURL = candidateURL
             counter += 1
         }
         return finalURL
@@ -126,8 +137,12 @@ final class ImageManager {
         }
         let result = files
             .filter { name in
+                guard !name.hasPrefix(".") else { return false }
                 let ext = URL(fileURLWithPath: name).pathExtension
-                return Self.isSupportedExtension(ext)
+                guard Self.isSupportedExtension(ext) else { return false }
+                var isDir: ObjCBool = false
+                let path = imagesDir.appendingPathComponent(name).path
+                return fm.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
             }
             .sorted()
         cachedImageNames = result
@@ -137,7 +152,7 @@ final class ImageManager {
     /// 指定名の登録済み画像を読み込む。パストラバーサル対策済み。
     func loadRegisteredImage(named name: String) -> NSImage? {
         guard let url = registeredImageURL(named: name) else { return nil }
-        return NSImage(contentsOf: url)
+        return Self.loadNormalizedImage(at: url)
     }
 
     func image(named name: String) -> NSImage? {
@@ -155,7 +170,7 @@ final class ImageManager {
             logger.debug("Cache hit: \(key)")
             return entry.image
         }
-        guard let image = NSImage(contentsOf: url) else { return nil }
+        guard let image = Self.loadNormalizedImage(at: url) else { return nil }
         if imageCache.count >= Self.imageCacheCountLimit {
             if let lruKey = imageCache.min(
                 by: { $0.value.lastAccess < $1.value.lastAccess }
@@ -223,7 +238,7 @@ final class ImageManager {
         guard let fileName = Self.pngFileName(for: name) else { return nil }
         guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
         do {
-            try pngData.write(to: destURL)
+            try pngData.write(to: destURL, options: .atomic)
             insertIntoCache(destURL.lastPathComponent)
             NotificationCenter.default.post(
                 name: AppConstants.registeredImagesDidChange, object: nil
@@ -245,18 +260,25 @@ final class ImageManager {
         return data as Data
     }
 
-    func removeRegisteredImage(named name: String) {
-        guard let url = registeredImageURL(named: name) else { return }
+    @discardableResult
+    func removeRegisteredImage(named name: String) -> Bool {
+        guard let url = registeredImageURL(named: name) else { return false }
         let key = url.lastPathComponent
         do {
             try FileManager.default.removeItem(at: url)
             removeFromCache(key)
             imageCache.removeValue(forKey: key)
+            let thumbnailPrefix = "\(key)#"
+            for thumbKey in thumbnailCache.keys where thumbKey.hasPrefix(thumbnailPrefix) {
+                thumbnailCache.removeValue(forKey: thumbKey)
+            }
             NotificationCenter.default.post(
                 name: AppConstants.registeredImagesDidChange, object: nil
             )
+            return true
         } catch {
             logger.error("Failed to remove image: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -277,7 +299,7 @@ final class ImageManager {
             return cached
         }
         let image: NSImage?
-        if let url = customDefaultURL, let customImage = NSImage(contentsOf: url) {
+        if let url = customDefaultURL, let customImage = Self.loadNormalizedImage(at: url) {
             image = customImage
         } else {
             image = NSImage(named: "default_image")
@@ -326,5 +348,65 @@ final class ImageManager {
         } catch {
             logger.error("Failed to reset custom default: \(error.localizedDescription)")
         }
+    }
+}
+
+// MARK: - Thumbnail Loading
+
+extension ImageManager {
+    /// 登録済み画像の軽量サムネイルをキャッシュ付きで読み込む（一覧・ホバープレビュー用）。
+    ///
+    /// フル解像度をデコードせず `CGImageSourceCreateThumbnailAtIndex` で縮小生成するため、
+    /// 登録画像が多数あっても `imageCache`（フル解像度）を追い出さずメモリ消費を抑えられる。
+    func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
+        guard maxPixelSize.isFinite, maxPixelSize > 0 else { return nil }
+        guard let url = registeredImageURL(named: name) else { return nil }
+        let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
+        let clampedSize = max(1, Int(bounded.rounded()))
+        let cacheKey = "\(url.lastPathComponent)#\(clampedSize)"
+        if let entry = thumbnailCache[cacheKey] {
+            thumbnailCache[cacheKey] = (image: entry.image, lastAccess: Date())
+            return entry.image
+        }
+        guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else {
+            return loadRegisteredImageCached(named: name)
+        }
+        if thumbnailCache.count >= Self.thumbnailCacheCountLimit,
+           let lruKey = thumbnailCache.min(by: { $0.value.lastAccess < $1.value.lastAccess })?.key {
+            thumbnailCache.removeValue(forKey: lruKey)
+        }
+        thumbnailCache[cacheKey] = (image: thumbnail, lastAccess: Date())
+        return thumbnail
+    }
+
+    /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。
+    nonisolated static func loadNormalizedImage(at url: URL) -> NSImage? {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let orientation = properties[kCGImagePropertyOrientation] as? Int,
+           orientation != 1,
+           let width = properties[kCGImagePropertyPixelWidth] as? Int,
+           let height = properties[kCGImagePropertyPixelHeight] as? Int,
+           width > 0, height > 0 {
+            let maxDimension = min(max(width, height), AppConstants.maxImagePixelDimension)
+            if let oriented = makeThumbnailImage(at: url, maxPixelSize: maxDimension) {
+                return oriented
+            }
+        }
+        return NSImage(contentsOf: url)
+    }
+
+    private nonisolated static func makeThumbnailImage(at url: URL, maxPixelSize: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }

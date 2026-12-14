@@ -72,7 +72,7 @@ struct PresetDetailView: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("\(Int(value))")
+            Text(FormatUtils.integerString(value))
                 .font(.body.monospaced())
         }
     }

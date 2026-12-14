@@ -112,13 +112,20 @@ final class ScreenRestorationManager {
         pendingRestorations.removeAll { $0.windowId == windowId }
     }
 
+    func clearAllPending() {
+        pendingRestorations.removeAll()
+        expirySuspendedAt = nil
+    }
+
     func purgeExpired() {
-        let now = currentDate()
-        pendingRestorations.removeAll { now.timeIntervalSince($0.createdAt) > timeout }
+        // スリープ中は停止時刻を基準に判定し、resumeExpiry() 前の誤期限切れを防ぐ
+        let referenceDate = expirySuspendedAt ?? currentDate()
+        pendingRestorations.removeAll { referenceDate.timeIntervalSince($0.createdAt) > timeout }
     }
 
     /// スリープ開始時に呼ぶ。`resumeExpiry()` までの経過時間は期限に含めない。
     func suspendExpiry() {
+        guard expirySuspendedAt == nil else { return }
         expirySuspendedAt = currentDate()
     }
 
@@ -128,7 +135,7 @@ final class ScreenRestorationManager {
         expirySuspendedAt = nil
         let suspendedDuration = currentDate().timeIntervalSince(suspendedAt)
         guard suspendedDuration > 0 else { return }
-        for index in pendingRestorations.indices {
+        for index in pendingRestorations.indices where pendingRestorations[index].createdAt <= suspendedAt {
             pendingRestorations[index].createdAt += suspendedDuration
         }
     }

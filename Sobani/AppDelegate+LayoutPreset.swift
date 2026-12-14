@@ -14,8 +14,14 @@ extension AppDelegate {
     }
 
     func removeImageWindow(_ window: ImageWindow) {
+        let windowId = window.windowId
+        wakeContext.release(windowId: windowId)
+        screenRestorationManager.removePending(windowId: windowId)
         window.dismiss()
         zOrderedWindows.removeAll { $0 === window }
+        // launchContext の最後の 1 枚だった場合に attemptPendingRestorations() が走るため、
+        // 削除対象を zOrderedWindows とペンディングから除いた後で解放する
+        releaseLaunchRestoration(windowId: windowId)
         notifyWindowListDidChange(.windowRemove)
     }
 
@@ -47,6 +53,8 @@ extension AppDelegate {
             return
         }
         cancelLaunchRestoration()
+        cancelWakeRestoration()
+        screenRestorationManager.clearAllPending()
 
         zOrderedWindows.forEach { $0.dismiss() }
 
@@ -160,15 +168,21 @@ extension AppDelegate {
     func createNewLayout(name rawName: String) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
+        let defaultImageSize = ImageManager.shared.defaultImage()?.size
+            ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
+        let windowSize = ImageWindow.calculateWindowSize(
+            imageSize: defaultImageSize, maxHeight: AppConstants.defaultWindowHeight
+        )
+        let origin = GeometryUtils.centeredOrigin(size: windowSize, in: mainFrame)
         let defaultState = WindowState(
             imageName: AppConstants.defaultImageName,
-            originX: mainFrame.midX - AppConstants.defaultWindowHeight / 2,
-            originY: mainFrame.midY - AppConstants.defaultWindowHeight / 2,
-            width: AppConstants.defaultWindowHeight,
-            height: AppConstants.defaultWindowHeight,
+            originX: origin.x,
+            originY: origin.y,
+            width: windowSize.width,
+            height: windowSize.height,
             isFlippedHorizontally: false
         )
-        LayoutPresetManager.shared.savePreset(name: name, states: [defaultState])
+        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else { return }
 
         if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
             applyLayout(preset)
@@ -184,6 +198,7 @@ extension AppDelegate {
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
 
+        NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("layout.overwrite_title"),
             informativeText: String(format: L("layout.update_confirm_message"), name),
@@ -192,12 +207,17 @@ extension AppDelegate {
 
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let states = captureCurrentWindowStates()
-        LayoutPresetManager.shared.savePreset(name: name, states: states)
+        if let existing = LayoutPresetManager.shared.loadPreset(named: name) {
+            LayoutPresetManager.shared.updatePreset(existing, states: states)
+        } else {
+            LayoutPresetManager.shared.savePreset(name: name, states: states)
+        }
     }
 
     @objc func deleteLayoutFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
 
+        NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("layout.delete_confirm_title"),
             informativeText: String(format: L("layout.delete_confirm_message"), name),
@@ -267,6 +287,7 @@ extension AppDelegate {
         let textField = makeLayoutNameField(for: alert)
         textField.stringValue = initialValue
         // 開いた直後から入力できるよう、テキストフィールドを最初のファーストレスポンダにする
+        NSApp.activate()
         alert.layout()
         alert.window.initialFirstResponder = textField
         guard alert.runModal() == .alertFirstButtonReturn,

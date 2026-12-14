@@ -38,6 +38,7 @@ extension AppDelegate {
     func teardownStatePersistenceObservers() {
         persistDebouncer.cancel()
         launchRestoreTimer?.invalidate()
+        launchRestoreTimer = nil
         for observer in windowGeometryObservers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -95,8 +96,11 @@ extension AppDelegate {
         if let quitReason, systemQuitReasons.contains(quitReason) {
             return .terminateNow
         }
-        if let powerOffRequestedAt, now.timeIntervalSince(powerOffRequestedAt) < powerOffQuitGracePeriod {
-            return .terminateNow
+        if let powerOffRequestedAt {
+            let elapsed = now.timeIntervalSince(powerOffRequestedAt)
+            if elapsed >= 0, elapsed < powerOffQuitGracePeriod {
+                return .terminateNow
+            }
         }
         return .terminateCancel
     }
@@ -144,11 +148,13 @@ extension AppDelegate {
     }
 
     private func persistIfSettled() {
+        // launchContext の意図位置は persistableWindowStates() で保護されるため、
+        // 起動直後（120秒間）の通常操作の保存までブロックしない
         let settling = Self.isScreenConfigurationSettling(
             now: Date(),
             lastScreenChangeAt: lastScreenChangeAt,
             settleInterval: AppConstants.statePersistScreenSettleInterval,
-            isRestoring: wakeContext.isActive || launchContext.isActive
+            isRestoring: wakeContext.isActive
         )
         guard !settling else {
             // 画面構成が落ち着くまで待ってから保存し直す
@@ -158,7 +164,7 @@ extension AppDelegate {
         persistNow(includingPending: false)
     }
 
-    /// 画面構成変更の直後、またはスリープ復帰・起動直後の復元中かを判定する。
+    /// 画面構成変更の直後、またはスリープ復帰の復元中かを判定する。
     nonisolated static func isScreenConfigurationSettling(
         now: Date,
         lastScreenChangeAt: Date?,
@@ -269,6 +275,7 @@ extension AppDelegate {
         guard wasRunning else { return }
         // ペンディング復元の最後にスナップショットも更新される
         attemptPendingRestorations()
+        schedulePersist()
     }
 
     /// 追従を終える時点でアンカーのディスプレイが接続されていないウィンドウを、意図した位置のまま

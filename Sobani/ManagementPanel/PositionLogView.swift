@@ -38,9 +38,9 @@ struct PositionLogView: View {
         }
     }
 
-    private var selectedEntry: PositionLogger.LogEntry? {
+    private func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
         guard let id = selectedEntryId else { return nil }
-        return entries.first { $0.id == id }
+        return visibleEntries.first { $0.id == id }
     }
 
     var body: some View {
@@ -55,7 +55,7 @@ struct PositionLogView: View {
                 Divider()
                 logFooter
             }
-            if let entry = selectedEntry {
+            if let entry = selectedEntry(in: visibleEntries) {
                 Divider()
                 PositionLogDetailView(entry: entry)
             }
@@ -181,10 +181,12 @@ struct PositionLogView: View {
                 isEnabled = true
             }
         } else if visibleEntries.isEmpty {
-            ContentUnavailableView {
-                Label(L("log.empty"), systemImage: "doc.text")
-            } description: {
-                Text(L("log.footer.description"))
+            Group {
+                if !filterText.isEmpty {
+                    ContentUnavailableView.search(text: filterText)
+                } else {
+                    ContentUnavailableView.search
+                }
             }
             .frame(maxHeight: .infinity)
         } else {
@@ -309,12 +311,14 @@ struct PositionLogView: View {
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "HH:mm:ss"
         return formatter
     }()
 
     private static let dateTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "MM/dd HH:mm:ss"
         return formatter
     }()

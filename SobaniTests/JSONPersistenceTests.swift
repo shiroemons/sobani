@@ -253,6 +253,21 @@ import os.log
         #expect(backup.path == "/tmp/dir/window_states.corrupt-20260102-030405.json")
     }
 
+    /// 同一秒に連続してバックアップが発生しても連番サフィックスで両方を保存できることを検証
+    @Test func backupUnreadableFileHandlesSameSecondCollision() throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let url = tempDir.appendingPathComponent("states.json")
+        try Data("corrupt".utf8).write(to: url, options: .atomic)
+        let fixedDate = Date(timeIntervalSince1970: 1_767_225_600)
+
+        let first = try #require(JSONPersistence.backupUnreadableFile(at: url, logger: logger, date: fixedDate))
+        let second = try #require(JSONPersistence.backupUnreadableFile(at: url, logger: logger, date: fixedDate))
+        #expect(first != second)
+        #expect(FileManager.default.fileExists(atPath: first.path))
+        #expect(FileManager.default.fileExists(atPath: second.path))
+    }
+
     // MARK: - Lossy array
 
     /// LossyDecodableArrayが壊れた要素だけを読み飛ばし件数を返すことを検証

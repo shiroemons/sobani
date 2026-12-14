@@ -14,11 +14,20 @@ extension ImageWindow {
         guard !isRemovingBackground else { return }
         // クロップ済みの表示画像ではなく元画像を処理する（クロップは結果に再適用する）
         guard let sourceImage = imageView.originalImage ?? imageView.image else { return }
+        closeCropEditor()
         isRemovingBackground = true
+        let token = UUID()
+        backgroundRemovalToken = token
         showSpinner()
         BackgroundRemovalManager.shared.removeBackground(from: sourceImage) { [weak self] result in
             MainActor.assumeIsolated {
                 guard let self = self else { return }
+                // 処理中に画像差し替えやキャンセルが発生した場合は古い結果を破棄
+                guard self.backgroundRemovalToken == token else {
+                    Self.backgroundRemovalLogger.notice("Discarded cancelled background removal result")
+                    completion?()
+                    return
+                }
                 self.hideSpinner()
                 self.isRemovingBackground = false
                 defer { completion?() }
@@ -37,10 +46,18 @@ extension ImageWindow {
         }
     }
 
+    func cancelPendingBackgroundRemoval() {
+        backgroundRemovalToken = UUID()
+        guard isRemovingBackground else { return }
+        hideSpinner()
+        isRemovingBackground = false
+    }
+
     /// 背景除去済みの画像を登録し、クロップを保ったまま元画像として差し替える。
     ///
     /// PNG へのエンコードは処理キューで済んでいるため、ここではファイルの書き込みと画像の差し替えだけを行う。
     private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult) {
+        closeCropEditor()
         // URL(fileURLWithPath:) は相対名をカレントディレクトリ基準で解決するため、文字列だけで分割する
         let baseName = PathSanitizer.splitExtension(PathSanitizer.lastPathComponent(of: displayName)).base
         // 同名ファイルがあると自動リネームされるため、戻り値の名前を使う

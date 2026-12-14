@@ -76,7 +76,7 @@ extension ManagementPanelViewModel {
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
-        ImageManager.shared.loadRegisteredImageCached(named: name)
+        ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
     }
 
     func previewImage(name: String) -> NSImage? {
@@ -91,7 +91,7 @@ extension ManagementPanelViewModel {
     }
 
     func removeRegisteredImage(named name: String) {
-        ImageManager.shared.removeRegisteredImage(named: name)
+        guard ImageManager.shared.removeRegisteredImage(named: name) else { return }
         // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
         // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
         appDelegate?.imageWindowDidDeleteImage(named: name)
@@ -163,11 +163,13 @@ extension ManagementPanelViewModel {
         LayoutPresetManager.shared.loadPresets()
     }
 
-    func savePreset(name: String, states: [WindowState]) {
+    @discardableResult
+    func savePreset(name: String, states: [WindowState]) -> Bool {
         LayoutPresetManager.shared.savePreset(name: name, states: states)
     }
 
-    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) {
+    @discardableResult
+    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
         LayoutPresetManager.shared.updatePreset(preset, states: states)
     }
 

@@ -3,7 +3,7 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットのリネーム機能を検証するテスト
-@Suite @MainActor struct LayoutPresetRenameTests {
+@Suite @MainActor final class LayoutPresetRenameTests {
     let tempDirectory: URL
     let presetManager: LayoutPresetManager
 
@@ -14,6 +14,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func makeState(

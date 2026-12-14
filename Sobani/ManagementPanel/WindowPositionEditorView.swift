@@ -60,6 +60,7 @@ struct WindowPositionEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.caption.monospaced())
                 .frame(maxWidth: 80)
+                .onSubmit { applyChanges() }
         }
     }
 
@@ -69,11 +70,31 @@ struct WindowPositionEditorView: View {
 
     private func applyChanges() {
         guard hasEdits, let frame = PositionEditorInput.parseFrame(fields) else { return }
+        let widthEdited = fields.width != currentFields.width
+        let heightEdited = fields.height != currentFields.height
+        let targetSize: CGSize
+        let preferWidth: Bool
+        if !widthEdited && !heightEdited {
+            // 位置のみ編集時は整数丸めによる誤差で意図しないリサイズが起きないよう実寸をそのまま渡す
+            targetSize = CGSize(width: windowInfo.width, height: windowInfo.height)
+            preferWidth = false
+        } else {
+            targetSize = frame.size
+            preferWidth = widthEdited && !heightEdited
+        }
         viewModel.changePositionAndSize(
             windowId: windowInfo.windowId,
             origin: frame.origin,
-            size: frame.size
+            size: targetSize,
+            preferWidth: preferWidth
         )
+        // triggerRefresh() 後の最新 WindowInfo から入力欄を実値に揃える（古い windowInfo への巻き戻しを防ぐ）
+        if let latest = viewModel.windows.first(where: { $0.windowId == windowInfo.windowId }) {
+            fields = PositionEditorInput.fields(
+                originX: latest.originX, originY: latest.originY,
+                width: latest.width, height: latest.height
+            )
+        }
     }
 }
 

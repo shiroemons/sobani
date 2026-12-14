@@ -74,6 +74,8 @@ final class DraggableImageView: NSImageView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
+            isDraggingAll = false
+            dragStartOrigins = []
             onDoubleClick?()
             return
         }
@@ -95,17 +97,18 @@ final class DraggableImageView: NSImageView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard !dragStartOrigins.isEmpty else { return }
         if isDraggingAll, let currentWindow = window {
             let screenPoint = currentWindow.convertPoint(toScreen: event.locationInWindow)
-            let deltaX = screenPoint.x - dragStartScreenLocation.x
-            let deltaY = screenPoint.y - dragStartScreenLocation.y
-            dragStartScreenLocation = screenPoint
+            // ドラッグ開始点からの総移動量で計算し、毎フレームの丸め誤差の蓄積を防ぐ
+            let totalDeltaX = screenPoint.x - dragStartScreenLocation.x
+            let totalDeltaY = screenPoint.y - dragStartScreenLocation.y
             for target in dragStartOrigins {
                 guard let targetWindow = target.imageView.window else { continue }
-                var origin = targetWindow.frame.origin
-                origin.x += deltaX
-                origin.y += deltaY
-                targetWindow.setFrameOrigin(origin)
+                targetWindow.setFrameOrigin(NSPoint(
+                    x: target.origin.x + totalDeltaX,
+                    y: target.origin.y + totalDeltaY
+                ))
             }
         } else if let currentWindow = window {
             let current = event.locationInWindow
@@ -153,13 +156,16 @@ final class DraggableImageView: NSImageView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let delta = event.scrollingDeltaY
-        if GeometryUtils.isApproximatelyZero(delta) { return }
+        let rawDelta = event.scrollingDeltaY
+        guard rawDelta.isFinite, !GeometryUtils.isApproximatelyZero(rawDelta) else { return }
         if let handler = scrollRotationHandler {
-            handler(delta)
+            let adjustedDelta = event.hasPreciseScrollingDeltas
+                ? rawDelta
+                : rawDelta * AppConstants.scrollPointsPerLine
+            handler(adjustedDelta)
             return
         }
-        let scaleFactor = Self.scaleFactor(fromScrollDelta: delta, isPrecise: event.hasPreciseScrollingDeltas)
+        let scaleFactor = Self.scaleFactor(fromScrollDelta: rawDelta, isPrecise: event.hasPreciseScrollingDeltas)
         if event.modifierFlags.contains(.option) {
             for imageWindow in visibleImageWindows {
                 resizeWindow(
@@ -184,8 +190,14 @@ final class DraggableImageView: NSImageView {
                 y: window.frame.minY + imageView.frame.midY
             )
         )
-        window.setFrame(frames.windowFrame, display: true)
+        // 上限・下限クランプでサイズが変化していない場合は再描画・状態通知を省略する
+        guard !GeometryUtils.isApproximatelyEqual(frames.imageViewFrame.height, imageView.frame.height)
+            || !GeometryUtils.isApproximatelyEqual(frames.imageViewFrame.width, imageView.frame.width) else {
+            return
+        }
+        window.setFrame(frames.windowFrame, display: false)
         imageView.frame = frames.imageViewFrame
+        imageView.needsLayout = true
         imageView.onSizeChanged?()
     }
 
@@ -249,10 +261,11 @@ final class DraggableImageView: NSImageView {
     }
 
     func setOriginalImage(_ newImage: NSImage) {
-        originalImage = newImage
         if cropRect != nil {
+            originalImage = newImage
             applyCrop()
         } else {
+            originalImage = nil
             image = newImage
         }
     }
@@ -328,32 +341,24 @@ final class DraggableImageView: NSImageView {
 // MARK: - CGImage Extraction
 
 extension DraggableImageView {
-    /// NSImage から CGImage を安全に取得する
-    /// cgImage(forProposedRect:) が nil を返す場合は
-    /// NSBitmapImageRep に描画してフォールバック
+    /// NSImage から CGImage を安全に取得する（EXIF 回転・非正方 DPI も表示向きへ正規化）
+    /// cgImage(forProposedRect:) が nil、または向き・縦横比が NSImage.size と一致しない場合は
+    /// NSBitmapImageRep に描画して正規化する
     nonisolated static func extractCGImage(from nsImage: NSImage) -> CGImage? {
-        // 高速パス: 埋め込みCGImageを直接取得
-        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let imageSize = nsImage.size
+        // 高速パス: 埋め込みCGImageがNSImageの表示向き・縦横比と一致し、EXIF回転がない場合のみ直接取得
+        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           !needsOrientationNormalization(nsImage: nsImage, cgImage: cgImage) {
             return cgImage
         }
 
-        // 低速パス: NSBitmapImageRep に描画して向きを正規化
-        // ピクセル寸法を使用（Retina対応）
-        let pixelWidth: Int
-        let pixelHeight: Int
-        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
-           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-            pixelWidth = rep.pixelsWide
-            pixelHeight = rep.pixelsHigh
-        } else {
-            pixelWidth = Int(nsImage.size.width)
-            pixelHeight = Int(nsImage.size.height)
-        }
-        guard pixelWidth > 0, pixelHeight > 0 else { return nil }
+        // 低速パス: NSBitmapImageRep に描画して向きと DPI を正規化（Retina対応）
+        let pixelSize = normalizedPixelSize(for: nsImage, imageSize: imageSize)
+        guard pixelSize.width > 0, pixelSize.height > 0 else { return nil }
 
         guard let bitmapRep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
-            pixelsWide: pixelWidth, pixelsHigh: pixelHeight,
+            pixelsWide: pixelSize.width, pixelsHigh: pixelSize.height,
             bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB,
@@ -361,14 +366,45 @@ extension DraggableImageView {
             return nil
         }
 
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmapRep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmapRep)
+        NSGraphicsContext.current = context
         nsImage.draw(
-            in: NSRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight),
+            in: NSRect(x: 0, y: 0, width: pixelSize.width, height: pixelSize.height),
             from: .zero, operation: .copy, fraction: 1.0)
         NSGraphicsContext.restoreGraphicsState()
 
         return bitmapRep.cgImage
+    }
+
+    private nonisolated static func needsOrientationNormalization(
+        nsImage: NSImage, cgImage: CGImage
+    ) -> Bool {
+        let imageSize = nsImage.size
+        guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
+            return false
+        }
+        let imageRatio = imageSize.width / imageSize.height
+        let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
+        return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01
+    }
+
+    private nonisolated static func normalizedPixelSize(
+        for nsImage: NSImage, imageSize: NSSize
+    ) -> (width: Int, height: Int) {
+        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
+           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            let maxPixel = max(rep.pixelsWide, rep.pixelsHigh)
+            if imageSize.width > 0, imageSize.height > 0 {
+                let scale = CGFloat(maxPixel) / max(imageSize.width, imageSize.height)
+                return (
+                    width: max(1, Int((imageSize.width * scale).rounded())),
+                    height: max(1, Int((imageSize.height * scale).rounded()))
+                )
+            }
+            return (width: rep.pixelsWide, height: rep.pixelsHigh)
+        }
+        return (width: Int(imageSize.width), height: Int(imageSize.height))
     }
 }
 
@@ -418,7 +454,10 @@ extension DraggableImageView {
         imageSize: CGSize,
         mask: AlphaMask
     ) -> Int? {
-        guard imagePoint.x >= 0, imagePoint.y >= 0 else { return nil }
+        guard imagePoint.x.isFinite, imagePoint.y.isFinite,
+              imagePoint.x >= 0, imagePoint.y >= 0,
+              imageSize.width.isFinite, imageSize.height.isFinite,
+              imageSize.width > 0, imageSize.height > 0 else { return nil }
         let pixelX = Int(imagePoint.x * CGFloat(mask.width) / imageSize.width)
         let pixelY = Int(imagePoint.y * CGFloat(mask.height) / imageSize.height)
         guard pixelX >= 0, pixelX < mask.width,
@@ -530,12 +569,16 @@ extension DraggableImageView {
 // MARK: - Hit Test
 
 extension DraggableImageView {
+    /// 非表示移行時に待機中のアルファマスクキャッシュを解放してメモリを節約する（再表示時に再構築される）
+    func releaseAlphaMaskCache() {
+        cachedAlphaMask = nil
+        alphaMaskBuildAttempted = false
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if isAdjustmentPanelActive { return super.hitTest(point) }
         guard let img = image, let superview = superview else { return super.hitTest(point) }
         let imageSize = img.size
         let localPoint = convert(point, from: superview)
-        guard let mask = ensureAlphaMask() else { return super.hitTest(point) }
         guard let imagePoint = Self.imagePointFromViewPoint(
             viewPoint: localPoint,
             viewSize: bounds.size,
@@ -543,6 +586,9 @@ extension DraggableImageView {
             rotationDegrees: rotationAngle,
             isFlipped: isFlippedHorizontally
         ) else { return nil }
+        // 調整パネル表示中は透過ピクセル判定をスキップし、回転後の画像矩形全体で操作できるようにする
+        if isAdjustmentPanelActive { return self }
+        guard let mask = ensureAlphaMask() else { return self }
         guard let idx = Self.alphaMaskPixelIndex(
             imagePoint: imagePoint,
             imageSize: imageSize,

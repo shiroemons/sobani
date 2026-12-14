@@ -24,24 +24,21 @@ struct RegisteredImagesView: View {
                 get: { imageToDelete != nil },
                 set: { if !$0 { imageToDelete = nil } }
             ),
-            titleVisibility: .visible
-        ) {
+            titleVisibility: .visible,
+            presenting: imageToDelete
+        ) { name in
             Button(L("registered_images.delete"), role: .destructive) {
-                if let name = imageToDelete {
-                    viewModel.removeRegisteredImage(named: name)
-                }
+                viewModel.removeRegisteredImage(named: name)
             }
             Button(L("management.cancel"), role: .cancel) {
                 imageToDelete = nil
             }
-        } message: {
-            if let name = imageToDelete {
-                let count = viewModel.windowCountUsingImage(named: name)
-                if count > 0 {
-                    Text(String(format: L("registered_images.delete_in_use_warning"), count))
-                } else {
-                    Text(L("registered_images.delete_confirm"))
-                }
+        } message: { name in
+            let count = viewModel.windowCountUsingImage(named: name)
+            if count > 0 {
+                Text(String(format: L("registered_images.delete_in_use_warning"), count))
+            } else {
+                Text(L("registered_images.delete_confirm"))
             }
         }
     }

@@ -190,6 +190,6 @@ extension View {
     /// GeometryReaderの最小サイズがゼロである性質を利用して、HSplitViewがidealWidthのみで分割を決定するようにする。
     func splitPanelFrame() -> some View {
         GeometryReader { _ in self }
-            .frame(idealWidth: AppConstants.managementSplitIdealWidth)
+            .frame(minWidth: 160, idealWidth: AppConstants.managementSplitIdealWidth)
     }
 }

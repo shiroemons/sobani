@@ -12,7 +12,9 @@ final class StraightenSliderView: NSView {
         didSet {
             let oldAngle = oldValue
             angle = CropGeometry.clampStraightenAngle(angle)
-            detectCrossedTicks(from: oldAngle, to: angle)
+            if !suppressesFadeTrail {
+                detectCrossedTicks(from: oldAngle, to: angle)
+            }
             needsDisplay = true
         }
     }
@@ -32,11 +34,17 @@ final class StraightenSliderView: NSView {
     private var lastDragAngle: CGFloat = 0
     /// ドラッグを止めてからこの時間以上経って離した場合は慣性を付けない（止めた後の古い速度を使わない）
     private static let inertiaReleaseTimeout: TimeInterval = 0.05
+    /// 1 フレームあたりの慣性速度上限（度）
+    private static let maxInertiaVelocity: CGFloat = 5.0
+    private static let minDragTimeDelta: TimeInterval = 0.001
 
     // Fade trail
     private var fadingTicks: [Int: TimeInterval] = [:]
     nonisolated(unsafe) private var fadeTimer: Timer?
-    private var previousAngle: CGFloat = 0
+    private var suppressesFadeTrail = false
+    private static let tickLabelFont = NSFont.monospacedDigitSystemFont(
+        ofSize: tickLabelFontSize, weight: .regular
+    )
 
     // MARK: - Constants
 
@@ -114,9 +122,7 @@ final class StraightenSliderView: NSView {
                     : isMinor ? Self.minorTickWidth : Self.normalTickWidth
                 lineWidth = AppConstants.straightenFadeHighlightWidth
                     - (AppConstants.straightenFadeHighlightWidth - normalWidth) * progress
-                tickColor = NSColor.labelColor.blended(
-                    withFraction: progress, of: NSColor.secondaryLabelColor
-                )?.cgColor ?? NSColor.secondaryLabelColor.cgColor
+                tickColor = Self.blendedTickColor(progress: progress).cgColor
             } else if isMajor {
                 tickHeight = Self.majorTickHeight
                 lineWidth = Self.majorTickWidth
@@ -142,15 +148,12 @@ final class StraightenSliderView: NSView {
                 let labelText = "\(tickDeg)°"
                 let labelColor: NSColor
                 if let progress = fadeProgress {
-                    labelColor = NSColor.labelColor.blended(
-                        withFraction: progress, of: NSColor.secondaryLabelColor
-                    ) ?? NSColor.secondaryLabelColor
+                    labelColor = Self.blendedTickColor(progress: progress)
                 } else {
                     labelColor = NSColor.secondaryLabelColor
                 }
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.monospacedDigitSystemFont(
-                        ofSize: Self.tickLabelFontSize, weight: .regular),
+                    .font: Self.tickLabelFont,
                     .foregroundColor: labelColor
                 ]
                 let attrString = NSAttributedString(string: labelText, attributes: attrs)
@@ -201,15 +204,19 @@ final class StraightenSliderView: NSView {
         let deltaAngle = -deltaX / AppConstants.cropEditorRulerTickSpacing
         let newAngle = CropGeometry.clampStraightenAngle(dragStartAngle + deltaAngle)
 
-        // 慣性用の速度計算
+        // 慣性用の速度計算（高ポーリング環境で 1ms 未満の連続イベントが来ても更新できるよう閾値未満時は基準時刻を保つ）
         let currentTime = event.timestamp
         let timeDelta = currentTime - lastDragTime
-        if timeDelta > 0 {
-            inertiaVelocity = (newAngle - lastDragAngle) / CGFloat(timeDelta)
+        if timeDelta >= Self.minDragTimeDelta {
+            let rawVelocity = (newAngle - lastDragAngle) / CGFloat(timeDelta)
                 * CGFloat(AppConstants.straightenInertiaFrameInterval)
+            inertiaVelocity = max(-Self.maxInertiaVelocity, min(Self.maxInertiaVelocity, rawVelocity))
+            lastDragTime = currentTime
+            lastDragAngle = newAngle
+        } else if timeDelta < 0 {
+            lastDragTime = currentTime
+            lastDragAngle = newAngle
         }
-        lastDragTime = currentTime
-        lastDragAngle = newAngle
 
         angle = newAngle
         onAngleChanged?(angle)
@@ -229,9 +236,13 @@ final class StraightenSliderView: NSView {
 
     /// ホイール・トラックパッドで角度を変える。0° 付近でもスナップせず、操作が落ち着いたら履歴に記録する
     override func scrollWheel(with event: NSEvent) {
+        guard !isDragging else { return }
         stopInertia()
-        let delta = event.scrollingDeltaY * AppConstants.straightenScrollSensitivity
-        guard abs(delta) >= AppConstants.normalizedTolerance else { return }
+        let lines = event.hasPreciseScrollingDeltas
+            ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
+            : event.scrollingDeltaY
+        let delta = lines * AppConstants.straightenScrollSensitivity
+        guard delta.isFinite, abs(delta) >= AppConstants.normalizedTolerance else { return }
         angle = CropGeometry.clampStraightenAngle(angle - delta)
         // 通知先が操作中（isInteracting）と判定できるよう、通知より先に終了待ちを予約する
         scrollEndDebouncer.schedule { [weak self] in
@@ -254,17 +265,34 @@ final class StraightenSliderView: NSView {
         isDragging || inertiaTimer != nil || scrollEndDebouncer.isPending
     }
 
-    func stopTimers() {
+    /// プログラムからの角度設定（フェードトレイルを起動しない）
+    func setAngleSilently(_ newAngle: CGFloat) {
+        suppressesFadeTrail = true
+        angle = newAngle
+        suppressesFadeTrail = false
+    }
+
+    /// 進行中のスクロール・慣性を確定停止し、待機中の履歴記録を実行する
+    func commitPendingInteraction() {
+        scrollEndDebouncer.flush()
+        stopInertia(notify: true)
+    }
+
+    /// 進行中のスクロール・慣性・フェードを通知なしで停止する（Undo/Redo・破棄用）
+    func cancelPendingInteraction() {
         scrollEndDebouncer.cancel()
-        stopInertia()
+        stopInertia(notify: false)
         stopFadeTrail()
     }
 
+    func stopTimers() {
+        cancelPendingInteraction()
+    }
+
     func reset() {
-        scrollEndDebouncer.flush()
-        stopInertia()
+        commitPendingInteraction()
+        setAngleSilently(0)
         stopFadeTrail()
-        angle = 0
         onAngleChanged?(0)
     }
 
@@ -274,14 +302,16 @@ final class StraightenSliderView: NSView {
     private func startInertiaIfNeeded() -> Bool {
         guard abs(inertiaVelocity) >= AppConstants.straightenInertiaMinVelocity
         else { return false }
-        inertiaTimer = Timer.scheduledTimer(
-            withTimeInterval: AppConstants.straightenInertiaFrameInterval,
+        let timer = Timer(
+            timeInterval: AppConstants.straightenInertiaFrameInterval,
             repeats: true
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.updateInertia()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        inertiaTimer = timer
         return true
     }
 
@@ -308,11 +338,10 @@ final class StraightenSliderView: NSView {
             return
         }
 
-        // 速度閾値以下で停止（停止位置が 0° 付近ならスナップ）
+        // 速度閾値以下で停止
         if abs(inertiaVelocity) < AppConstants.straightenInertiaMinVelocity {
-            if !snapToZeroAndNotifyIfNeeded() {
-                onAngleChanged?(angle)
-            }
+            angle = newAngle
+            onAngleChanged?(angle)
             stopInertia()
             return
         }
@@ -321,12 +350,12 @@ final class StraightenSliderView: NSView {
         onAngleChanged?(angle)
     }
 
-    private func stopInertia() {
+    private func stopInertia(notify: Bool = true) {
         let wasRunning = inertiaTimer != nil
         inertiaTimer?.invalidate()
         inertiaTimer = nil
         inertiaVelocity = 0
-        if wasRunning {
+        if wasRunning && notify {
             onDragEnded?()
         }
     }
@@ -355,16 +384,24 @@ extension StraightenSliderView {
         startFadeTimerIfNeeded()
     }
 
+    private static func blendedTickColor(progress: CGFloat) -> NSColor {
+        let primary = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
+        let secondary = NSColor.secondaryLabelColor.usingColorSpace(.sRGB) ?? NSColor.secondaryLabelColor
+        return primary.blended(withFraction: progress, of: secondary) ?? secondary
+    }
+
     private func startFadeTimerIfNeeded() {
         guard fadeTimer == nil, !fadingTicks.isEmpty else { return }
-        fadeTimer = Timer.scheduledTimer(
-            withTimeInterval: AppConstants.straightenInertiaFrameInterval,
+        let timer = Timer(
+            timeInterval: AppConstants.straightenInertiaFrameInterval,
             repeats: true
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.updateFade()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        fadeTimer = timer
     }
 
     private func updateFade() {
@@ -379,7 +416,7 @@ extension StraightenSliderView {
         needsDisplay = true
     }
 
-    private func stopFadeTrail() {
+    func stopFadeTrail() {
         fadeTimer?.invalidate()
         fadeTimer = nil
         fadingTicks.removeAll()

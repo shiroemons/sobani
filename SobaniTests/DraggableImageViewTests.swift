@@ -756,4 +756,22 @@ struct DraggableImageViewImageReplacementTests {
 
         #expect(abs(view.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
     }
+
+    @Test("releaseAlphaMaskCache 後に再評価しても透過クリックスルーが維持される")
+    func releaseAlphaMaskCacheRebuildsOnNextHitTest() throws {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        view.image = try Self.makeImage(width: 40, height: 40, transparentRight: true)
+        container.addSubview(view)
+
+        // 右半分は透明 → nil、左半分は不透明 → view
+        #expect(view.hitTest(NSPoint(x: 75, y: 50)) == nil)
+        #expect(view.hitTest(NSPoint(x: 25, y: 50)) === view)
+
+        view.releaseAlphaMaskCache()
+
+        // キャッシュ解放後も再構築されて透過ピクセルを正しくクリックスルーする
+        #expect(view.hitTest(NSPoint(x: 75, y: 50)) == nil)
+        #expect(view.hitTest(NSPoint(x: 25, y: 50)) === view)
+    }
 }

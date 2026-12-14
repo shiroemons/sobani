@@ -535,4 +535,40 @@ struct ScreenRestorationUtilsScreenSearchTests {
         let frames = [mainScreen.frame, secondaryScreen.frame]
         #expect(ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: frames) == expected)
     }
+
+    @Test("findTargetScreen は displayID や配置が変わっても displayUUID で最優先一致する")
+    func findTargetScreenMatchesByUUIDFirst() {
+        let movedScreen = ScreenInfo(
+            frame: NSRect(x: 3000, y: 500, width: 1280, height: 720),
+            displayID: 99,
+            isMain: false,
+            displayUUID: "UUID-EXT"
+        )
+        let matched = ScreenRestorationUtils.findTargetScreen(
+            savedDisplayID: 2,
+            savedDisplayUUID: "UUID-EXT",
+            savedScreenFrame: NSRect(x: 1920, y: 0, width: 2560, height: 1440),
+            availableScreens: [mainScreen, movedScreen],
+            tolerance: 100
+        )
+        #expect(matched?.displayID == 99)
+    }
+
+    @Test("findTargetScreen は savedDisplayUUID と異なる UUID を持つモニタへ displayID/座標で誤マッチしない")
+    func findTargetScreenDoesNotMismatchDifferentUUID() {
+        let differentMonitor = ScreenInfo(
+            frame: NSRect(x: 1920, y: 0, width: 2560, height: 1440),
+            displayID: 2,
+            isMain: false,
+            displayUUID: "UUID-DIFFERENT"
+        )
+        let matched = ScreenRestorationUtils.findTargetScreen(
+            savedDisplayID: 2,
+            savedDisplayUUID: "UUID-EXT",
+            savedScreenFrame: NSRect(x: 1920, y: 0, width: 2560, height: 1440),
+            availableScreens: [mainScreen, differentMonitor],
+            tolerance: 100
+        )
+        #expect(matched == nil)
+    }
 }

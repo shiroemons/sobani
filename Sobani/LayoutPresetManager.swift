@@ -98,20 +98,23 @@ final class LayoutPresetManager {
         ) {
             $0.dateEncodingStrategy = .iso8601
         }
+        guard saved else { return false }
         invalidateCache(notify: notify)
-        return saved
+        return true
     }
 
-    func savePreset(name: String, states: [WindowState]) {
+    @discardableResult
+    func savePreset(name: String, states: [WindowState]) -> Bool {
         let preset = LayoutPreset(name: name, createdAt: Date(), states: states)
-        persistPreset(preset)
+        return persistPreset(preset)
     }
 
-    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) {
+    @discardableResult
+    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
-        persistPreset(updated)
+        return persistPreset(updated)
     }
 
     func loadPresets() -> [LayoutPreset] {

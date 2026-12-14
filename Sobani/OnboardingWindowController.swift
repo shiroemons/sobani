@@ -110,14 +110,19 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             NotificationCenter.default.removeObserver(observer)
             languageObserver = nil
         }
+        panel?.delegate = nil
         panel = nil
         contentContainer = nil
     }
 
     private func complete() {
         onboardingManager.markCompleted()
+        let savedOnComplete = onComplete
+        onComplete = nil
+        onAddImage = nil
+        onFinish = nil
         teardown()
-        onComplete?()
+        savedOnComplete?()
         logger.info("Onboarding completed")
     }
 
@@ -256,8 +261,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     @objc private func addImageFromOnboarding() {
+        let addHandler = onAddImage
         panel?.close()
-        onAddImage?()
+        addHandler?()
     }
 
     @objc private func skipOnboarding() {
@@ -265,12 +271,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     @objc private func finishOnboarding() {
+        // panel.close() が同期で complete() → onComplete を呼ぶため、onFinish を先に退避する
+        let finishHandler = onFinish
         panel?.close()
         DispatchQueue.main.asyncAfter(
             deadline: .now() + Self.finishDelay
-        ) { @Sendable [weak self] in
+        ) { @Sendable in
             MainActor.assumeIsolated {
-                self?.onFinish?()
+                finishHandler?()
             }
         }
     }
@@ -312,8 +320,8 @@ extension OnboardingWindowController {
     private static let step2LabelX: CGFloat = 150
     private static let step2LabelYOffset: CGFloat = 4
     private static let step2DescriptionYOffset: CGFloat = -14
-    private static let step2HintYOffset: CGFloat = -28
-    private static let step2SeparatorYOffset: CGFloat = -30
+    private static let step2HintYOffset: CGFloat = -31
+    private static let step2SeparatorYOffset: CGFloat = -33
     private static let step2ContentInset: CGFloat = 190
     private static let step2SeparatorInset: CGFloat = 240
     private static let step2SymbolSize: CGFloat = 24
@@ -329,7 +337,8 @@ extension OnboardingWindowController {
     static let step3HotkeyInset: CGFloat = 160
     static let step3HotkeyKeyWidth: CGFloat = 120
     static let step3HotkeyLabelHeight: CGFloat = 20
-    static let step3HintY: CGFloat = 188
+    static let step3HintHeight: CGFloat = 36
+    static let step3HintY: CGFloat = 172
 
     // MARK: Step 4: はじめよう
     private static let step4DescriptionY: CGFloat = 250

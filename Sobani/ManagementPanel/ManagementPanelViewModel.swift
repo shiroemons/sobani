@@ -97,10 +97,12 @@ final class ManagementPanelViewModel {
         let newWindows = appDelegate.zOrderedWindows.map { imageWindow in
             // 位置・サイズは画像（imageView）基準。WindowState・プリセット・位置エディタと同じ座標系にそろえる
             let imageFrame = imageWindow.imageFrameInScreen
-            let screenName = imageWindow.window.screen?.localizedName ?? L("image.unknown")
+            let screenName = (imageWindow.window.screen
+                ?? NSScreen.screen(containing: imageWindow.window.frame))?.localizedName
+                ?? L("image.unknown")
             let dims = FormatUtils.formatDimensions(
                 width: imageFrame.width, height: imageFrame.height)
-            let subtitle = "\(dims) ・ \(screenName)"
+            let subtitle = "\(dims) · \(screenName)"
             return WindowInfo(
                 windowId: imageWindow.windowId,
                 displayName: imageWindow.localizedDisplayName,
@@ -127,6 +129,11 @@ final class ManagementPanelViewModel {
             windows = newWindows
             // WindowInfo の == は画像の同一性も比較するため、画像の差し替え（背景除去など）もここで検出できる
             rebuildImageCaches()
+        }
+        let validIds = Set(newWindows.map(\.windowId))
+        let prunedSelection = selectedWindowIds.intersection(validIds)
+        if prunedSelection != selectedWindowIds {
+            selectedWindowIds = prunedSelection
         }
     }
 
@@ -215,9 +222,11 @@ final class ManagementPanelViewModel {
     }
 
     /// 位置とサイズを画像（imageView）基準の値で変更する。
-    func changePositionAndSize(windowId: Int, origin: CGPoint, size: CGSize) {
+    func changePositionAndSize(
+        windowId: Int, origin: CGPoint, size: CGSize, preferWidth: Bool = false
+    ) {
         guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: size)
+        imageWindow.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth)
         triggerRefresh()
     }
 

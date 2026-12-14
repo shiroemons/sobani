@@ -282,4 +282,15 @@ import Testing
         #expect(!base.isEffectivelyEqual(to: base.with(width: 0.505)))
         #expect(base.isEffectivelyEqual(to: base.with(width: 0.5 + 1e-7)))
     }
+
+    @Test func encode_sanitizesNonFiniteValues() throws {
+        let corrupt = CropRect(
+            x: .nan, y: .infinity, width: -.infinity, height: .nan, straightenAngle: .nan
+        )
+        let data = try JSONEncoder().encode(corrupt)
+        let decoded = try JSONDecoder().decode(CropRect.self, from: data)
+        #expect(decoded.x.isFinite && decoded.y.isFinite)
+        #expect(decoded.width.isFinite && decoded.height.isFinite)
+        #expect(decoded.straightenAngle == 0)
+    }
 }

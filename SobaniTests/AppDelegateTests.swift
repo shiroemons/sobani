@@ -99,14 +99,19 @@ struct AppDelegateTests {
 
 @Suite("AppDelegate Image Resolution Tests")
 @MainActor
-struct AppDelegateImageResolutionTests {
+final class AppDelegateImageResolutionTests {
+    private let tempDirectory: URL
     let imageManager: ImageManager
 
     init() throws {
-        let tempDirectory = FileManager.default.temporaryDirectory
+        tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SobaniTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
         imageManager = ImageManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     @Test("読み込める登録画像はキャッシュ済みの画像と登録名で表示する")

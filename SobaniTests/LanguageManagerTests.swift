@@ -4,20 +4,26 @@ import Testing
 
 /// 言語設定の変更・永続化、バンドル切り替え、言語変更通知の発行を検証するテスト
 @Suite(.serialized)
-@MainActor struct LanguageManagerTests {
+@MainActor final class LanguageManagerTests {
     // LanguageManager 内部の UserDefaults キーと同一値。
     // LanguageManager 側のキーが変更された場合にテストが失敗して気づける。
     private static let appLanguageKey = "AppLanguage"
     private static let appleLanguagesKey = "AppleLanguages"
 
+    private let suiteName: String
     private let testDefaults: UserDefaults
     private let manager: LanguageManager
 
     init() throws {
         let suiteName = "test-language-\(UUID().uuidString)"
         let testDefaults = try #require(UserDefaults(suiteName: suiteName))
+        self.suiteName = suiteName
         self.testDefaults = testDefaults
-        self.manager = LanguageManager(defaults: testDefaults)
+        self.manager = LanguageManager(defaults: testDefaults, updatesSharedBundle: false)
+    }
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
     }
 
     // MARK: - Language Setting
@@ -126,14 +132,18 @@ import Testing
 
     /// 言語変更でL()が参照する共有バンドルが更新され、別スレッドからも同時に読み取れることを検証
     @Test func sharedBundleIsUpdatedAndReadableConcurrently() throws {
-        manager.currentLanguage = .english
-        let bundle = try #require(manager.currentBundle)
+        let savedBundle = sharedLocalizationBundle
+        defer { sharedLocalizationBundle = savedBundle }
+
+        let sharedUpdatingManager = LanguageManager(defaults: testDefaults, updatesSharedBundle: true)
+        sharedUpdatingManager.currentLanguage = .english
+        let bundle = try #require(sharedUpdatingManager.currentBundle)
         #expect(sharedLocalizationBundle === bundle)
 
         DispatchQueue.concurrentPerform(iterations: 64) { _ in
             _ = L("menu.quit")
         }
         #expect(sharedLocalizationBundle === bundle)
-        manager.currentLanguage = .system
+        sharedUpdatingManager.currentLanguage = .system
     }
 }

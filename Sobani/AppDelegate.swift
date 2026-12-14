@@ -132,7 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 controller.onFinish = { [weak self] in
                     self?.statusItem?.button?.performClick(nil)
                 }
-                controller.show()
+                controller.show { [weak self] in
+                    self?.onboardingController = nil
+                }
                 onboardingController = controller
             } else {
                 OnboardingManager.shared.markCompleted()
@@ -240,24 +242,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func moveWindowForward(_ imageWindow: ImageWindow) {
-        zOrderedWindows = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows)
+        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
+        zOrderedWindows = updated
         applyZOrderToWindows()
         notifyWindowListDidChange(.zorder)
     }
 
     func moveWindowBackward(_ imageWindow: ImageWindow) {
-        zOrderedWindows = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows)
+        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
+        zOrderedWindows = updated
         applyZOrderToWindows()
         notifyWindowListDidChange(.zorder)
     }
 
     func moveWindowToBack(_ imageWindow: ImageWindow) {
-        zOrderedWindows = ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows)
+        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
+        zOrderedWindows = updated
         applyZOrderToWindows()
         notifyWindowListDidChange(.zorder)
     }
 
     @objc func closeAllWindows() {
+        cancelLaunchRestoration()
+        cancelWakeRestoration()
+        screenRestorationManager.clearAllPending()
         zOrderedWindows.forEach { $0.dismiss() }
         zOrderedWindows.removeAll()
         notifyWindowListDidChange(.closeAll)
@@ -276,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func quitFromMenu() {
+        NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("quit.confirm_title"),
             informativeText: L("quit.confirm_message"),
@@ -325,6 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func addNewWindowWithNewImageFromMenu() {
+        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
         if panel.runModal() == .OK, let url = panel.url, !createNewWindow(registeringImageAt: url) {
             ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
@@ -358,7 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let count = persistNow(includingPending: true)
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
-        unregisterHotkeyMonitors()
+        CarbonHotkeyManager.shared.teardown()
         teardownScreenRestorationObservers()
         teardownStatePersistenceObservers()
     }
@@ -409,8 +422,12 @@ extension AppDelegate: ImageWindowDelegate {
 extension AppDelegate {
     @objc func toggleLaunchAtLogin() {
         let manager = LaunchAtLoginManager.shared
+        let desired = !manager.isEnabled
         do {
-            try manager.setEnabled(!manager.isEnabled)
+            try manager.setEnabled(desired)
+            if desired {
+                manager.openSystemSettingsIfApprovalRequired()
+            }
         } catch {
             logger.error("Failed to toggle launch at login: \(error.localizedDescription, privacy: .public)")
             manager.openSystemSettingsIfApprovalRequired()

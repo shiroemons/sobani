@@ -4,7 +4,7 @@ import Testing
 @testable import Sobani
 
 /// WindowStateのJSON永続化、画面可視性判定、オフスクリーン位置調整、後方互換性を検証するテスト
-@Suite @MainActor struct WindowStateManagerTests {
+@Suite @MainActor final class WindowStateManagerTests {
     let tempDirectory: URL
     let stateManager: WindowStateManager
 
@@ -15,6 +15,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         stateManager = WindowStateManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     // MARK: - Helpers
@@ -390,7 +394,7 @@ import Testing
 }
 
 /// window_states.json の破損・不正値に対する保護（退避・要素単位の読み飛ばし）を検証するテスト
-@Suite @MainActor struct WindowStatePersistenceSafetyTests {
+@Suite @MainActor final class WindowStatePersistenceSafetyTests {
     let tempDirectory: URL
     let stateManager: WindowStateManager
 
@@ -401,6 +405,10 @@ import Testing
             at: tempDirectory, withIntermediateDirectories: true
         )
         stateManager = WindowStateManager(baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func makeState(imageName: String = "test.png") -> WindowState {

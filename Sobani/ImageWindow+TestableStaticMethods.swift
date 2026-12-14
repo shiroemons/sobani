@@ -32,28 +32,57 @@ extension ImageWindow {
         return NSPoint(x: centered.x + offset.dx, y: centered.y + offset.dy)
     }
 
-    /// 画像サイズからウィンドウサイズを計算（maxHeight以下にアスペクト比維持で縮小）
+    /// 画像サイズからウィンドウサイズを計算（高さを maxHeight に揃え、極端な横長は幅も上限内に収める）
     nonisolated static func calculateWindowSize(imageSize: NSSize, maxHeight: CGFloat) -> NSSize {
-        let scale = maxHeight / max(imageSize.height, 1)
-        return NSSize(width: imageSize.width * scale, height: maxHeight)
+        guard imageSize.width > 0, imageSize.height > 0,
+              imageSize.width.isFinite, imageSize.height.isFinite,
+              maxHeight > 0, maxHeight.isFinite else {
+            let fallback = maxHeight > 0 && maxHeight.isFinite ? maxHeight : AppConstants.defaultWindowHeight
+            return NSSize(width: fallback, height: fallback)
+        }
+        let scale = maxHeight / imageSize.height
+        let width = imageSize.width * scale
+        if width > AppConstants.maxImageHeight {
+            let clampedScale = AppConstants.maxImageHeight / imageSize.width
+            return NSSize(
+                width: AppConstants.maxImageHeight,
+                height: max(1, imageSize.height * clampedScale)
+            )
+        }
+        return NSSize(width: width, height: maxHeight)
     }
 
     /// baseHeightに基づいてアスペクト比を維持した画像寸法を計算
     nonisolated static func calculateImageDimensions(
         baseHeight: CGFloat, imageSize: NSSize
     ) -> (width: CGFloat, aspectRatio: CGFloat) {
+        guard baseHeight > 0, baseHeight.isFinite,
+              imageSize.width > 0, imageSize.height > 0,
+              imageSize.width.isFinite, imageSize.height.isFinite else {
+            let fallbackHeight = baseHeight > 0 && baseHeight.isFinite ? baseHeight : AppConstants.defaultWindowHeight
+            return (width: fallbackHeight, aspectRatio: 1)
+        }
         let baseWidth = imageSize.width * (baseHeight / imageSize.height)
         return (width: baseWidth, aspectRatio: baseWidth / baseHeight)
     }
 
-    /// 高さを min/max にクランプし、縦横比を保った画像サイズを返す。
+    /// 高さを min/max にクランプし、縦横比を保った画像サイズを返す（幅も上限・最小値を超えないよう補正）。
     nonisolated static func clampedImageSize(
         height: CGFloat, aspectRatio: CGFloat,
         minHeight: CGFloat = AppConstants.minImageHeight,
         maxHeight: CGFloat = AppConstants.maxImageHeight
     ) -> NSSize {
-        let clampedHeight = max(minHeight, min(maxHeight, height))
-        return NSSize(width: clampedHeight * aspectRatio, height: clampedHeight)
+        let safeAspect = aspectRatio > 0 && aspectRatio.isFinite ? aspectRatio : 1
+        let safeHeight = height.isFinite ? height : minHeight
+        var clampedHeight = max(minHeight, min(maxHeight, safeHeight))
+        var width = clampedHeight * safeAspect
+        if width > maxHeight {
+            width = maxHeight
+            clampedHeight = max(1, width / safeAspect)
+        } else if width < 1 {
+            width = 1
+        }
+        return NSSize(width: width, height: clampedHeight)
     }
 
     /// 表示面積を保ったまま新しい縦横比に合わせた画像サイズを返す（高さは min/max にクランプ）。

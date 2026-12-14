@@ -15,19 +15,40 @@ struct PresetMinimapView: View {
     /// ミニマップ上でウィンドウを描く最小サイズ（小さすぎるとタップ・ドラッグできない）
     private static let minWindowSize: CGFloat = 8
 
+    private enum DragTarget: Equatable {
+        case windowId(Int)
+        case index(Int)
+    }
+
     @State private var screenFrames: [CGRect] = NSScreen.screens.map(\.frame)
     /// `.null` の間は描画時に `states` から計算する（初回描画で空の範囲を使わないため）
     @State private var totalBounds: CGRect = .null
-    @State private var draggingIndex: Int?
+    @State private var draggingTarget: DragTarget?
     @State private var dragOffset: CGSize = .zero
     @State private var dragStartOrigin: CGPoint = .zero
 
     var body: some View {
         minimapCanvas
             .onAppear { updateScreenInfo() }
+            .onDisappear { resetDragState() }
+            .onChange(of: isDragEnabled) { _, enabled in
+                if !enabled { resetDragState() }
+            }
             .onChange(of: states) {
-                // ドラッグ中に範囲が変わると倍率が変わり、ドラッグ量の換算がずれるため完了後に更新する
-                guard draggingIndex == nil else { return }
+                if let target = draggingTarget {
+                    // ドラッグ中に対象ウィンドウが消えた場合はロック解除して更新を再開する
+                    let stillExists: Bool
+                    switch target {
+                    case .windowId(let id):
+                        stillExists = states.contains { $0.windowId == id }
+                    case .index(let idx):
+                        stillExists = states.indices.contains(idx)
+                    }
+                    if !stillExists {
+                        resetDragState()
+                    }
+                    return
+                }
                 updateScreenInfo()
             }
             .onReceive(
@@ -37,6 +58,17 @@ struct PresetMinimapView: View {
             ) { _ in
                 updateScreenInfo()
             }
+    }
+
+    private func dragTarget(for state: WindowState, index: Int) -> DragTarget {
+        state.windowId != 0 ? .windowId(state.windowId) : .index(index)
+    }
+
+    private func resetDragState() {
+        guard draggingTarget != nil else { return }
+        draggingTarget = nil
+        dragOffset = .zero
+        updateScreenInfo()
     }
 
     private func updateScreenInfo() {
@@ -54,8 +86,11 @@ struct PresetMinimapView: View {
 
     @ViewBuilder
     private var minimapCanvas: some View {
-        let contentAspectRatio = totalBounds.height > 0 && !screenFrames.isEmpty
-            ? totalBounds.width / totalBounds.height
+        let effectiveBounds = totalBounds.isNull
+            ? MinimapLayout.computeTotalBounds(states: states, screenFrames: screenFrames)
+            : totalBounds
+        let contentAspectRatio = effectiveBounds.width > 0 && effectiveBounds.height > 0 && !screenFrames.isEmpty
+            ? effectiveBounds.width / effectiveBounds.height
             : 16.0 / 9.0
 
         // Color.clear properly accepts size constraints from .aspectRatio
@@ -110,7 +145,8 @@ struct PresetMinimapView: View {
     @ViewBuilder
     private func minimapWindowItem(index: Int, layout: MinimapLayout) -> some View {
         let state = states[index]
-        let isDragging = draggingIndex == index
+        let target = dragTarget(for: state, index: index)
+        let isDragging = draggingTarget == target
         // ドラッグ中は開始位置 + ドラッグ量で描く（ドラッグ中に状態が更新されても二重に動かないように）
         let windowRect = isDragging
             ? layout.windowRect(for: CGRect(origin: dragStartOrigin, size: state.frame.size))
@@ -131,18 +167,20 @@ struct PresetMinimapView: View {
                         ? AppConstants.minimapDragMinimumDistance : .infinity
                 )
                 .onChanged { value in
-                    if draggingIndex == nil {
-                        draggingIndex = index
+                    if draggingTarget == nil {
+                        draggingTarget = target
                         dragStartOrigin = CGPoint(x: state.originX, y: state.originY)
                     }
+                    guard draggingTarget == target else { return }
                     dragOffset = value.translation
                     let origin = newOrigin(from: value.translation, layout: layout)
                     onWindowDragChanged?(state.windowId, origin)
                 }
                 .onEnded { value in
+                    guard draggingTarget == target else { return }
                     let origin = newOrigin(from: value.translation, layout: layout)
                     onWindowDragEnded?(state.windowId, origin)
-                    draggingIndex = nil
+                    draggingTarget = nil
                     dragOffset = .zero
                     updateScreenInfo()
                 }

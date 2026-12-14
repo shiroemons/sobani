@@ -74,10 +74,17 @@ extension CropEditorCanvasView {
         let lines = event.hasPreciseScrollingDeltas
             ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
             : event.scrollingDeltaY
+        guard lines.isFinite else { return }
         let oldZoom = imageZoom
-        let newZoom = Swift.min(
-            Swift.max(oldZoom + lines * Self.zoomSensitivity, Self.minZoom), Self.maxZoom
+        // 既にズームインされた cropRect からは画像全体表示（1.0 / baseScale）まで縮小でき、
+        // 実効ズームが maxZoom を超えないよう乗算式で均一に拡縮する
+        let baseScale = 1 / max(min(cropRect.width, cropRect.height), AppConstants.normalizedTolerance)
+        let allowedMinZoom = Swift.min(
+            Self.minZoom, Swift.max(Self.minZoom / baseScale, AppConstants.normalizedTolerance)
         )
+        let allowedMaxZoom = Swift.max(Self.minZoom, Self.maxZoom / Swift.max(baseScale, 1))
+        let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
+        let newZoom = Swift.min(Swift.max(scaledZoom, allowedMinZoom), allowedMaxZoom)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
 
         // クロップ枠の中心を基準に拡大縮小する（画像中心はクロップ枠中心 + オフセット）
@@ -88,7 +95,8 @@ extension CropEditorCanvasView {
         needsDisplay = true
         onCropRectChanged?(computeFinalCropRect())
         scrollEndDebouncer.schedule { [weak self] in
-            // スクロール中は描画品質を下げているため、落ち着いた状態を高品質で描き直す
+            // スクロール終了時にズームを cropRect へ確定し、高品質で描き直す
+            self?.commitViewTransformToCropRect()
             self?.needsDisplay = true
             self?.onDragEnded?()
         }

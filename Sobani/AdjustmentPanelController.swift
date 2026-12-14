@@ -118,7 +118,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         currentPosition = state.position
         currentSize = state.size
         currentAspectRatio = state.aspectRatio
-        currentScreen = NSScreen.screen(containing: window.frame)
+        currentScreen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
 
         let newPanel = makePanel(angle: state.angle)
         panel = newPanel
@@ -224,12 +224,14 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     private func performClose() {
         let savedOnClose = onClose
         onClose = nil
+        panel?.delegate = nil
         panel?.orderOut(nil)
+        panel = nil
         savedOnClose?()
     }
 
     func close() {
-        guard panel?.isVisible == true else { return }
+        guard panel != nil || onClose != nil else { return }
         performClose()
     }
 
@@ -280,11 +282,17 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     // MARK: - Static Helpers
 
     static func formatAngle(_ angle: CGFloat) -> String {
+        guard angle.isFinite else { return "0" }
         let rounded = angle.rounded()
         if GeometryUtils.isApproximatelyEqual(angle, rounded) {
-            return String(format: "%.0f", rounded)
+            let safe = rounded == 0 ? 0 : rounded
+            return String(format: "%.0f", safe)
         }
-        return String(format: "%.1f", angle)
+        let roundedTenth = (angle * 10).rounded() / 10
+        if roundedTenth == 0 {
+            return "0"
+        }
+        return String(format: "%.1f", roundedTenth)
     }
 
     static func clampedSize(newValue: CGFloat, aspectRatio: CGFloat, isWidth: Bool) -> CGSize? {

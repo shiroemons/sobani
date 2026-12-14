@@ -147,25 +147,32 @@ final class CropShapeSelectorView: NSView {
 
     // MARK: - Appearance
 
-    private func updateButtonAppearances() {
-        let shapes = CropShape.allCases
-        for (index, button) in shapeButtons.enumerated() {
-            guard index < shapes.count else { continue }
-            let isSelected = shapes[index] == selectedShape
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateButtonAppearances()
+    }
 
-            if isSelected {
-                button.contentTintColor = .labelColor
-                button.layer?.backgroundColor = NSColor.labelColor
-                    .withAlphaComponent(AppConstants.selectorSelectedAlpha).cgColor
-                button.layer?.cornerRadius = AppConstants.selectorCornerRadius
-            } else {
-                button.contentTintColor = .secondaryLabelColor
-                button.layer?.backgroundColor = NSColor.clear.cgColor
-                button.layer?.cornerRadius = 0
+    private func updateButtonAppearances() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let shapes = CropShape.allCases
+            for (index, button) in shapeButtons.enumerated() {
+                guard index < shapes.count else { continue }
+                let isSelected = shapes[index] == selectedShape
+
+                if isSelected {
+                    button.contentTintColor = .labelColor
+                    button.layer?.backgroundColor = NSColor.labelColor
+                        .withAlphaComponent(AppConstants.selectorSelectedAlpha).cgColor
+                    button.layer?.cornerRadius = AppConstants.selectorCornerRadius
+                } else {
+                    button.contentTintColor = .secondaryLabelColor
+                    button.layer?.backgroundColor = NSColor.clear.cgColor
+                    button.layer?.cornerRadius = 0
+                }
             }
+            // Show/hide link button based on shape
+            linkButton?.isHidden = selectedShape != .roundedRectangle
         }
-        // Show/hide link button based on shape
-        linkButton?.isHidden = selectedShape != .roundedRectangle
     }
 
     private func symbolName(for shape: CropShape) -> String {

@@ -7,6 +7,7 @@ import os.log
 final class CropEditHistory {
     private var states: [CropRect]
     private var currentIndex: Int
+    private static let maxHistoryCount = 200
 
     private let logger = Logger(category: "CropEditHistory")
 
@@ -40,6 +41,9 @@ final class CropEditHistory {
         }
 
         states.append(state)
+        if states.count > Self.maxHistoryCount {
+            states.removeFirst(states.count - Self.maxHistoryCount)
+        }
         currentIndex = states.count - 1
         logger.debug("Recorded state at index \(self.currentIndex)")
     }

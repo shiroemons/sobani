@@ -4,7 +4,7 @@ import Testing
 @testable import Sobani
 
 /// 保留中のウィンドウ復元エントリの追加・削除・期限切れパージ、JSON永続化のラウンドトリップ、後方互換性、スリープ前画面フレームを検証するテスト
-@Suite @MainActor struct ScreenRestorationManagerTests {
+@Suite @MainActor final class ScreenRestorationManagerTests {
     let manager: ScreenRestorationManager
     let tempDirectory: URL
     let ioManager: ScreenRestorationManager
@@ -13,10 +13,14 @@ import Testing
     ]
 
     init() throws {
-        manager = ScreenRestorationManager(timeout: 300)
         tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("SobaniTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        manager = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
         ioManager = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     private func makeState(windowId: Int = 1, originX: CGFloat = 100, originY: CGFloat = 200) -> WindowState {
@@ -323,5 +327,29 @@ import Testing
         loader.loadPending()
         #expect(loader.pendingRestorations.count == 1)
         #expect(loader.pendingRestorations[0].preSleepScreenFrame == nil)
+    }
+
+    /// suspendExpiry中はスリープ経過でpurgeExpiredが誤破棄しないことを検証
+    @Test func suspendExpiryProtectsFromPurgeBeforeResume() {
+        let baseDate = Date()
+        let sut = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
+        sut.currentDate = { baseDate }
+
+        sut.addPending(windowId: 1, originalState: makeState(windowId: 1), displayID: 10)
+        sut.currentDate = { baseDate.addingTimeInterval(100) }
+        sut.suspendExpiry()
+
+        // 500秒スリープ後に resumeExpiry より先に purgeExpired が走っても期限切れにしない
+        let wakeDate = baseDate.addingTimeInterval(600)
+        sut.currentDate = { wakeDate }
+        sut.purgeExpired()
+        #expect(sut.pendingRestorations.count == 1)
+
+        // スリープ中に新規追加されたエントリは resumeExpiry で未来時刻にシフトされない
+        sut.addPending(windowId: 2, originalState: makeState(windowId: 2), displayID: 20)
+        sut.resumeExpiry()
+        #expect(sut.pendingRestorations.count == 2)
+        let entry2 = sut.pendingRestorations.first { $0.windowId == 2 }
+        #expect(entry2?.createdAt == wakeDate)
     }
 }

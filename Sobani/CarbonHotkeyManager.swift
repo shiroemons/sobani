@@ -12,7 +12,7 @@ final class CarbonHotkeyManager {
     private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
     private var eventHandlerRef: EventHandlerRef?
 
-    init() {
+    private init() {
         installCarbonEventHandler()
     }
 
@@ -78,6 +78,15 @@ final class CarbonHotkeyManager {
         registeredHotkeys.removeAll()
     }
 
+    /// アプリ終了時にメインスレッドで安全にイベントハンドラも解放する
+    func teardown() {
+        unregisterAll()
+        if let handlerRef = eventHandlerRef {
+            RemoveEventHandler(handlerRef)
+            eventHandlerRef = nil
+        }
+    }
+
     // MARK: - Event Handling
 
     func handleHotkeyEvent(id: UInt32) {
@@ -118,6 +127,7 @@ private func carbonHotkeyCallback(
         &hotkeyID
     )
     guard status == noErr else { return status }
+    guard hotkeyID.signature == AppConstants.hotkeySignature else { return OSStatus(eventNotHandledErr) }
 
     guard let userData else { return OSStatus(eventNotHandledErr) }
     let manager = Unmanaged<CarbonHotkeyManager>.fromOpaque(userData).takeUnretainedValue()

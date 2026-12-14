@@ -197,4 +197,18 @@ import Testing
         #expect(!history.canUndo)
     }
 
+    /// 200件を超える記録でも上限でトリミングされ整合性が保たれることを検証
+    @Test func record_capsHistoryAtMaximumCount() {
+        let history = CropEditHistory(initialState: .full)
+        for idx in 1...250 {
+            let offset = CGFloat(idx) * 0.002
+            history.record(CropRect(x: offset, y: 0, width: 0.4, height: 0.4))
+        }
+        var undoSteps = 0
+        while history.undo() != nil {
+            undoSteps += 1
+        }
+        #expect(undoSteps == 199)
+    }
+
 }

@@ -71,6 +71,17 @@ final class KeyCaptureView: NSView {
         window?.makeFirstResponder(self)
     }
 
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            // 同一パネル内の別コントロールをクリックしてフォーカスを失った場合も録音を終了する
+            DispatchQueue.main.async { [weak self] in
+                self?.onCancel?()
+            }
+        }
+        return resigned
+    }
+
     @objc private func windowDidResignKey(_ notification: Notification) {
         onCancel?()
     }
@@ -127,9 +138,12 @@ struct HotkeyRecorderRepresentable: NSViewRepresentable {
 /// ホットキーレコーディングボタン
 /// 通常時はショートカット表示、クリックで録音モードに切り替え
 struct HotkeyRecorderButton: View {
-    @Binding var keyCode: UInt16
-    @Binding var modifiers: NSEvent.ModifierFlags
-    @State private var isRecording = false
+    let keyCode: UInt16
+    let modifiers: NSEvent.ModifierFlags
+    @Binding var isRecording: Bool
+    let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
+    let onStartRecording: () -> Void
+    let onCancelRecording: () -> Void
 
     var body: some View {
         ZStack {
@@ -140,11 +154,10 @@ struct HotkeyRecorderButton: View {
                     HotkeyRecorderRepresentable(
                         isRecording: isRecording,
                         onCapture: { code, mods in
-                            keyCode = code
-                            modifiers = mods
-                            stopRecording()
+                            isRecording = false
+                            onCapture(code, mods)
                         },
-                        onCancel: { stopRecording() }
+                        onCancel: { cancelRecordingIfNeeded() }
                     )
                     // 不可視だがファーストレスポンダーとして機能
                     .frame(width: 0, height: 0)
@@ -170,20 +183,19 @@ struct HotkeyRecorderButton: View {
         }
         .frame(height: 24)
         .onDisappear {
-            stopRecording()
+            cancelRecordingIfNeeded()
         }
     }
 
     /// 録音中は登録済みのグローバルホットキーを外す（押したキーが既存のホットキーとして実行されないように）
     private func startRecording() {
-        CarbonHotkeyManager.shared.unregisterAll()
+        onStartRecording()
         isRecording = true
     }
 
-    /// 録音を終え、AppDelegate にホットキーを登録し直させる
-    private func stopRecording() {
+    private func cancelRecordingIfNeeded() {
         guard isRecording else { return }
         isRecording = false
-        NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
+        onCancelRecording()
     }
 }

@@ -5,7 +5,8 @@ import os.log
 @testable import Sobani
 
 /// Constants.swiftの定数・ユーティリティの整合性と動作を検証するテスト
-@Suite @MainActor struct ConstantsTests {
+@Suite(.serialized)
+@MainActor struct ConstantsTests {
 
     private let logger = Logger(category: "ConstantsTests")
 
@@ -372,6 +373,12 @@ import os.log
         #expect(FormatUtils.integerString(.nan).isEmpty)
         #expect(FormatUtils.integerString(.infinity).isEmpty)
         #expect(FormatUtils.integerString(1e300).isEmpty)
+    }
+
+    @Test func formatUtils_formatOpacity_handlesNonFinite() {
+        #expect(FormatUtils.formatOpacity(.nan) == "0%")
+        #expect(FormatUtils.formatOpacity(.infinity) == "0%")
+        #expect(FormatUtils.formatOpacity(-.infinity) == "0%")
     }
 }
 
