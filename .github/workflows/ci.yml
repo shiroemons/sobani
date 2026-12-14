@@ -33,15 +33,12 @@ jobs:
         run: swiftlint lint --strict --reporter github-actions-logging
 
   test:
+    needs: swiftlint
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: テスト実行
-        run: |
-          set -o pipefail
-          xcodebuild test \
-            -project Sobani.xcodeproj \
-            -scheme Sobani \
-            -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | xcbeautify
+      - name: テストとカバレッジ計測
+        env:
+          SOBANI_SWIFTLINT_COMPLETED: "YES"
+          CODE_SIGNING_ALLOWED: "NO"
+        run: ./test-coverage.sh
