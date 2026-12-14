@@ -10,11 +10,13 @@ enum CroppedImageHelper {
 
     private struct CacheKey: Hashable {
         let imageName: String
+        let file: ImageManager.ImageFile?
         let maxPixelSize: CGFloat
         let cropRect: CropRect
     }
 
     private struct Entry {
+        weak var source: NSImage?
         let image: NSImage
         let cost: Int
         var lastAccess = Date()
@@ -34,26 +36,47 @@ enum CroppedImageHelper {
         var results = Array(repeating: Preview(displayName: AppConstants.defaultImageName, image: nil), count: states.count)
         for (name, indices) in Dictionary(grouping: states.indices, by: { states[$0].imageName }) {
             autoreleasepool {
-                let isDefault = name == AppConstants.defaultImageName
-                let registered = isDefault ? nil : manager.registeredThumbnail(named: name, maxPixelSize: maxPixelSize)
-                let displayName = registered?.displayName ?? AppConstants.defaultImageName
+                let file = name == AppConstants.defaultImageName ? nil : manager.registeredFile(named: name)
+                let version = file ?? manager.customDefaultURL.flatMap(ImageManager.ImageFile.init)
+                let displayName = file?.url.lastPathComponent ?? AppConstants.defaultImageName
                 var source: NSImage?
                 @MainActor func load() -> NSImage? {
-                    if source == nil { source = manager.image(named: displayName) }
+                    if let source { return source }
+                    if let file {
+                        source = manager.original(for: file)
+                    } else {
+                        source = manager.defaultImage()
+                    }
                     return source
                 }
-                let fallback = registered?.image ?? thumbnail(named: displayName, crop: .full, maxPixelSize: maxPixelSize, load: load)
+                var fallback: Preview?
                 for index in indices {
                     let crop = states[index].forDisplayedImage(named: displayName).cropRect
-                    var image = fallback
-                    if let crop, !crop.isEffectivelyEqual(to: .full) {
-                        image = thumbnail(named: displayName, crop: crop, maxPixelSize: maxPixelSize, load: load) ?? fallback
+                    if let crop, !crop.isEffectivelyEqual(to: .full),
+                       let image = thumbnail(named: displayName, crop: crop, maxPixelSize: maxPixelSize, file: version, load: load) {
+                        results[index] = Preview(displayName: displayName, image: image)
+                        continue
                     }
-                    results[index] = Preview(displayName: displayName, image: image)
+                    // 切り出し済みの画像だけで足りるときは、元画像全体の縮小版を作らない。
+                    let preview = fallback ?? fullPreview(file: version, displayName: displayName, maxPixelSize: maxPixelSize, in: manager)
+                    fallback = preview
+                    results[index] = preview
                 }
             }
         }
         return results
+    }
+
+    private static func fullPreview(
+        file: ImageManager.ImageFile?, displayName: String, maxPixelSize: CGFloat, in manager: ImageManager
+    ) -> Preview {
+        if let file, let image = manager.thumbnail(for: file, maxPixelSize: maxPixelSize) {
+            return Preview(displayName: displayName, image: image)
+        }
+        let name = AppConstants.defaultImageName
+        let custom = displayName == name ? file : manager.customDefaultURL.flatMap(ImageManager.ImageFile.init)
+        let image = thumbnail(named: name, crop: .full, maxPixelSize: maxPixelSize, file: custom) { manager.defaultImage() }
+        return Preview(displayName: name, image: image)
     }
 
     /// クロップ済みサムネイル画像を返す。キャッシュがあればキャッシュを返す。
@@ -69,14 +92,15 @@ enum CroppedImageHelper {
         guard let cropRect, !cropRect.isEffectivelyEqual(to: .full) else {
             return image
         }
-        return thumbnail(named: imageName, crop: cropRect, maxPixelSize: thumbnailMaxPixelSize) { image } ?? image
+        return thumbnail(named: imageName, crop: cropRect, maxPixelSize: thumbnailMaxPixelSize, source: image) { image } ?? image
     }
 
     static func thumbnail(
-        named name: String, crop: CropRect, maxPixelSize: CGFloat, load: () -> NSImage?
+        named name: String, crop: CropRect, maxPixelSize: CGFloat,
+        file: ImageManager.ImageFile? = nil, source: NSImage? = nil, load: () -> NSImage?
     ) -> NSImage? {
-        let key = CacheKey(imageName: name, maxPixelSize: maxPixelSize, cropRect: crop)
-        if let cached = cache[key] {
+        let key = CacheKey(imageName: name, file: file, maxPixelSize: maxPixelSize, cropRect: crop)
+        if let cached = cache[key], source == nil || cached.source === source {
             cache[key]?.lastAccess = Date()
             return cached.image
         }
@@ -94,13 +118,14 @@ enum CroppedImageHelper {
         )
 
         let cost = croppedCG.bytesPerRow * croppedCG.height
+        cache.removeValue(forKey: key)
         var total = cache.values.reduce(cost) { $0 + $1.cost }
         while total > cacheTotalCostLimit || cache.count >= cacheCountLimit {
             guard let oldest = cache.min(by: { $0.value.lastAccess < $1.value.lastAccess }) else { return result }
             total -= oldest.value.cost
             cache.removeValue(forKey: oldest.key)
         }
-        cache[key] = Entry(image: result, cost: cost)
+        cache[key] = Entry(source: image, image: result, cost: cost)
         return result
     }
 

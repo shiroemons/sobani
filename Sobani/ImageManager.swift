@@ -24,7 +24,7 @@ final class ImageManager {
     // 最後の表示先が閉じた時点でフル解像度の画像を解放する。
     private struct SharedImage {
         weak var image: NSImage?
-        let modified: Date
+        let file: ImageFile
     }
     private var imageCache: [String: SharedImage] = [:]
     private let thumbnailCache = NSCache<AnyObject, NSImage>()
@@ -178,25 +178,25 @@ final class ImageManager {
     }
 
     func registeredImage(named name: String) -> (image: NSImage, displayName: String)? {
-        guard let url = registeredImageURL(named: name) else { return nil }
-        let key = url.lastPathComponent
-        guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
-            return nil
-        }
-        if let entry = imageCache[key], entry.modified == modified, let image = entry.image {
-            return (image, key)
-        }
-        guard let image = Self.loadNormalizedImage(at: url), image.size.width > 0, image.size.height > 0,
-              image.size.width.isFinite, image.size.height.isFinite else { return nil }
-        remember(image, named: key, modified: modified)
-        return (image, key)
+        guard let file = registeredFile(named: name), let image = original(for: file) else { return nil }
+        return (image, file.url.lastPathComponent)
     }
 
-    private func remember(_ image: NSImage, named key: String, modified: Date) {
+    func original(for file: ImageFile) -> NSImage? {
+        if let entry = imageCache[file.url.lastPathComponent], entry.file == file, let image = entry.image {
+            return image
+        }
+        guard let image = Self.loadNormalizedImage(at: file.url), image.size.width > 0, image.size.height > 0,
+              image.size.width.isFinite, image.size.height.isFinite else { return nil }
+        remember(image, for: file)
+        return image
+    }
+
+    private func remember(_ image: NSImage, for file: ImageFile) {
         if imageCache.count >= 32, imageCache.count.isMultiple(of: 16) {
             imageCache = imageCache.filter { $0.value.image != nil }
         }
-        imageCache[key] = SharedImage(image: image, modified: modified)
+        imageCache[file.url.lastPathComponent] = SharedImage(image: image, file: file)
     }
 
     // MARK: - Registration
@@ -254,8 +254,8 @@ final class ImageManager {
         do {
             try pngData.write(to: destURL, options: .withoutOverwriting)
             insertIntoCache(destURL.lastPathComponent)
-            if let original, let modified = try? destURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
-                remember(original, named: destURL.lastPathComponent, modified: modified)
+            if let original, let file = ImageFile(url: destURL) {
+                remember(original, for: file)
             }
             imageChanged(destURL.lastPathComponent)
         } catch {
@@ -362,7 +362,6 @@ final class ImageManager {
         cachedDefaultImage = nil
         imageChanged(AppConstants.defaultImageName)
     }
-
 }
 
 // MARK: - Change Notifications
@@ -396,25 +395,39 @@ extension ImageManager {
 // MARK: - Thumbnail Loading
 
 extension ImageManager {
-    /// 登録済み画像の軽量サムネイルをキャッシュ付きで読み込む（一覧・ホバープレビュー用）。
-    ///
-    /// フル解像度をデコードせず `CGImageSourceCreateThumbnailAtIndex` で縮小生成するため、
-    /// 登録画像が多数あっても `imageCache`（フル解像度）を追い出さずメモリ消費を抑えられる。
-    func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
-        registeredThumbnail(named: name, maxPixelSize: maxPixelSize)?.image
+    /// 更新日時を引き継いだファイルの置換も検出し、原画像とプレビューで同じ版を参照する。
+    struct ImageFile: Hashable {
+        let url: URL
+        let modified: Date
+        let number: UInt64
+
+        init?(url: URL) {
+            guard let values = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let modified = values[.modificationDate] as? Date else { return nil }
+            self.url = url
+            self.modified = modified
+            self.number = values[.systemFileNumber] as? UInt64 ?? 0
+        }
     }
 
-    func registeredThumbnail(named name: String, maxPixelSize: CGFloat) -> (image: NSImage, displayName: String)? {
+    func registeredFile(named name: String) -> ImageFile? {
+        registeredImageURL(named: name).flatMap(ImageFile.init)
+    }
+
+    func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
+        guard let file = registeredFile(named: name) else { return nil }
+        return thumbnail(for: file, maxPixelSize: maxPixelSize)
+    }
+
+    func thumbnail(for file: ImageFile, maxPixelSize: CGFloat) -> NSImage? {
         guard maxPixelSize.isFinite, maxPixelSize > 0 else { return nil }
-        guard let url = registeredImageURL(named: name) else { return nil }
         let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
         let clampedSize = max(1, Int(bounded.rounded()))
-        guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
-        let cacheKey = "\(url.lastPathComponent)#\(date.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
-        if let cached = thumbnailCache.object(forKey: cacheKey) { return (cached, url.lastPathComponent) }
-        guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else { return nil }
+        let cacheKey = "\(file.url.path)#\(file.number)#\(file.modified.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
+        if let cached = thumbnailCache.object(forKey: cacheKey) { return cached }
+        guard let thumbnail = Self.makeThumbnailImage(at: file.url, maxPixelSize: clampedSize) else { return nil }
         thumbnailCache.setObject(thumbnail, forKey: cacheKey, cost: Int(thumbnail.size.width * thumbnail.size.height) * 4)
-        return (thumbnail, url.lastPathComponent)
+        return thumbnail
     }
 
     /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。

@@ -28,6 +28,36 @@ import Testing
 
     // MARK: - Tests
 
+    @Test func replacingFileWithSameTimestampRefreshesOriginalAndPreviews() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 60)
+        let second = try DraggableImageViewImageReplacementTests.makeImage(width: 60, height: 120)
+        let name = try #require(manager.registerImage(first, name: "cat.png"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        let stamp = Date(timeIntervalSince1970: 1_650_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        let states = [crop, nil].map {
+            WindowState(imageName: name, originX: 0, originY: 0, width: 100, height: 100, isFlippedHorizontally: false, cropRect: $0)
+        }
+        let original = try #require(manager.image(named: name))
+        let before = CroppedImageHelper.previews(for: states, in: manager)
+        #expect(before.map { $0.image?.size } == [CGSize(width: 60, height: 60), first.size])
+        let live = CroppedImageHelper.croppedImage(from: original, cropRect: crop, imageName: name)
+
+        let pixels = try #require(second.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let data = try #require(ImageManager.pngData(from: pixels))
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+        let replacement = try #require(manager.image(named: name))
+        #expect(replacement !== original)
+        let after = CroppedImageHelper.previews(for: states, in: manager)
+        #expect(after.map { $0.image?.size } == [CGSize(width: 30, height: 120), second.size])
+        #expect(CroppedImageHelper.croppedImage(from: replacement, cropRect: crop, imageName: name) !== live)
+    }
+
     @Test func cacheKeepsSeparateSizesAndLoadsSourceOnlyOnMiss() throws {
         let original = makeTestImage(width: 360, height: 180)
         let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
