@@ -76,7 +76,7 @@ extension ManagementPanelViewModel {
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
-        ImageManager.shared.loadRegisteredImageCached(named: name)
+        ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
     }
 
     func previewImage(name: String) -> NSImage? {
@@ -163,11 +163,13 @@ extension ManagementPanelViewModel {
         LayoutPresetManager.shared.loadPresets()
     }
 
-    func savePreset(name: String, states: [WindowState]) {
+    @discardableResult
+    func savePreset(name: String, states: [WindowState]) -> Bool {
         LayoutPresetManager.shared.savePreset(name: name, states: states)
     }
 
-    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) {
+    @discardableResult
+    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
         LayoutPresetManager.shared.updatePreset(preset, states: states)
     }
 

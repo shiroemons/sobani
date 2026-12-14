@@ -108,7 +108,14 @@ final class PositionLogger {
 
     func clearAll() {
         guard let url = logFileURL else { return }
-        try? FileManager.default.removeItem(at: url)
+        if FileManager.default.fileExists(atPath: url.path) {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                logger.error("Failed to clear position log: \(error.localizedDescription)")
+                return
+            }
+        }
         entryCount = 0
         logger.info("Position log cleared")
     }
@@ -213,21 +220,23 @@ final class PositionLogger {
     }
 
     private func trimIfNeeded() {
-        guard entryCount > Self.maxEntries else { return }
-        let entries = loadEntries()
-        rewriteEntries(Array(entries.suffix(Self.trimTarget)))
-        entryCount = Self.trimTarget
-    }
-
-    private func rewriteEntries(_ entries: [LogEntry]) {
-        guard let url = logFileURL else { return }
-        var data = Data()
-        for entry in entries {
-            guard let lineData = try? Self.lineEncoder.encode(entry) else { continue }
-            data.append(lineData)
-            data.append(UInt8(ascii: "\n"))
+        guard entryCount > Self.maxEntries, let url = logFileURL else { return }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let newline = UInt8(ascii: "\n")
+        // JSON デコード/再エンコードを行わず生行単位で末尾を保持する
+        let lines = data.split(separator: newline, omittingEmptySubsequences: true)
+        let kept = Array(lines.suffix(Self.trimTarget))
+        var trimmed = Data()
+        for line in kept {
+            trimmed.append(line)
+            trimmed.append(newline)
         }
-        try? data.write(to: url, options: .atomic)
+        do {
+            try trimmed.write(to: url, options: .atomic)
+            entryCount = kept.count
+        } catch {
+            logger.error("Failed to trim position log: \(error.localizedDescription)")
+        }
     }
 }
 

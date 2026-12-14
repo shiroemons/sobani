@@ -93,13 +93,25 @@ struct ImagePreviewPanelTests {
     /// 右端を超える場合は左側に配置されることを検証
     @Test("右端超え時は左側に配置")
     func panelPositionFallbackToLeft() {
+        let screenFrame = NSRect(x: 0, y: 0, width: 600, height: 1440)
+        let result = ImagePreviewPanel.calculatePanelPosition(
+            rightmostX: 500, leftmostX: 350,
+            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
+        )
+        #expect(abs(result.x - (350 - 200 - 4)) < AppConstants.floatingPointTolerance)
+    }
+
+    /// 左側へ折り返しても画面左外へ出る場合は左端へクランプされることを検証
+    @Test("左折り返し時は左端へクランプ")
+    func panelPositionClampsToLeftEdge() {
         let screenFrame = NSRect(x: 0, y: 0, width: 400, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
             rightmostX: 300, leftmostX: 100,
             mouseY: 700, panelSize: NSSize(width: 200, height: 200),
             screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
         )
-        #expect(abs(result.x - (100 - 200 - 4)) < AppConstants.floatingPointTolerance)
+        #expect(abs(result.x - screenFrame.minX) < AppConstants.floatingPointTolerance)
     }
 
     /// 垂直方向の中央配置を検証

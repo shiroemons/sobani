@@ -140,7 +140,11 @@ struct WindowListView: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 4))
                                             .contentShape(Rectangle())
                                             .onHover { isHovered in
-                                                hoveredImageName = isHovered ? name : nil
+                                                if isHovered {
+                                                    hoveredImageName = name
+                                                } else if hoveredImageName == name {
+                                                    hoveredImageName = nil
+                                                }
                                             }
                                             .onTapGesture {
                                                 showingImagePicker = false
@@ -176,6 +180,7 @@ struct WindowListView: View {
                     width: AppConstants.managementImagePickerPopoverWidth,
                     height: AppConstants.managementImagePickerPopoverHeight
                 )
+                .onDisappear { hoveredImageName = nil }
             }
 
         }

@@ -166,6 +166,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             closeAdjustmentPanel()
             return
         }
+        // 前回のオブザーバーが万一残っていれば解除してリークを防ぐ
+        if let observer = windowMoveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            windowMoveObserver = nil
+        }
         let controller = AdjustmentPanelController()
         controller.delegate = self
         controller.onClose = { [weak self] in
@@ -429,6 +434,7 @@ extension ImageWindow {
         isHidden = hidden
         if hidden {
             dismiss()
+            imageView.releaseAlphaMaskCache()
         } else {
             window.orderFront(nil)
         }

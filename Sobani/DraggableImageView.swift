@@ -74,6 +74,8 @@ final class DraggableImageView: NSImageView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
+            isDraggingAll = false
+            dragStartOrigins = []
             onDoubleClick?()
             return
         }
@@ -95,17 +97,18 @@ final class DraggableImageView: NSImageView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard !dragStartOrigins.isEmpty else { return }
         if isDraggingAll, let currentWindow = window {
             let screenPoint = currentWindow.convertPoint(toScreen: event.locationInWindow)
-            let deltaX = screenPoint.x - dragStartScreenLocation.x
-            let deltaY = screenPoint.y - dragStartScreenLocation.y
-            dragStartScreenLocation = screenPoint
+            // ドラッグ開始点からの総移動量で計算し、毎フレームの丸め誤差の蓄積を防ぐ
+            let totalDeltaX = screenPoint.x - dragStartScreenLocation.x
+            let totalDeltaY = screenPoint.y - dragStartScreenLocation.y
             for target in dragStartOrigins {
                 guard let targetWindow = target.imageView.window else { continue }
-                var origin = targetWindow.frame.origin
-                origin.x += deltaX
-                origin.y += deltaY
-                targetWindow.setFrameOrigin(origin)
+                targetWindow.setFrameOrigin(NSPoint(
+                    x: target.origin.x + totalDeltaX,
+                    y: target.origin.y + totalDeltaY
+                ))
             }
         } else if let currentWindow = window {
             let current = event.locationInWindow
@@ -153,13 +156,16 @@ final class DraggableImageView: NSImageView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let delta = event.scrollingDeltaY
-        if GeometryUtils.isApproximatelyZero(delta) { return }
+        let rawDelta = event.scrollingDeltaY
+        guard rawDelta.isFinite, !GeometryUtils.isApproximatelyZero(rawDelta) else { return }
         if let handler = scrollRotationHandler {
-            handler(delta)
+            let adjustedDelta = event.hasPreciseScrollingDeltas
+                ? rawDelta
+                : rawDelta * AppConstants.scrollPointsPerLine
+            handler(adjustedDelta)
             return
         }
-        let scaleFactor = Self.scaleFactor(fromScrollDelta: delta, isPrecise: event.hasPreciseScrollingDeltas)
+        let scaleFactor = Self.scaleFactor(fromScrollDelta: rawDelta, isPrecise: event.hasPreciseScrollingDeltas)
         if event.modifierFlags.contains(.option) {
             for imageWindow in visibleImageWindows {
                 resizeWindow(
@@ -184,8 +190,14 @@ final class DraggableImageView: NSImageView {
                 y: window.frame.minY + imageView.frame.midY
             )
         )
-        window.setFrame(frames.windowFrame, display: true)
+        // 上限・下限クランプでサイズが変化していない場合は再描画・状態通知を省略する
+        guard !GeometryUtils.isApproximatelyEqual(frames.imageViewFrame.height, imageView.frame.height)
+            || !GeometryUtils.isApproximatelyEqual(frames.imageViewFrame.width, imageView.frame.width) else {
+            return
+        }
+        window.setFrame(frames.windowFrame, display: false)
         imageView.frame = frames.imageViewFrame
+        imageView.needsLayout = true
         imageView.onSizeChanged?()
     }
 
@@ -453,7 +465,10 @@ extension DraggableImageView {
         imageSize: CGSize,
         mask: AlphaMask
     ) -> Int? {
-        guard imagePoint.x >= 0, imagePoint.y >= 0 else { return nil }
+        guard imagePoint.x.isFinite, imagePoint.y.isFinite,
+              imagePoint.x >= 0, imagePoint.y >= 0,
+              imageSize.width.isFinite, imageSize.height.isFinite,
+              imageSize.width > 0, imageSize.height > 0 else { return nil }
         let pixelX = Int(imagePoint.x * CGFloat(mask.width) / imageSize.width)
         let pixelY = Int(imagePoint.y * CGFloat(mask.height) / imageSize.height)
         guard pixelX >= 0, pixelX < mask.width,
@@ -565,12 +580,15 @@ extension DraggableImageView {
 // MARK: - Hit Test
 
 extension DraggableImageView {
+    /// 非表示・ゴーストモード移行時に待機中のアルファマスクキャッシュを解放してメモリを節約する
+    func releaseAlphaMaskCache() {
+        cachedAlphaMask = nil
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if isAdjustmentPanelActive { return super.hitTest(point) }
         guard let img = image, let superview = superview else { return super.hitTest(point) }
         let imageSize = img.size
         let localPoint = convert(point, from: superview)
-        guard let mask = ensureAlphaMask() else { return super.hitTest(point) }
         guard let imagePoint = Self.imagePointFromViewPoint(
             viewPoint: localPoint,
             viewSize: bounds.size,
@@ -578,6 +596,9 @@ extension DraggableImageView {
             rotationDegrees: rotationAngle,
             isFlipped: isFlippedHorizontally
         ) else { return nil }
+        // 調整パネル表示中は透過ピクセル判定をスキップし、回転後の画像矩形全体で操作できるようにする
+        if isAdjustmentPanelActive { return self }
+        guard let mask = ensureAlphaMask() else { return self }
         guard let idx = Self.alphaMaskPixelIndex(
             imagePoint: imagePoint,
             imageSize: imageSize,

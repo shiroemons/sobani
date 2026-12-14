@@ -76,7 +76,7 @@ extension OnboardingWindowController {
         let hintLabel = makeDescriptionLabel("💡 " + L("onboarding.step3.hotkeyCustomizeHint"))
         hintLabel.frame = NSRect(
             x: Self.step3HotkeyX, y: Self.step3HintY,
-            width: width - Self.step3HotkeyInset, height: Self.step3HotkeyLabelHeight
+            width: width - Self.step3HotkeyInset, height: Self.step3HintHeight
         )
         hintLabel.font = NSFont.systemFont(ofSize: Self.smallFontSize)
         hintLabel.textColor = .secondaryLabelColor

@@ -18,16 +18,20 @@ struct PresetMinimapView: View {
     @State private var screenFrames: [CGRect] = NSScreen.screens.map(\.frame)
     /// `.null` の間は描画時に `states` から計算する（初回描画で空の範囲を使わないため）
     @State private var totalBounds: CGRect = .null
-    @State private var draggingIndex: Int?
+    @State private var draggingWindowId: Int?
     @State private var dragOffset: CGSize = .zero
     @State private var dragStartOrigin: CGPoint = .zero
 
     var body: some View {
         minimapCanvas
             .onAppear { updateScreenInfo() }
+            .onDisappear { resetDragState() }
+            .onChange(of: isDragEnabled) { _, enabled in
+                if !enabled { resetDragState() }
+            }
             .onChange(of: states) {
                 // ドラッグ中に範囲が変わると倍率が変わり、ドラッグ量の換算がずれるため完了後に更新する
-                guard draggingIndex == nil else { return }
+                guard draggingWindowId == nil else { return }
                 updateScreenInfo()
             }
             .onReceive(
@@ -37,6 +41,13 @@ struct PresetMinimapView: View {
             ) { _ in
                 updateScreenInfo()
             }
+    }
+
+    private func resetDragState() {
+        guard draggingWindowId != nil else { return }
+        draggingWindowId = nil
+        dragOffset = .zero
+        updateScreenInfo()
     }
 
     private func updateScreenInfo() {
@@ -54,8 +65,11 @@ struct PresetMinimapView: View {
 
     @ViewBuilder
     private var minimapCanvas: some View {
-        let contentAspectRatio = totalBounds.height > 0 && !screenFrames.isEmpty
-            ? totalBounds.width / totalBounds.height
+        let effectiveBounds = totalBounds.isNull
+            ? MinimapLayout.computeTotalBounds(states: states, screenFrames: screenFrames)
+            : totalBounds
+        let contentAspectRatio = effectiveBounds.width > 0 && effectiveBounds.height > 0 && !screenFrames.isEmpty
+            ? effectiveBounds.width / effectiveBounds.height
             : 16.0 / 9.0
 
         // Color.clear properly accepts size constraints from .aspectRatio
@@ -110,7 +124,7 @@ struct PresetMinimapView: View {
     @ViewBuilder
     private func minimapWindowItem(index: Int, layout: MinimapLayout) -> some View {
         let state = states[index]
-        let isDragging = draggingIndex == index
+        let isDragging = draggingWindowId == state.windowId
         // ドラッグ中は開始位置 + ドラッグ量で描く（ドラッグ中に状態が更新されても二重に動かないように）
         let windowRect = isDragging
             ? layout.windowRect(for: CGRect(origin: dragStartOrigin, size: state.frame.size))
@@ -131,20 +145,21 @@ struct PresetMinimapView: View {
                         ? AppConstants.minimapDragMinimumDistance : .infinity
                 )
                 .onChanged { value in
-                    if draggingIndex == nil {
-                        draggingIndex = index
+                    if draggingWindowId == nil {
+                        draggingWindowId = state.windowId
                         dragStartOrigin = CGPoint(x: state.originX, y: state.originY)
                     }
+                    guard draggingWindowId == state.windowId else { return }
                     dragOffset = value.translation
                     let origin = newOrigin(from: value.translation, layout: layout)
                     onWindowDragChanged?(state.windowId, origin)
                 }
                 .onEnded { value in
+                    guard draggingWindowId == state.windowId else { return }
                     let origin = newOrigin(from: value.translation, layout: layout)
                     onWindowDragEnded?(state.windowId, origin)
-                    draggingIndex = nil
+                    draggingWindowId = nil
                     dragOffset = .zero
-                    updateScreenInfo()
                 }
             )
             .onTapGesture {

@@ -13,7 +13,9 @@ struct CropOverlayPreviewView: View {
 
     private var imageAspectRatio: CGFloat {
         let size = originalImage.size
-        guard size.height > 0 else { return 1 }
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else {
+            return 1
+        }
         return size.width / size.height
     }
 

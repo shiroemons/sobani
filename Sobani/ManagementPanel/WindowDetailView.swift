@@ -231,13 +231,14 @@ struct WindowDetailView: View {
                     .font(.subheadline.bold())
 
                 OpacitySliderRow(
-                    value: $bulkOpacity,
-                    range: AppConstants.opacityMin...AppConstants.opacityMax,
-                    onEditingChanged: { editing in
-                        if !editing {
-                            viewModel.changeBulkOpacity(opacity: bulkOpacity)
+                    value: Binding(
+                        get: { bulkOpacity },
+                        set: { newValue in
+                            bulkOpacity = newValue
+                            viewModel.changeBulkOpacity(opacity: newValue)
                         }
-                    }
+                    ),
+                    range: AppConstants.opacityMin...AppConstants.opacityMax
                 )
             }
             .padding(.horizontal, 40)
@@ -246,5 +247,14 @@ struct WindowDetailView: View {
         }
         .padding(.top, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { syncBulkOpacityFromSelection() }
+        .onChange(of: viewModel.selectedWindowIds) { syncBulkOpacityFromSelection() }
+    }
+
+    private func syncBulkOpacityFromSelection() {
+        let selected = viewModel.windows.filter { viewModel.selectedWindowIds.contains($0.windowId) }
+        guard !selected.isEmpty else { return }
+        let average = selected.reduce(CGFloat.zero) { $0 + $1.opacityLevel } / CGFloat(selected.count)
+        bulkOpacity = min(max(average, AppConstants.opacityMin), AppConstants.opacityMax)
     }
 }

@@ -45,8 +45,15 @@ enum JSONPersistence {
         do {
             data = try Data(contentsOf: url)
         } catch {
-            if let msg = notFoundMessage {
-                logger.debug("\(msg): \(error.localizedDescription)")
+            let nsError = error as NSError
+            let isFileNotFound = nsError.domain == NSCocoaErrorDomain
+                && nsError.code == NSFileReadNoSuchFileError
+            if isFileNotFound {
+                if let msg = notFoundMessage {
+                    logger.debug("\(msg): \(error.localizedDescription)")
+                }
+            } else {
+                logger.error("Failed to read file \(url.path): \(error.localizedDescription)")
             }
             return nil
         }
@@ -70,9 +77,21 @@ enum JSONPersistence {
     /// - Returns: バックアップ先の URL。コピーに失敗した場合は nil。
     @discardableResult
     static func backupUnreadableFile(at url: URL, logger: Logger, date: Date = Date()) -> URL? {
-        let backupURL = corruptBackupURL(for: url, date: date)
+        var backupURL = corruptBackupURL(for: url, date: date)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: backupURL.path) {
+            let baseName = backupURL.deletingPathExtension().lastPathComponent
+            let ext = backupURL.pathExtension
+            let directory = backupURL.deletingLastPathComponent()
+            var counter = 1
+            while fm.fileExists(atPath: backupURL.path) {
+                let candidate = ext.isEmpty ? "\(baseName)-\(counter)" : "\(baseName)-\(counter).\(ext)"
+                backupURL = directory.appendingPathComponent(candidate)
+                counter += 1
+            }
+        }
         do {
-            try FileManager.default.copyItem(at: url, to: backupURL)
+            try fm.copyItem(at: url, to: backupURL)
             logger.notice("Backed up unreadable file to \(backupURL.path, privacy: .public)")
             return backupURL
         } catch {

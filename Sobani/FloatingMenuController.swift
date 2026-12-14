@@ -47,6 +47,8 @@ final class FloatingMenuController {
     private var removeBackgroundLabel: NSTextField?
 
     private var panel: NSPanel?
+    private var builtLanguage: Language?
+    private var showGeneration: UInt64 = 0
     nonisolated(unsafe) private var globalMonitor: Any?
     nonisolated(unsafe) private var localMonitor: Any?
 
@@ -78,10 +80,21 @@ final class FloatingMenuController {
             if origin.y + panelHeight > screen.visibleFrame.maxY {
                 origin.y = screenPoint.y - panelHeight - Self.aboveOffset
             }
-            // Clamp horizontally
+            // Clamp horizontally and vertically to visible area
             origin.x = max(
                 screen.visibleFrame.minX, min(origin.x, screen.visibleFrame.maxX - panelWidth))
+            origin.y = max(
+                screen.visibleFrame.minY, min(origin.y, screen.visibleFrame.maxY - panelHeight))
         }
+
+        // アプリ内言語が変わっていたらパネルを作り直してラベル・ツールチップを最新言語へ揃える
+        let currentLanguage = LanguageManager.shared.currentLanguage
+        if builtLanguage != currentLanguage {
+            panel?.orderOut(nil)
+            panel = nil
+            builtLanguage = currentLanguage
+        }
+        showGeneration &+= 1
 
         // Lazy-initialize the panel on first show
         if panel == nil {
@@ -345,10 +358,12 @@ final class FloatingMenuController {
     // MARK: - Event Monitors
 
     private func installEventMonitors() {
+        let generation = showGeneration
         globalMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             DispatchQueue.main.async {
-                self?.dismiss()
+                guard let self, self.showGeneration == generation else { return }
+                self.dismiss()
             }
         }
 

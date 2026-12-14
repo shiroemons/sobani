@@ -21,9 +21,12 @@ final class ImageManager {
 
     private let baseDirectory: URL?
     private var cachedImageNames: [String]?
-    /// 登録画像のキャッシュ（ウィンドウ表示・プレビューで共用）。キーはサニタイズ後のファイル名。
+    /// 登録画像のキャッシュ（ウィンドウ表示で共用）。キーはサニタイズ後のファイル名。
     private var imageCache: [String: (image: NSImage, lastAccess: Date)] = [:]
     private static let imageCacheCountLimit = 20
+    /// 一覧・ホバープレビュー用の軽量サムネイルキャッシュ（フル解像度キャッシュのスラッシングを防ぐ）
+    private var thumbnailCache: [String: (image: NSImage, lastAccess: Date)] = [:]
+    private static let thumbnailCacheCountLimit = 120
     private var cachedDefaultImage: NSImage?
 
     private let appSupportURL: URL?
@@ -265,6 +268,10 @@ final class ImageManager {
             try FileManager.default.removeItem(at: url)
             removeFromCache(key)
             imageCache.removeValue(forKey: key)
+            let thumbnailPrefix = "\(key)#"
+            for thumbKey in thumbnailCache.keys where thumbKey.hasPrefix(thumbnailPrefix) {
+                thumbnailCache.removeValue(forKey: thumbKey)
+            }
             NotificationCenter.default.post(
                 name: AppConstants.registeredImagesDidChange, object: nil
             )
@@ -341,5 +348,46 @@ final class ImageManager {
         } catch {
             logger.error("Failed to reset custom default: \(error.localizedDescription)")
         }
+    }
+}
+
+// MARK: - Thumbnail Loading
+
+extension ImageManager {
+    /// 登録済み画像の軽量サムネイルをキャッシュ付きで読み込む（一覧・ホバープレビュー用）。
+    ///
+    /// フル解像度をデコードせず `CGImageSourceCreateThumbnailAtIndex` で縮小生成するため、
+    /// 登録画像が多数あっても `imageCache`（フル解像度）を追い出さずメモリ消費を抑えられる。
+    func loadRegisteredThumbnailCached(named name: String, maxPixelSize: CGFloat) -> NSImage? {
+        guard let url = registeredImageURL(named: name) else { return nil }
+        let clampedSize = max(1, Int(maxPixelSize.rounded()))
+        let cacheKey = "\(url.lastPathComponent)#\(clampedSize)"
+        if let entry = thumbnailCache[cacheKey] {
+            thumbnailCache[cacheKey] = (image: entry.image, lastAccess: Date())
+            return entry.image
+        }
+        guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else {
+            return loadRegisteredImageCached(named: name)
+        }
+        if thumbnailCache.count >= Self.thumbnailCacheCountLimit,
+           let lruKey = thumbnailCache.min(by: { $0.value.lastAccess < $1.value.lastAccess })?.key {
+            thumbnailCache.removeValue(forKey: lruKey)
+        }
+        thumbnailCache[cacheKey] = (image: thumbnail, lastAccess: Date())
+        return thumbnail
+    }
+
+    private nonisolated static func makeThumbnailImage(at url: URL, maxPixelSize: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }

@@ -53,6 +53,9 @@ final class ImagePreviewPanel {
     func show(image: NSImage) {
         let (panelSize, imageFrame) = Self.calculatePanelFrames(imageSize: image.size)
 
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            panel.contentView?.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
         imageView.image = image
         imageView.frame = imageFrame
 
@@ -86,8 +89,8 @@ final class ImagePreviewPanel {
         let scale = GeometryUtils.downscaleFactor(for: imageSize, maxDimension: maxDimension)
         guard scale < 1 else { return imageSize }
         return NSSize(
-            width: round(imageSize.width * scale),
-            height: round(imageSize.height * scale)
+            width: max(1, round(imageSize.width * scale)),
+            height: max(1, round(imageSize.height * scale))
         )
     }
 
@@ -105,8 +108,9 @@ final class ImagePreviewPanel {
         var panelX = rightmostX + gap
 
         // If off-screen to the right, place to the left of all menus
-        if let screenFrame = screenFrame, panelX + panelSize.width > screenFrame.maxX {
-            panelX = leftmostX - panelSize.width - gap
+        let horizontalBounds = visibleFrame ?? screenFrame
+        if let bounds = horizontalBounds, panelX + panelSize.width > bounds.maxX {
+            panelX = max(bounds.minX, leftmostX - panelSize.width - gap)
         }
 
         // Clamp vertical position to screen bounds
@@ -183,7 +187,8 @@ final class ImagePreviewPanel {
             return Self.fallbackPosition(mouseLocation: mouseLocation, panelSize: panelSize)
         }
 
-        let screen = NSScreen.screen(containingPoint: NSPoint(x: bounds.rightmostX, y: mouseLocation.y))
+        let screen = NSScreen.screen(containingPoint: mouseLocation)
+            ?? NSScreen.screen(containingPoint: NSPoint(x: bounds.leftmostX, y: mouseLocation.y))
             ?? NSScreen.main
 
         return Self.calculatePanelPosition(
@@ -213,14 +218,19 @@ extension ImagePreviewPanel {
            let name = item.representedObject as? String,
            let action = item.action,
            registeredImageActions.contains(action) {
-            if let image = ImageManager.shared.loadRegisteredImageCached(named: name) {
+            let maxPx = AppConstants.previewMaxDimension * (NSScreen.main?.backingScaleFactor ?? 2)
+            if let image = ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPx) {
                 show(image: image)
+            } else {
+                hide()
             }
         } else if let item = item,
                   let action = item.action,
                   defaultImageActions.contains(action) {
             if let image = ImageManager.shared.defaultImage() {
                 show(image: image)
+            } else {
+                hide()
             }
         } else {
             hide()

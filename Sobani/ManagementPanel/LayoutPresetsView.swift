@@ -118,17 +118,10 @@ struct LayoutPresetsView: View {
         }
         .onChange(of: viewModel.registeredImageNames) {
             rebuildThumbnails()
+            rebuildPresetImages(for: selectedPreset)
         }
         .onChange(of: selectedPreset) { _, newPreset in
-            guard let preset = newPreset else {
-                presetImages = [:]
-                return
-            }
-            presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
-                guard dict[state.imageName] == nil,
-                      let image = viewModel.previewImage(name: state.imageName) else { return }
-                dict[state.imageName] = image
-            }
+            rebuildPresetImages(for: newPreset)
         }
     }
 
@@ -139,9 +132,13 @@ struct LayoutPresetsView: View {
         VStack(spacing: 0) {
             // Toolbar
             HStack(spacing: 8) {
-                ToolbarIconButton(systemImage: "square.and.arrow.down", help: L("layout.save_current")) {
+                ToolbarIconButton(
+                    systemImage: "square.and.arrow.down",
+                    help: L("layout.save_current")
+                ) {
                     activeNameSheet = .save
                 }
+                .disabled(viewModel.windows.isEmpty)
 
                 ToolbarIconButton(systemImage: "plus.square", help: L("layout.create_new")) {
                     activeNameSheet = .create
@@ -366,6 +363,23 @@ extension LayoutPresetsView {
             if latest != selected {
                 selectedPreset = latest
             }
+            if let latest, let idx = selectedPresetWindowIndex, !latest.states.indices.contains(idx) {
+                selectedPresetWindowIndex = nil
+            } else if latest == nil {
+                selectedPresetWindowIndex = nil
+            }
+        }
+    }
+
+    private func rebuildPresetImages(for preset: LayoutPreset?) {
+        guard let preset else {
+            presetImages = [:]
+            return
+        }
+        presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
+            guard dict[state.imageName] == nil,
+                  let image = viewModel.previewImage(name: state.imageName) else { return }
+            dict[state.imageName] = image
         }
     }
 
@@ -380,18 +394,19 @@ extension LayoutPresetsView {
     }
 
     private func savePreset(name: String) {
-        guard let states = viewModel.captureCurrentWindowStates() else { return }
+        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
         viewModel.savePreset(name: name, states: states)
     }
 
     private func applyPreset(_ preset: LayoutPreset) {
+        guard !preset.states.isEmpty else { return }
         viewModel.applyLayout(preset)
         showToast(.success(String(format: L("layout.applied_message"), preset.name)))
     }
 
     private func updatePreset(_ preset: LayoutPreset) {
-        guard let states = viewModel.captureCurrentWindowStates() else { return }
-        viewModel.updatePreset(preset, states: states)
+        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
+        guard viewModel.updatePreset(preset, states: states) else { return }
         showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 
