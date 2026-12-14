@@ -12,7 +12,7 @@ final class CarbonHotkeyManager {
 
     private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
     private var eventHandlerRef: EventHandlerRef?
-    private var nextID: UInt32 = 0
+    @ObservationIgnored private(set) var nextID: UInt32 = 0
     private(set) var failedActions: [AppDelegate.KeyboardAction] = []
 
     private init() {
