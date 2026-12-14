@@ -9,24 +9,22 @@ enum SnapSettings {
 
 enum GhostModeSettings {
     static var globalAlpha: CGFloat {
-        get {
-            guard UserDefaults.standard.object(forKey: AppConstants.ghostModeAlphaKey) != nil else {
-                return AppConstants.ghostModeAlphaDefault
-            }
-            let value = UserDefaults.standard.double(forKey: AppConstants.ghostModeAlphaKey)
-            guard value.isFinite else { return AppConstants.ghostModeAlphaDefault }
-            return CGFloat(
-                max(AppConstants.ghostModeAlphaMin, min(AppConstants.ghostModeAlphaMax, value))
-            )
-        }
-        set {
-            guard newValue.isFinite else { return }
-            let clamped = max(
-                AppConstants.ghostModeAlphaMin,
-                min(AppConstants.ghostModeAlphaMax, newValue)
-            )
-            UserDefaults.standard.set(Double(clamped), forKey: AppConstants.ghostModeAlphaKey)
-        }
+        get { loadAlpha(from: .standard) }
+        set { saveAlpha(newValue, to: .standard) }
+    }
+
+    static func loadAlpha(from defaults: UserDefaults) -> CGFloat {
+        let key = AppConstants.ghostModeAlphaKey
+        guard defaults.object(forKey: key) != nil else { return AppConstants.ghostModeAlphaDefault }
+        let value = defaults.double(forKey: key)
+        guard value.isFinite else { return AppConstants.ghostModeAlphaDefault }
+        return GeometryUtils.clampedGhostAlpha(CGFloat(value))
+    }
+
+    static func saveAlpha(_ value: CGFloat, to defaults: UserDefaults) {
+        guard value.isFinite else { return }
+        let clamped = GeometryUtils.clampedGhostAlpha(value)
+        defaults.set(Double(clamped), forKey: AppConstants.ghostModeAlphaKey)
     }
 }
 
@@ -70,20 +68,25 @@ enum AppTheme: String, CaseIterable, Sendable {
 @MainActor
 enum AppThemeSettings {
     static var currentTheme: AppTheme {
-        get {
-            guard let raw = UserDefaults.standard.string(forKey: AppConstants.appThemeKey),
-                  let theme = AppTheme(rawValue: raw) else {
-                return .system
-            }
-            return theme
-        }
+        get { loadTheme(from: .standard) }
         set {
-            if newValue == .system {
-                UserDefaults.standard.removeObject(forKey: AppConstants.appThemeKey)
-            } else {
-                UserDefaults.standard.set(newValue.rawValue, forKey: AppConstants.appThemeKey)
-            }
-            NSApp.appearance = newValue.nsAppearance
+            setTheme(newValue, in: .standard) { NSApp.appearance = $0 }
         }
+    }
+
+    static func loadTheme(from defaults: UserDefaults) -> AppTheme {
+        guard let rawValue = defaults.string(forKey: AppConstants.appThemeKey),
+              let theme = AppTheme(rawValue: rawValue) else { return .system }
+        return theme
+    }
+
+    static func setTheme(_ theme: AppTheme, in defaults: UserDefaults, applyAppearance: (NSAppearance?) -> Void) {
+        let key = AppConstants.appThemeKey
+        if theme == .system {
+            defaults.removeObject(forKey: key)
+        } else {
+            defaults.set(theme.rawValue, forKey: key)
+        }
+        applyAppearance(theme.nsAppearance)
     }
 }

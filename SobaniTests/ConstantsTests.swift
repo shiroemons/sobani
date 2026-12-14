@@ -241,68 +241,45 @@ import os.log
     }
 
     /// 未設定時にデフォルト値が返されることを検証
-    @Test func ghostModeSettings_DefaultValue() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test func ghostModeSettings_DefaultValue() throws {
+        try withGhostModeDefaults { defaults in
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == AppConstants.ghostModeAlphaDefault)
         }
-
-        UserDefaults.standard.removeObject(forKey: key)
-        let alpha = GhostModeSettings.globalAlpha
-        #expect(
-            abs(alpha - AppConstants.ghostModeAlphaDefault) < AppConstants.floatingPointTolerance
-        )
     }
 
-    /// 範囲外の値がクランプされることを検証
-    @Test func ghostModeSettings_ClampsOutOfRange() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test(arguments: [(0.0, AppConstants.ghostModeAlphaMin), (1.0, AppConstants.ghostModeAlphaMax)])
+    func ghostModeSettings_ClampsOutOfRange(input: CGFloat, expected: CGFloat) throws {
+        try withGhostModeDefaults { defaults in
+            defaults.set(Double(input), forKey: AppConstants.ghostModeAlphaKey)
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == expected)
+
+            GhostModeSettings.saveAlpha(input, to: defaults)
+            #expect(defaults.double(forKey: AppConstants.ghostModeAlphaKey) == Double(expected))
         }
-
-        GhostModeSettings.globalAlpha = 0.0
-        #expect(
-            abs(GhostModeSettings.globalAlpha - AppConstants.ghostModeAlphaMin)
-                < AppConstants.floatingPointTolerance
-        )
-
-        GhostModeSettings.globalAlpha = 1.0
-        #expect(
-            abs(GhostModeSettings.globalAlpha - AppConstants.ghostModeAlphaMax)
-                < AppConstants.floatingPointTolerance
-        )
     }
 
     /// UserDefaultsへの保存・読み出しラウンドトリップを検証
-    @Test func ghostModeSettings_RoundTrip() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test func ghostModeSettings_RoundTrip() throws {
+        try withGhostModeDefaults { defaults in
+            GhostModeSettings.saveAlpha(0.5, to: defaults)
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == 0.5)
         }
+    }
 
-        let testValue: CGFloat = 0.5
-        GhostModeSettings.globalAlpha = testValue
-        let readBack = GhostModeSettings.globalAlpha
-        #expect(abs(readBack - testValue) < AppConstants.floatingPointTolerance)
+    @Test func ghostModeSettings_NonFiniteWritePreservesSavedValue() throws {
+        try withGhostModeDefaults { defaults in
+            GhostModeSettings.saveAlpha(0.5, to: defaults)
+            GhostModeSettings.saveAlpha(.nan, to: defaults)
+            GhostModeSettings.saveAlpha(.infinity, to: defaults)
+            #expect(defaults.double(forKey: AppConstants.ghostModeAlphaKey) == 0.5)
+        }
+    }
+
+    private func withGhostModeDefaults(_ body: (UserDefaults) -> Void) throws {
+        let suiteName = "GhostModeSettingsTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        body(defaults)
     }
 
     // MARK: - FormatUtils テスト
@@ -370,6 +347,7 @@ import os.log
         #expect(FormatUtils.integerString(10.5) == "11")
         #expect(FormatUtils.integerString(-10.5) == "-11")
         #expect(FormatUtils.integerString(99.9, rule: .towardZero) == "99")
+        #expect(FormatUtils.formatDimensions(width: 99.9, height: 100) == "100×100 pt")
         #expect(FormatUtils.integerString(.nan).isEmpty)
         #expect(FormatUtils.integerString(.infinity).isEmpty)
         #expect(FormatUtils.integerString(1e300).isEmpty)
