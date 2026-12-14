@@ -29,6 +29,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     var displayName: String = AppConstants.defaultImageName
     /// ウィンドウの一意識別子。`AppDelegate.nextWindowId` から順次割り当てられる。
     var windowId: Int = 0
+    var isApplyingState = false
     private(set) var adjustmentPanelController: AdjustmentPanelController?
     var spinnerOverlay: NSProgressIndicator?
     var isRemovingBackground = false
@@ -119,7 +120,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             screenFrame: NSScreen.mainFrameOrFallback,
             offset: CGVector(dx: CGFloat.random(in: spawnRange), dy: CGFloat.random(in: spawnRange))
         ))
-        window.makeKeyAndOrderFront(nil)
     }
 
     deinit {
@@ -129,6 +129,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     func notifyStateDidChange(_ trigger: AppConstants.SnapshotTrigger) {
+        guard !isApplyingState else { return }
         NotificationCenter.default.post(
             name: AppConstants.imageWindowStateDidChange,
             object: self,
@@ -341,6 +342,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetDisplay() {
+        isApplyingState = true
         closeCropEditor()
         setCustomGhostAlpha(nil)
         applyOpacity(1.0)
@@ -354,6 +356,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         resetPositionAndSize()
         adjustmentPanelController?.updatePosition(currentImageOrigin())
         adjustmentPanelController?.updateMonitor(window)
+        isApplyingState = false
         notifyStateDidChange(.reset)
     }
 
@@ -386,9 +389,13 @@ extension ImageWindow {
     func setGhostMode(_ enabled: Bool) {
         guard enabled != isGhostMode else { return }
         isGhostMode = enabled
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = AppConstants.ghostModeAnimationDuration
-            imageView.animator().alphaValue = composedImageAlpha
+        if isApplyingState {
+            refreshImageAlpha()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = AppConstants.ghostModeAnimationDuration
+                imageView.animator().alphaValue = composedImageAlpha
+            }
         }
         window.ignoresMouseEvents = enabled
         notifyStateDidChange(.ghost)

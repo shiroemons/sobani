@@ -149,7 +149,7 @@ extension ManagementPanelViewModel {
     // MARK: - Layout Delegate Methods
 
     func captureCurrentWindowStates() -> [WindowState]? {
-        appDelegate?.captureCurrentWindowStates()
+        appDelegate?.persistableWindowStates()
     }
 
     func applyLayout(_ preset: LayoutPreset) {

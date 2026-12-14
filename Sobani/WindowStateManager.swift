@@ -436,6 +436,8 @@ extension ImageWindow {
         from state: WindowState,
         screens: [ScreenInfo] = ScreenInfo.current()
     ) -> WindowState.RestoreResolution? {
+        isApplyingState = true
+        defer { isApplyingState = false }
         let resolution = state.resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
@@ -468,9 +470,6 @@ extension ImageWindow {
             height: adjusted.height
         )
         window.setFrame(frame, display: true)
-        if !adjusted.isHidden {
-            window.makeKeyAndOrderFront(nil)
-        }
 
         // 登録解除後の代替画像には、元の画像に固有の加工を引き継がない。
         let matchesImage = displayName == adjusted.imageName

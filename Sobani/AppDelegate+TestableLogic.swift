@@ -23,11 +23,10 @@ extension AppDelegate {
     /// restore(from:) は呼び出さないため、呼び出し側で必要に応じて呼び出すこと。
     /// - Parameters:
     ///   - state: 復元元のウィンドウ状態
-    ///   - windowId: 使用するウィンドウID。nil の場合は state.windowId を使用する。
     /// - Returns: 設定済みの ImageWindow（restore 前）
-    func createImageWindow(from state: WindowState, windowId: Int? = nil) -> ImageWindow {
+    func createImageWindow(from state: WindowState) -> ImageWindow {
         let resolved = Self.resolvedImage(named: state.imageName)
-        return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: windowId ?? state.windowId)
+        return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId)
     }
 
     /// ウィンドウに表示する画像と表示名を画像名から決める。
@@ -64,7 +63,7 @@ extension AppDelegate {
         return nextWindowId
     }
 
-    /// レガシーウィンドウID（legacyId）を持つ要素に新しいIDを割り当てる。
+    /// 旧形式・重複・不正な ID を置き換える。通常の ID は先に出現したものを維持する。
     /// - Parameters:
     ///   - existingIds: 現在のウィンドウID配列（インデックス順）
     ///   - legacyId: 移行対象のレガシーID値（通常は0）
@@ -73,11 +72,15 @@ extension AppDelegate {
         existingIds: [Int],
         legacyId: Int
     ) -> (assignments: [(oldIndex: Int, newId: Int)], nextId: Int) {
-        let maxExistingId = existingIds.max() ?? 0
+        // 壊れた保存値でも次の ID を安全に払い出せるだけの余地を確保する。
+        let validIDs = 1...Int(Int32.max)
+        let maxExistingId = existingIds.filter { validIDs.contains($0) }.max() ?? 0
         var currentId = maxExistingId + 1
         var assignments: [(oldIndex: Int, newId: Int)] = []
+        var seen: Set<Int> = []
 
-        for (index, windowId) in existingIds.enumerated() where windowId == legacyId {
+        for (index, windowId) in existingIds.enumerated() {
+            if windowId != legacyId, validIDs.contains(windowId), seen.insert(windowId).inserted { continue }
             assignments.append((oldIndex: index, newId: currentId))
             currentId += 1
         }

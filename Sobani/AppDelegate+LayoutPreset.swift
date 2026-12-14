@@ -10,6 +10,7 @@ extension AppDelegate {
 
     func addImageWindow(_ window: ImageWindow) {
         zOrderedWindows.insert(window, at: 0)
+        if !window.isHidden { window.window.orderFront(nil) }
         notifyWindowListDidChange(.windowAdd)
     }
 
@@ -55,15 +56,18 @@ extension AppDelegate {
 
         zOrderedWindows.forEach { $0.dismiss() }
 
-        var loadedWindows: [ImageWindow] = []
-        for state in preset.states {
-            let imageWindow = createImageWindow(from: state, windowId: issueWindowId())
-            imageWindow.restore(from: state)
-            loadedWindows.append(imageWindow)
-        }
-
-        zOrderedWindows = loadedWindows.reversed()
+        var states = preset.states
+        for index in states.indices { states[index].windowId = issueWindowId() }
+        restoreWindows(states)
         notifyWindowListDidChange(.layout)
+    }
+
+    func restoreWindows(_ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current()) {
+        let windows = states.map { createImageWindow(from: $0) }
+        let resolutions = zip(windows, states).map { $0.restore(from: $1, screens: screens) }
+        zOrderedWindows = windows.reversed()
+        applyZOrderToWindows()
+        beginLaunchRestoration(windows: windows, savedStates: states, resolutions: resolutions, screens: screens)
     }
 
     func buildLayoutMenuItem() -> NSMenuItem {
@@ -148,7 +152,7 @@ extension AppDelegate {
             okTitle: L("layout.save_button")
         ) else { return }
 
-        let states = captureCurrentWindowStates()
+        let states = persistableWindowStates()
         if !LayoutPresetManager.shared.savePreset(name: name, states: states) {
             AlertFactory.showLayoutError()
         }
@@ -201,7 +205,7 @@ extension AppDelegate {
         guard let name = sender.representedObject as? String else { return }
 
         guard AlertFactory.confirmLayoutUpdate(name) else { return }
-        let states = captureCurrentWindowStates()
+        let states = persistableWindowStates()
         guard let existing = LayoutPresetManager.shared.loadPreset(named: name),
               LayoutPresetManager.shared.updatePreset(existing, states: states) else {
             AlertFactory.showLayoutError()

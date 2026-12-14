@@ -54,6 +54,13 @@ struct AppDelegateTests {
 
     // MARK: - migrateWindowIds Tests
 
+    @Test func invalidAndDuplicateIDsAreReassignedBeforeRestore() {
+        let result = AppDelegate.migrateWindowIds(existingIds: [7, 7, 0, -1, .max, 3], legacyId: 0)
+        #expect(result.assignments.map(\.oldIndex) == [1, 2, 3, 4])
+        #expect(result.assignments.map(\.newId) == [8, 9, 10, 11])
+        #expect(result.nextId == 12)
+    }
+
     @Test("migrateWindowIds: 全てのIDが有効な場合 → 割り当てなし")
     func migrateWindowIdsAllValid() {
         let result = AppDelegate.migrateWindowIds(existingIds: [1, 2, 3], legacyId: 0)

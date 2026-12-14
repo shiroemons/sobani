@@ -90,35 +90,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId()
                 )
                 imageWindow.window.center()
+                imageWindow.window.orderFront(nil)
                 zOrderedWindows.append(imageWindow)
             } else {
                 logger.error("Failed to load default image")
             }
         } else {
-            var loadedWindows: [ImageWindow] = []
-            var resolutions: [WindowState.RestoreResolution?] = []
-            let screens = ScreenInfo.current()
-            for state in savedStates {
-                let imageWindow = createImageWindow(from: state)
-                resolutions.append(imageWindow.restore(from: state, screens: screens))
-                loadedWindows.append(imageWindow)
-            }
-
-            // Legacy states (windowId == 0) get new IDs assigned
+            var states = savedStates
             let migrationResult = Self.migrateWindowIds(
-                existingIds: loadedWindows.map(\.windowId),
+                existingIds: states.map(\.windowId),
                 legacyId: 0
             )
             for assignment in migrationResult.assignments {
-                loadedWindows[assignment.oldIndex].windowId = assignment.newId
+                states[assignment.oldIndex].windowId = assignment.newId
             }
             nextWindowId = migrationResult.nextId
 
-            beginLaunchRestoration(
-                windows: loadedWindows, savedStates: savedStates, resolutions: resolutions, screens: screens
-            )
-
-            zOrderedWindows = loadedWindows.reversed()
+            restoreWindows(states)
         }
 
         NSApp.activate()
@@ -168,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setWindowsHidden(_ hidden: Bool, windows: [ImageWindow]? = nil) {
         let targets = windows ?? zOrderedWindows
         isBatchingVisibilityChanges = true
-        for imageWindow in targets where imageWindow.isHidden != hidden {
+        for imageWindow in targets.reversed() where imageWindow.isHidden != hidden {
             imageWindow.setHidden(hidden)
         }
         isBatchingVisibilityChanges = false
