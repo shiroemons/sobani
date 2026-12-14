@@ -7,6 +7,30 @@ import Testing
 @Suite @MainActor struct DisplayAnchorRestorationTests {
     private static let tol = AppConstants.floatingPointTolerance
 
+    @Test func movingOneWindowDuringLaunchProtectsItOnDisconnect() throws {
+        let delegate = AppDelegate()
+        var state = Self.makeState(windowId: 1, originX: -900, originY: 100)
+        state.displayAnchor = Self.portraitAnchor
+        var other = state
+        other.windowId = 2
+        delegate.restoreWindows([state, other], screens: Self.normalScreens)
+        defer {
+            delegate.cancelWakeRestoration()
+            delegate.cancelLaunchRestoration()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let moved = try #require(delegate.imageWindow(forWindowId: 1))
+        moved.setImageOrigin(NSPoint(x: -700, y: 100))
+        delegate.releaseAutomaticRestoration(windowId: 1)
+        delegate.updateScreenSnapshot(screens: Self.normalScreens)
+        moved.setImageOrigin(NSPoint(x: 100, y: 100))
+        delegate.processScreenChange(screens: [Self.normalScreens[0]])
+        #expect(delegate.wakeContext.states[1]?.originX == -700)
+        #expect(delegate.wakeContext.states[1]?.displayAnchor == Self.portraitAnchor)
+        #expect(delegate.wakeContext.states[2] == nil)
+        #expect(delegate.launchContext.states[2] == other)
+    }
+
     @Test func layoutQueuesMissingScreenUsingNewIDAndKeepsHiddenState() throws {
         let delegate = AppDelegate()
         let screen = Self.normalScreens[1]
