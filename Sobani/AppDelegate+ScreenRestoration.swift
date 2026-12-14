@@ -154,7 +154,7 @@ extension AppDelegate {
         // スリープしている時間はペンディングの期限に含めない（復帰時に resumeExpiry）
         screenRestorationManager.suspendExpiry()
 
-        if wakeContext.isActive {
+        if !wakeContext.states.isEmpty {
             // 復元の途中で再びスリープした。現在位置は macOS が退避させたままの可能性があるため
             // 取り直さず、意図した位置（既存の context）を保ったまま次の復帰を待つ
             wakeContext.isActive = false
@@ -330,13 +330,7 @@ extension AppDelegate {
             if PositionLogSettings.isEnabled {
                 PositionLogger.shared.log(
                     event: "pending.add",
-                    windows: [PositionLogger.WindowSnapshot(
-                        windowId: windowId,
-                        originX: adjusted.originX, originY: adjusted.originY,
-                        width: adjusted.width, height: adjusted.height,
-                        imageWidth: adjusted.width, imageHeight: adjusted.height,
-                        displayID: savedDisplayID
-                    )],
+                    windows: [PositionLogger.shared.windowSnapshot(from: adjusted, displayID: savedDisplayID)],
                     context: [
                         "originalOrigin": "\(savedState.originX),\(savedState.originY)",
                         "adjustedOrigin": "\(adjusted.originX),\(adjusted.originY)",
@@ -486,6 +480,7 @@ extension AppDelegate {
 
     func releaseAutomaticRestoration(windowId: Int) {
         wakeContext.release(windowId: windowId)
+        screenSnapshot.release(windowId: windowId)
         screenRestorationManager.removePending(windowId: windowId)
         releaseLaunchRestoration(windowId: windowId)
         if !wakeContext.isRestoring, launchContext.isActive, launchRestoreTimer?.isValid == false {
@@ -539,6 +534,7 @@ extension AppDelegate {
         screenChangeDebounceTimer?.invalidate()
         screenChangeDebounceTimer = nil
         wakeContext.clear()
+        screenSnapshot.clear()
     }
 
     /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致

@@ -76,9 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if HotkeySettings.isEnabled {
             setupHotkeyMonitors()
         }
-        screenRestorationManager.loadPending()
-
         let savedStates = loadInitialStates()
+        screenRestorationManager.loadPending(matching: savedStates)
         statesAtLaunch = savedStates
         lastPersistedStates = savedStates
 

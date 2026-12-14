@@ -195,11 +195,22 @@ import Testing
         let delegate = AppDelegate()
         delegate.screenRestorationManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
         delegate.wakeContext.states[1] = makeState()
+        delegate.screenSnapshot.states[1] = makeState()
         #expect(delegate.wakeContext.isRestoring)
         delegate.wakeContext.isActive = true
         delegate.releaseAutomaticRestoration(windowId: 1)
         #expect(!delegate.wakeContext.isRestoring)
+        #expect(delegate.screenSnapshot.states[1] == nil)
         #expect(!delegate.screenRestorationManager.hasPending)
+    }
+
+    @Test func launchIgnoresStaleQueueAfterInterruptedSave() {
+        for id in 1...3 {
+            manager.addPending(windowId: id, originalState: makeState(windowId: id), displayID: 42)
+        }
+        manager.savePending()
+        ioManager.loadPending(matching: [makeState(windowId: 1, originX: 999), makeState(windowId: 2)])
+        #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
     }
 
     /// 保留ファイルのURLがpending_restorations.jsonであることを検証

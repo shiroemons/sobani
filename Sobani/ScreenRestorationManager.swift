@@ -179,7 +179,7 @@ final class ScreenRestorationManager {
         }
     }
 
-    func loadPending() {
+    func loadPending(matching states: [WindowState]? = nil) {
         guard let url = pendingFileURL else { return }
         guard let loaded = JSONPersistence.load(
             [PendingRestoration].self,
@@ -191,6 +191,15 @@ final class ScreenRestorationManager {
         pendingRestorations = loaded
         savedPending = loaded
         purgeExpired()
+        if let states {
+            // 配置と退避情報は別ファイル。保存の途中で終了した場合は、新しい配置を優先する。
+            let byID = Dictionary(grouping: states, by: \.windowId)
+            pendingRestorations.removeAll { entry in
+                guard let matches = byID[entry.windowId], matches.count == 1, let state = matches.first else { return true }
+                return state.hasDifferentOrigin(from: entry.originalState)
+                    || state.displayAnchor != entry.originalState.displayAnchor
+            }
+        }
         initialPending = pendingRestorations
     }
 }

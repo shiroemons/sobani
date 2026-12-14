@@ -157,7 +157,7 @@ final class PositionLogger {
     }
 
     /// WindowState からスナップショットを生成する（復元時・保存時に使用）。
-    func windowSnapshot(from state: WindowState) -> WindowSnapshot {
+    func windowSnapshot(from state: WindowState, displayID: UInt32? = nil) -> WindowSnapshot {
         let bounds = state.displayFrame
         return WindowSnapshot(
             windowId: state.windowId,
@@ -167,7 +167,7 @@ final class PositionLogger {
             height: bounds.height,
             imageWidth: state.width,
             imageHeight: state.height,
-            displayID: nil
+            displayID: displayID
         )
     }
 

@@ -228,7 +228,8 @@ extension AppDelegate {
             if resolution.anchor == .matched {
                 context.states[imageWindow.windowId] = state
             }
-            if resolution.anchor == .displayMissing || resolution.wasAdjusted {
+            if !screenRestorationManager.isPending(windowId: imageWindow.windowId),
+               resolution.anchor == .displayMissing || resolution.wasAdjusted {
                 screenRestorationManager.addPending(
                     windowId: imageWindow.windowId,
                     originalState: state,
@@ -313,9 +314,9 @@ extension AppDelegate {
         guard launchContext.isActive else { return }
         launchContext.release(windowId: windowId)
         if !launchContext.isActive {
-            // 最後の 1 枚が外れたら追従を終える（launchContext が空なので end 側の後処理を直接行う）
+            // 手動移動の直後に画面外判定をすると、解除したばかりのウィンドウが再び退避される。
             cancelLaunchRestoration()
-            attemptPendingRestorations()
+            updateScreenSnapshot()
         }
     }
 
