@@ -81,9 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let savedStates = loadInitialStates()
         statesAtLaunch = savedStates
         lastPersistedStates = savedStates
-        logStates(event: "states.load", savedStates)
 
         if savedStates.isEmpty {
+            logStates(event: "states.load", [])
             // デフォルト画像が読めなくても、監視の登録やオンボーディングは続ける（早期 return しない）
             if let image = ImageManager.shared.defaultImage() {
                 let imageWindow = makeImageWindow(
@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 states[assignment.oldIndex].windowId = assignment.newId
             }
             nextWindowId = migrationResult.nextId
+            logStates(event: "states.load", states)
 
             restoreWindows(states)
         }

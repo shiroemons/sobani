@@ -25,15 +25,14 @@ final class PositionLogger {
         return decoder
     }()
 
-    private var entryCount = 0
+    private lazy var entryCount: Int = {
+        guard let url = logFileURL, let data = try? Data(contentsOf: url) else { return 0 }
+        return data.split(separator: UInt8(ascii: "\n")).count
+    }()
 
     /// テスト DI 用。プロダクションコードでは `shared` を使用すること。
     init(baseDirectory: URL? = nil) {
         self.appSupportURL = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
-        if let url = appSupportURL?.appendingPathComponent(Self.logFileName),
-           let data = try? Data(contentsOf: url) {
-            entryCount = data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: true).count
-        }
     }
 
     var isEnabled: Bool {
@@ -159,12 +158,13 @@ final class PositionLogger {
 
     /// WindowState からスナップショットを生成する（復元時・保存時に使用）。
     func windowSnapshot(from state: WindowState) -> WindowSnapshot {
-        WindowSnapshot(
+        let bounds = state.displayFrame
+        return WindowSnapshot(
             windowId: state.windowId,
-            originX: state.originX,
-            originY: state.originY,
-            width: state.width,
-            height: state.height,
+            originX: bounds.origin.x,
+            originY: bounds.origin.y,
+            width: bounds.width,
+            height: bounds.height,
             imageWidth: state.width,
             imageHeight: state.height,
             displayID: nil
@@ -198,6 +198,7 @@ final class PositionLogger {
         guard let url = logFileURL else { return }
         guard var lineData = try? Self.lineEncoder.encode(entry) else { return }
         lineData.append(UInt8(ascii: "\n"))
+        let previousCount = entryCount
 
         do {
             if FileManager.default.fileExists(atPath: url.path) {
@@ -215,7 +216,7 @@ final class PositionLogger {
             return
         }
 
-        entryCount += 1
+        entryCount = previousCount + 1
         trimIfNeeded()
     }
 

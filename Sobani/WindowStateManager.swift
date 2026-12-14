@@ -441,17 +441,11 @@ extension ImageWindow {
         let resolution = state.resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
-        if PositionLogger.shared.isEnabled {
+        if PositionLogSettings.isEnabled {
             PositionLogger.shared.log(
                 event: "restore",
                 screens: PositionLogger.shared.currentScreenSnapshots(),
-                windows: [PositionLogger.WindowSnapshot(
-                    windowId: adjusted.windowId,
-                    originX: adjusted.originX, originY: adjusted.originY,
-                    width: adjusted.width, height: adjusted.height,
-                    imageWidth: adjusted.width, imageHeight: adjusted.height,
-                    displayID: nil
-                )],
+                windows: [PositionLogger.shared.windowSnapshot(from: adjusted)],
                 context: [
                     "wasAdjusted": "\(resolution.wasAdjusted)",
                     "anchor": "\(resolution.anchor)",

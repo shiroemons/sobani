@@ -32,6 +32,18 @@ import Testing
 
     // MARK: - isEnabled
 
+    @Test func rotatedSnapshotSeparatesWindowAndImageSize() {
+        let state = WindowState(
+            imageName: "test", originX: 0, originY: 0, width: 200, height: 100,
+            isFlippedHorizontally: false, rotationAngle: 90
+        )
+        let snapshot = positionLogger.windowSnapshot(from: state)
+        #expect(abs(snapshot.width - 100) < 0.001)
+        #expect(abs(snapshot.height - 200) < 0.001)
+        #expect(snapshot.imageWidth == 200)
+        #expect(snapshot.imageHeight == 100)
+    }
+
     @Test func logDisabledDoesNotRecord() {
         positionLogger.isEnabled = false
         positionLogger.log(event: "test")

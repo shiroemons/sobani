@@ -108,11 +108,11 @@ extension AppDelegate {
     // MARK: - Position Log
 
     func logStates(event: String, _ states: [WindowState]) {
-        guard PositionLogger.shared.isEnabled else { return }
+        guard PositionLogSettings.isEnabled else { return }
         PositionLogger.shared.log(
             event: event,
             screens: PositionLogger.shared.currentScreenSnapshots(),
-            windows: states.map { PositionLogger.shared.windowSnapshot(from: $0) },
+            windows: states.reversed().map { PositionLogger.shared.windowSnapshot(from: $0) },
             context: ["count": "\(states.count)"]
         )
     }
