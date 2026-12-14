@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sobani
 
@@ -15,6 +16,74 @@ import Testing
         hover.update("A", isHovered: true)
         hover.update("A", isHovered: false)
         #expect(hover.name == nil)
+    }
+}
+
+@Suite @MainActor struct ManagementPanelHostingTests {
+    private func checkLayout<Content: View>(_ content: Content) {
+        let host = NSHostingController(rootView: content)
+        let size = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
+        host.view.frame = CGRect(origin: .zero, size: size)
+        host.view.layoutSubtreeIfNeeded()
+        let measured = host.sizeThatFits(in: size)
+        #expect(measured.width.isFinite && measured.width > 0)
+        #expect(measured.height.isFinite && measured.height > 0)
+        #expect(host.view.window == nil)
+    }
+
+    @Test func windowManagementReflectsSelectionAndHiddenWindowOrder() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        checkLayout(WindowManagementView(viewModel: model))
+        #expect(model.windows.isEmpty)
+
+        // 窓は画面に出さず、並べ替えによる orderFront も全窓を非表示にしてから検証する。
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 20)
+        let windows = [1, 2, 3].map { id in
+            delegate.makeImageWindow(image: image, displayName: "test-\(id).png", windowId: id)
+        }
+        defer { windows.forEach { $0.dismiss() } }
+        delegate.zOrderedWindows = windows
+        model.triggerRefresh()
+        model.selectedWindowIds = [2]
+        model.flipWindow(windowId: 2)
+        model.changeOpacity(windowId: 2, opacity: 0.5)
+        checkLayout(WindowManagementView(viewModel: model))
+        #expect(model.selectedWindowIds == [2])
+        #expect(model.windows.map(\.isFlippedHorizontally) == [false, true, false])
+        #expect(windows[1].imageView.isFlippedHorizontally)
+        #expect(model.windowStates.map(\.opacityLevel) == [1, 0.5, 1])
+
+        model.selectedWindowIds = [1, 3]
+        model.changeBulkOpacity(opacity: 0.7)
+        checkLayout(WindowManagementView(viewModel: model))
+        #expect(windows.map { $0.imageView.opacityLevel } == [0.7, 0.5, 0.7])
+        #expect(model.windowStates.map(\.opacityLevel) == windows.map { $0.imageView.opacityLevel })
+        model.hideAllWindows()
+        try #require(windows.allSatisfy { $0.isHidden })
+        model.moveWindows(from: IndexSet(integer: 0), to: 3)
+        checkLayout(WindowManagementView(viewModel: model))
+        #expect(model.selectedWindowIds == [1, 3])
+        #expect(model.visibleWindowCount == 0)
+        #expect(model.windowStates.allSatisfy { $0.isHidden })
+        #expect(model.windowStates.map(\.windowId) == [2, 3, 1])
+        #expect(model.windows.map(\.windowId) == delegate.zOrderedWindows.map(\.windowId))
+        #expect(windows.allSatisfy { !$0.window.isVisible })
+    }
+
+    @Test func readOnlyTabContentCanBeLaidOutWithoutOpeningPanel() {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        checkLayout(RegisteredImagesView(viewModel: model))
+        checkLayout(LayoutPresetsView(viewModel: model))
+        checkLayout(PositionLogView(viewModel: model))
+        #expect(model.selectedRegisteredImageName == nil)
+        #expect(model.selectedWindowIds.isEmpty)
+        #expect(delegate.zOrderedWindows.isEmpty)
     }
 }
 
