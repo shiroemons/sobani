@@ -28,7 +28,6 @@ file_length:
 
 disabled_rules:
   - trailing_comma
-  - force_try
 
 opt_in_rules:
   - empty_count
