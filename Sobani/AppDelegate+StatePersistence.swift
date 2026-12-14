@@ -72,7 +72,7 @@ extension AppDelegate {
 
     /// willPowerOff を受けてから、終了理由のない終了要求も許可する期間。
     /// ログアウトがキャンセルされた後まで終了ガードが外れたままにならないよう期限を設ける。
-    private nonisolated static let powerOffQuitGracePeriod: TimeInterval = 60
+    nonisolated private static let powerOffQuitGracePeriod: TimeInterval = 60
 
     /// 終了要求への応答を決める。
     ///

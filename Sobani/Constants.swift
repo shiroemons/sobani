@@ -159,8 +159,8 @@ enum AppConstants {
     // Straighten Slider
     static let straightenMinAngle: CGFloat = -45
     static let straightenMaxAngle: CGFloat = 45
-    static let straightenMajorTickInterval: CGFloat = 15
-    static let straightenMinorTickInterval: CGFloat = 5
+    static let straightenMajorTickInterval = 15
+    static let straightenMinorTickInterval = 5
     static let straightenZeroSnapThreshold: CGFloat = 1.0
     static let straightenScrollSensitivity: CGFloat = 0.5
     static let straightenInertiaDecayRate: CGFloat = 0.95

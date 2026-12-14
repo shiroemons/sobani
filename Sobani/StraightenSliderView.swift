@@ -97,8 +97,8 @@ final class StraightenSliderView: NSView {
                 continue
             }
 
-            let isMajor = tickDeg % Int(AppConstants.straightenMajorTickInterval) == 0
-            let isMinor = tickDeg % Int(AppConstants.straightenMinorTickInterval) == 0
+            let isMajor = tickDeg.isMultiple(of: AppConstants.straightenMajorTickInterval)
+            let isMinor = tickDeg.isMultiple(of: AppConstants.straightenMinorTickInterval)
 
             var tickHeight = isMajor ? Self.majorTickHeight : isMinor ? Self.minorTickHeight : Self.normalTickHeight
             var lineWidth = isMajor ? Self.majorTickWidth : isMinor ? Self.minorTickWidth : Self.normalTickWidth

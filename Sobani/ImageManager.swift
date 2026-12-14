@@ -108,7 +108,7 @@ final class ImageManager {
     }
 
     // 登録後にファイルが差し替わる場合もあるため、原寸・縮小のどちらも読み込み時に検査する。
-    private nonisolated static func validatedSource(
+    nonisolated private static func validatedSource(
         _ source: CGImageSource?, type: UTType = .image
     ) -> (source: CGImageSource, normalizationSize: Int?)? {
         guard let source,
@@ -460,7 +460,7 @@ extension ImageManager {
         return NSImage(contentsOf: url)
     }
 
-    private nonisolated static func makeThumbnailImage(
+    nonisolated private static func makeThumbnailImage(
         from source: CGImageSource, maxPixelSize: Int
     ) -> (image: NSImage, cost: Int)? {
         let options: [CFString: Any] = [

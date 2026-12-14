@@ -34,6 +34,15 @@ disabled_rules:
   - trailing_comma
 
 opt_in_rules:
+  - convenience_type
+  - discouraged_assert
+  - discouraged_object_literal
+  - legacy_multiple
+  - local_doc_comment
+  - modifier_order
+  - optional_enum_case_matching
+  - prohibited_interface_builder
+  - untyped_error_in_catch
   - identical_operands
   - incompatible_concurrency_annotation
   - fallthrough
