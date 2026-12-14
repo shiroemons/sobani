@@ -33,6 +33,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+submit_for_notarization() {
+    local artifact="$1"
+    local auth_args=()
+    if [ -n "${NOTARIZE_PROFILE:-}" ]; then
+        auth_args=(--keychain-profile "$NOTARIZE_PROFILE")
+    elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_ID_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+        auth_args=(--apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" --team-id "$APPLE_TEAM_ID")
+    else
+        echo "❌ 公証には NOTARIZE_PROFILE または APPLE_ID・APPLE_ID_PASSWORD・APPLE_TEAM_ID の設定が必要です" >&2
+        return 1
+    fi
+    xcrun notarytool submit "$artifact" "${auth_args[@]}" --wait
+}
+
 # ユニバーサルバイナリ対応
 ARCH_ARGS=()
 if [ -n "$SOBANI_ARCHS" ]; then
@@ -41,9 +55,11 @@ if [ -n "$SOBANI_ARCHS" ]; then
 fi
 
 # SwiftLint チェック
+LINT_COMPLETED=NO
 if command -v swiftlint >/dev/null 2>&1; then
     echo "🔍 SwiftLint チェック中..."
-    if swiftlint --strict; then
+    if (cd "$PROJECT_DIR" && swiftlint lint --strict); then
+        LINT_COMPLETED=YES
         echo "✅ SwiftLint: 問題なし"
     else
         echo "❌ SwiftLint: 問題が見つかりました"
@@ -63,6 +79,7 @@ xcodebuild \
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=NO \
+    SOBANI_SWIFTLINT_COMPLETED="$LINT_COMPLETED" \
     "${ARCH_ARGS[@]}" \
     build
 
@@ -146,22 +163,7 @@ if [ "${SKIP_CODESIGN:-0}" != "1" ]; then
         ZIP_FOR_NOTARIZE="$BUILD_DIR/${APP_NAME}-notarize.zip"
         ditto -c -k --keepParent "$APP_PATH" "$ZIP_FOR_NOTARIZE"
 
-        if [ -n "${NOTARIZE_PROFILE:-}" ]; then
-            xcrun notarytool submit "$ZIP_FOR_NOTARIZE" \
-                --keychain-profile "$NOTARIZE_PROFILE" \
-                --wait
-        elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_ID_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
-            xcrun notarytool submit "$ZIP_FOR_NOTARIZE" \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_ID_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-        else
-            echo "❌ 公証の認証情報が未設定です"
-            echo "  NOTARIZE_PROFILE（キーチェーンプロファイル名）または"
-            echo "  APPLE_ID, APPLE_ID_PASSWORD, APPLE_TEAM_ID を設定してください"
-            exit 1
-        fi
+        submit_for_notarization "$ZIP_FOR_NOTARIZE"
 
         echo "📎 公証チケットをステープル中..."
         xcrun stapler staple "$APP_PATH"
@@ -196,17 +198,7 @@ if [ "${CREATE_DMG:-0}" = "1" ]; then
     # DMG の公証（アプリが公証済みの場合）
     if [ "${NOTARIZE:-0}" = "1" ] && [ "${SKIP_CODESIGN:-0}" != "1" ]; then
         echo "📤 DMG を公証中..."
-        if [ -n "${NOTARIZE_PROFILE:-}" ]; then
-            xcrun notarytool submit "$DMG_PATH" \
-                --keychain-profile "$NOTARIZE_PROFILE" \
-                --wait
-        elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_ID_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
-            xcrun notarytool submit "$DMG_PATH" \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_ID_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-        fi
+        submit_for_notarization "$DMG_PATH"
         xcrun stapler staple "$DMG_PATH"
         echo "✅ DMG 公証完了"
     fi

@@ -656,7 +656,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if command -v swiftlint >/dev/null 2>&1; then\n  swiftlint\nelse\n  echo \"SwiftLint is not installed. Run 'brew install swiftlint' to enable linting.\"\nfi\n";
+			shellScript = "if [ \"${SOBANI_SWIFTLINT_COMPLETED:-NO}\" = YES ]; then exit 0; fi\ncd \"$SRCROOT\" || exit 1\nif command -v swiftlint >/dev/null 2>&1; then\n  swiftlint lint --strict\nelse\n  echo \"SwiftLint is not installed. Run 'brew install swiftlint' to enable linting.\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
