@@ -105,6 +105,49 @@ import Testing
         #expect(model.selectedWindowIds.isEmpty)
         #expect(delegate.zOrderedWindows.isEmpty)
     }
+
+    @Test func logDetailsIncludeWindowsOutsideTheScreenAndAllowLegacyIds() {
+        let screen = PositionLogger.ScreenSnapshot(displayID: 1, originX: -800, originY: 0, width: 800, height: 600, isMain: true)
+        let windows = [-500, 100].map { x in
+            PositionLogger.WindowSnapshot(
+                windowId: 0, originX: CGFloat(x), originY: 20, width: 100, height: 50,
+                imageWidth: 50, imageHeight: 100, displayID: x < 0 ? 1 : nil
+            )
+        }
+        let entry = PositionLogger.LogEntry(
+            id: UUID(), timestamp: Date(), event: "restore", screens: [screen], windows: windows, context: ["source": "wake"]
+        )
+        checkLayout(PositionLogDetailView(entry: entry))
+        #expect(entry.summary == "source=wake screens=1")
+        let bounds = MinimapLayout.totalBounds(
+            screenFrames: [CGRect(x: -800, y: 0, width: 800, height: 600)],
+            windowFrames: windows.map { CGRect(x: $0.originX, y: $0.originY, width: $0.width, height: $0.height) }
+        )
+        #expect(bounds == CGRect(x: -800, y: 0, width: 1000, height: 600))
+    }
+
+    @Test func layoutDetailsUseMatchingCropForEachLegacyWindow() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 200, height: 100)
+        let name = try #require(manager.registerImage(source, name: UUID().uuidString))
+        defer { CroppedImageHelper.invalidateCache(forImageNamed: name) }
+        let states = [0.5, 1.0].map { width in
+            WindowState(
+                imageName: name, originX: 0, originY: 0, width: 200 * width, height: 100,
+                isFlippedHorizontally: false, cropRect: CropRect(x: 0, y: 0, width: width, height: 1),
+                isGhostMode: true, customGhostAlpha: width == 1 ? nil : 0.4
+            )
+        }
+        let previews = CroppedImageHelper.previews(for: states, maxPixelSize: 80, in: manager)
+        #expect(previews.map(\.displayName) == [name, name])
+        #expect(previews.map { $0.image?.size } == [CGSize(width: 80, height: 80), CGSize(width: 80, height: 40)])
+        for index in states.indices {
+            checkLayout(PresetDetailView(previews: previews, states: states, selectedIndex: index))
+        }
+        checkLayout(PresetDetailView(previews: previews, states: states, selectedIndex: nil))
+    }
 }
 
 @Suite @MainActor struct ManagementPanelWindowOrderTests {
