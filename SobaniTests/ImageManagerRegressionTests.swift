@@ -204,6 +204,33 @@ import UniformTypeIdentifiers
         #expect(updated.size == NSSize(width: 150, height: 300))
     }
 
+    @Test func oversizedReplacementIsRejectedForOriginalAndThumbnailUntilRepaired() throws {
+        let valid = try createPNGData(width: 64, height: 32)
+        let name = try #require(imageManager.registerPNGData(valid, name: "photo.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let original = try #require(imageManager.image(named: name))
+        let preview = try #require(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 32))
+        let oversized = try createPNGData(width: 1, height: AppConstants.maxImagePixelDimension + 1)
+        try oversized.write(to: url, options: .atomic)
+        #expect(imageManager.image(named: name) == nil)
+        #expect(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 32) == nil)
+        #expect(imageManager.registeredImageNames() == [name])
+        try valid.write(to: url, options: .atomic)
+        let repaired = try #require(imageManager.image(named: name))
+        #expect(repaired.size == original.size)
+        #expect(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 32)?.size == preview.size)
+    }
+
+    @Test func invalidPNGDataNeverCreatesARegistration() throws {
+        let oversized = try createPNGData(width: AppConstants.maxImagePixelDimension + 1, height: 1)
+        let tiff = try #require(createTestImage().tiffRepresentation)
+        for data in [Data(), Data("broken".utf8), tiff, oversized] {
+            #expect(imageManager.registerPNGData(data, name: "bad.png") == nil)
+        }
+        #expect(imageManager.registeredImageNames().isEmpty)
+        #expect(ImageManager(baseDirectory: tempDirectory).registeredImageNames().isEmpty)
+    }
+
     /// 縦横・総ピクセル数の上限判定を検証
     @Test func isAcceptableImageSizeBoundaries() {
         let maxSide = AppConstants.maxImagePixelDimension

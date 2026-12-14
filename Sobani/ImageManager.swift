@@ -103,16 +103,23 @@ final class ImageManager {
     /// `NSImage(contentsOf:)` と違い画像全体をデコードしないため、巨大な画像や細工されたファイルでも
     /// メモリを使い果たさない。拡張子ではなく内容から形式を判定する。
     nonisolated static func isValidImageFile(at url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        validatedSource(CGImageSourceCreateWithURL(url as CFURL, nil)) != nil
+    }
+
+    // 登録後にファイルが差し替わる場合もあるため、原寸・縮小のどちらも読み込み時に検査する。
+    private nonisolated static func validatedSource(
+        _ source: CGImageSource?, type: UTType = .image
+    ) -> (source: CGImageSource, normalizationSize: Int?)? {
+        guard let source,
               let typeIdentifier = CGImageSourceGetType(source) as String?,
-              UTType(typeIdentifier)?.conforms(to: .image) == true,
+              UTType(typeIdentifier)?.conforms(to: type) == true,
               CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int else {
-            return false
-        }
-        return isAcceptableImageSize(width: width, height: height)
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              isAcceptableImageSize(width: width, height: height) else { return nil }
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        return (source, orientation == 1 ? nil : max(width, height))
     }
 
     /// 画像の寸法が登録できる範囲内か。
@@ -250,6 +257,10 @@ final class ImageManager {
     func registerPNGData(_ pngData: Data, name: String, original: NSImage? = nil) -> String? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
         guard let fileName = Self.pngFileName(for: name) else { return nil }
+        guard Self.validatedSource(CGImageSourceCreateWithData(pngData as CFData, nil), type: .png) != nil else {
+            logger.error("Rejected invalid or oversized PNG data")
+            return nil
+        }
         guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
         do {
             try pngData.write(to: destURL, options: .withoutOverwriting)
@@ -427,29 +438,25 @@ extension ImageManager {
         let clampedSize = max(1, Int(bounded.rounded()))
         let cacheKey = "\(file.url.path)#\(file.number)#\(file.modified.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
         if let cached = thumbnailCache.object(forKey: cacheKey) { return cached }
-        guard let thumbnail = Self.makeThumbnailImage(at: file.url, maxPixelSize: clampedSize) else { return nil }
-        thumbnailCache.setObject(thumbnail, forKey: cacheKey, cost: Int(thumbnail.size.width * thumbnail.size.height) * 4)
-        return thumbnail
+        guard let input = Self.validatedSource(CGImageSourceCreateWithURL(file.url as CFURL, nil)),
+              let thumbnail = Self.makeThumbnailImage(from: input.source, maxPixelSize: clampedSize) else { return nil }
+        thumbnailCache.setObject(thumbnail.image, forKey: cacheKey, cost: thumbnail.cost)
+        return thumbnail.image
     }
 
     /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。
     nonisolated static func loadNormalizedImage(at url: URL) -> NSImage? {
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let orientation = properties[kCGImagePropertyOrientation] as? Int,
-           orientation != 1,
-           let width = properties[kCGImagePropertyPixelWidth] as? Int,
-           let height = properties[kCGImagePropertyPixelHeight] as? Int,
-           width > 0, height > 0 {
-            let maxDimension = min(max(width, height), AppConstants.maxImagePixelDimension)
+        guard let input = validatedSource(CGImageSourceCreateWithURL(url as CFURL, nil)) else { return nil }
+        if let maxDimension = input.normalizationSize {
             // 反転や180度回転は縦横比では検出できないため、未補正の画像には戻さない。
-            return makeThumbnailImage(at: url, maxPixelSize: maxDimension)
+            return makeThumbnailImage(from: input.source, maxPixelSize: maxDimension)?.image
         }
         return NSImage(contentsOf: url)
     }
 
-    private nonisolated static func makeThumbnailImage(at url: URL, maxPixelSize: Int) -> NSImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    private nonisolated static func makeThumbnailImage(
+        from source: CGImageSource, maxPixelSize: Int
+    ) -> (image: NSImage, cost: Int)? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
@@ -459,6 +466,7 @@ extension ImageManager {
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
-        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        return (image, cgImage.bytesPerRow * cgImage.height)
     }
 }

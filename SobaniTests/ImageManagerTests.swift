@@ -56,7 +56,7 @@ import Testing
 
 extension ImageManagerTests {
 
-    @Test(arguments: [2, 3, 6, 8])
+    @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 8])
     func squareImageAppliesOrientationBeforeEditing(_ orientation: Int) throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 20, transparentRight: true)
         let pixels = try #require(source.cgImage(forProposedRect: nil, context: nil, hints: nil))
@@ -64,13 +64,21 @@ extension ImageManagerTests {
         let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.tiff" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
-        let loaded = try #require(ImageManager.loadNormalizedImage(at: url))
-        let extracted = try #require(DraggableImageView.extractCGImage(from: loaded))
-        let bitmap = NSBitmapImageRep(cgImage: extracted)
-        let topLeft = try #require(bitmap.colorAt(x: 2, y: 2))
-        let bottomRight = try #require(bitmap.colorAt(x: 17, y: 17))
-        #expect((topLeft.alphaComponent > 0.5) == (orientation == 6))
-        #expect((bottomRight.alphaComponent > 0.5) == (orientation != 6))
+        let name = try #require(imageManager.registerImage(from: url))
+        let loaded = try #require(imageManager.image(named: name))
+        let preview = try #require(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 10))
+        for image in [loaded, preview] {
+            let extracted = try #require(DraggableImageView.extractCGImage(from: image))
+            let bitmap = NSBitmapImageRep(cgImage: extracted)
+            let edge = bitmap.pixelsWide - 3
+            let topLeft = try #require(bitmap.colorAt(x: 2, y: 2))
+            let topRight = try #require(bitmap.colorAt(x: edge, y: 2))
+            let bottomRight = try #require(bitmap.colorAt(x: edge, y: edge))
+            let opaqueAtTopLeft = [1, 4, 5, 6].contains(orientation)
+            #expect((topLeft.alphaComponent > 0.5) == opaqueAtTopLeft)
+            #expect((bottomRight.alphaComponent > 0.5) != opaqueAtTopLeft)
+            #expect((topRight.alphaComponent > 0.5) == [2, 3, 5, 6].contains(orientation))
+        }
     }
 
     /// 空ディレクトリで空配列が返されることを検証
