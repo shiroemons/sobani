@@ -50,14 +50,13 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var customGhostAlpha: CGFloat?
     private var floatingMenuController: FloatingMenuController?
     private var cropEditorController: CropEditorPanelController?
-    nonisolated(unsafe) private var windowMoveObserver: NSObjectProtocol?
+    private var windowMoveObserver: NSObjectProtocol?
 
     init(image: NSImage) {
-        let windowSize = Self.calculateWindowSize(imageSize: image.size, maxHeight: AppConstants.defaultWindowHeight)
-        let windowWidth = windowSize.width
-        let windowHeight = windowSize.height
+        let aspectRatio = Self.aspectRatio(of: image.size) ?? 1
+        let imageFrame = NSRect(origin: .zero, size: Self.clampedImageSize(height: AppConstants.defaultWindowHeight, aspectRatio: aspectRatio))
         window = UnconstrainedWindow(
-            contentRect: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight),
+            contentRect: imageFrame,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -70,15 +69,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isRestorable = false
 
-        imageView = DraggableImageView(frame: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        imageView = DraggableImageView(frame: imageFrame)
         imageView.image = image
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.imageAlignment = .alignCenter
-        imageView.aspectRatio = windowWidth / windowHeight
+        imageView.aspectRatio = aspectRatio
         imageView.wantsLayer = true
         imageView.autoresizingMask = []
 
-        let container = RotatableContainer(frame: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        let container = RotatableContainer(frame: imageFrame)
         container.wantsLayer = true
         container.addSubview(imageView)
         window.contentView = container
@@ -95,7 +94,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             self.showFloatingMenu(at: NSEvent.mouseLocation)
         }
         imageView.onRotationChanged = { [weak self] in
-            self?.adjustmentPanelController?.updateAngle(self?.imageView.rotationAngle ?? 0)
+            guard let self else { return }
+            self.adjustmentPanelController?.updateAngle(self.imageView.rotationAngle)
         }
         imageView.onOpacityChanged = { [weak self] in
             self?.refreshImageAlpha()
@@ -125,7 +125,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         ))
     }
 
-    deinit {
+    isolated deinit {
         if let observer = windowMoveObserver {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -142,18 +142,16 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     /// 表示画像を別の画像に差し替える。旧画像のクロップは破棄し、高さを保ったまま新しい縦横比にする。
     func applyImage(_ image: NSImage) {
-        guard image.size.width.isFinite, image.size.height.isFinite,
-              image.size.width > 0, image.size.height > 0 else { return }
+        guard let aspectRatio = Self.aspectRatio(of: image.size) else { return }
         // 進行中の背景除去があればキャンセル扱いにしてスピナーを外す
         cancelPendingBackgroundRemoval()
         // 開いているクロップエディタは旧画像を編集しているため閉じる
         closeCropEditor()
         let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
-        let dims = Self.calculateImageDimensions(baseHeight: baseHeight, imageSize: image.size)
-        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: dims.aspectRatio)
+        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: aspectRatio)
         let previousSize = imageView.frame.size
         imageView.replaceImage(image)
-        imageView.aspectRatio = dims.aspectRatio
+        imageView.aspectRatio = aspectRatio
         adjustWindowForRotation(imageSize: clampedSize)
         if previousSize != clampedSize { notifyStateDidChange(.size) }
         notifyStateDidChange(.image)
@@ -202,17 +200,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         adjustmentPanelController = controller
         imageView.isAdjustmentPanelActive = true
         imageView.scrollRotationHandler = { [weak self] delta in
-            guard let self = self else { return }
+            guard let self else { return }
             let angleDelta = delta * AppConstants.dialScrollSensitivity
-            var newAngle = self.imageView.rotationAngle + angleDelta
-            newAngle = GeometryUtils.normalizeAngle(newAngle)
-            self.applyRotation(newAngle)
+            self.applyRotation(self.imageView.rotationAngle + angleDelta)
         }
         windowMoveObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification, object: window, queue: .main
         ) { @Sendable [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self = self else { return }
+                guard let self else { return }
                 self.adjustmentPanelController?.updatePosition(self.currentImageOrigin())
                 self.adjustmentPanelController?.updateMonitor(self.window)
             }
@@ -233,7 +229,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     func applyOpacity(_ opacity: CGFloat) {
         guard opacity.isFinite else { return }
-        let clamped = min(max(opacity, AppConstants.opacityMin), AppConstants.opacityMax)
+        let clamped = GeometryUtils.clampedOpacity(opacity)
         guard clamped != imageView.opacityLevel else { return }
         imageView.opacityLevel = clamped
         notifyStateDidChange(.opacity)
@@ -242,10 +238,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     func applyRotation(_ angle: CGFloat) {
         // NaN/無限大はフレームや CALayer を壊し、JSON 保存も失敗させるため無視する
         guard angle.isFinite else { return }
-        let normalized = GeometryUtils.normalizeAngle(angle)
-        imageView.rotationAngle = normalized
+        imageView.rotationAngle = GeometryUtils.normalizeAngle(angle)
         adjustWindowForRotation()
-        adjustmentPanelController?.updateAngle(normalized)
         notifyStateDidChange(.rotation)
     }
 
@@ -362,7 +356,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         imageView.isFlippedHorizontally = false
         imageView.resetCrop()
         imageView.rotationAngle = 0
-        adjustmentPanelController?.updateAngle(0)
         resetPositionAndSize()
         adjustmentPanelController?.updatePosition(currentImageOrigin())
         adjustmentPanelController?.updateMonitor(window)
@@ -388,8 +381,7 @@ extension ImageWindow {
     }
 
     private var composedImageAlpha: CGFloat {
-        let ghostFactor = isGhostMode ? effectiveGhostAlpha : 1.0
-        return imageView.opacityLevel * ghostFactor
+        GeometryUtils.effectiveOpacity(imageView.opacityLevel, isGhost: isGhostMode, ghostAlpha: effectiveGhostAlpha)
     }
 
     @objc func toggleGhostMode() {
@@ -529,6 +521,12 @@ extension ImageWindow: CropEditorPanelDelegate {
     }
 
     func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
+        // 復元時に描けなかった保存値はここで再試行できるようにする。
+        if imageView.savedCrop == imageView.cropRect, cropRect.isEffectivelyEqual(to: imageView.cropRect ?? .full) {
+            cropEditorController = nil
+            notifyStateDidChange(.editing)
+            return true
+        }
         let oldSize = imageView.frame.size
         guard imageView.applyCrop(cropRect) else { return false }
         fitImageViewToAspectRatio(preservingAreaOf: oldSize)

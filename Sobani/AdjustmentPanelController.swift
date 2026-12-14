@@ -312,9 +312,8 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     }
 
     static func clampedSize(newValue: CGFloat, aspectRatio: CGFloat, isWidth: Bool) -> CGSize? {
-        guard newValue > 0, aspectRatio > 0 else { return nil }
-        let height = isWidth ? newValue / aspectRatio : newValue
-        return ImageWindow.clampedImageSize(height: height, aspectRatio: aspectRatio)
+        guard newValue.isFinite, newValue > 0, aspectRatio.isFinite, aspectRatio > 0 else { return nil }
+        return ImageWindow.clampedImageSize(dimension: newValue, isWidth: isWidth, aspectRatio: aspectRatio)
     }
 
     // MARK: - Testable Static Methods

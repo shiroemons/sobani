@@ -46,35 +46,25 @@ struct ImageWindowTests {
         #expect(abs(result.width - 1200) < AppConstants.floatingPointTolerance)
     }
 
-    // MARK: - calculateImageDimensions Tests
-
-    @Test("正方形画像のアスペクト比")
-    func calculateImageDimensionsSquare() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 600, imageSize: NSSize(width: 500, height: 500)
-        )
-        #expect(abs(result.aspectRatio - 1.0) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.width - 600) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("横長画像の幅計算")
-    func calculateImageDimensionsLandscape() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 300, imageSize: NSSize(width: 800, height: 400)
-        )
-        // scale = 300/400 = 0.75, width = 800 * 0.75 = 600
-        #expect(abs(result.width - 600) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("縦長画像の幅計算")
-    func calculateImageDimensionsPortrait() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 600, imageSize: NSSize(width: 200, height: 800)
-        )
-        // scale = 600/800 = 0.75, width = 200 * 0.75 = 150
-        #expect(abs(result.width - 150) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.aspectRatio - 0.25) < AppConstants.floatingPointTolerance)
+    @MainActor @Test("初期表示と差し替えで同じ画像比率と寸法制限を使う", arguments: [
+        CGSize(width: 500, height: 500), CGSize(width: 800, height: 400), CGSize(width: 200, height: 800),
+        CGSize(width: 16_384, height: 1), CGSize(width: 1, height: 16_384)
+    ])
+    func initialSizeMatchesReplacement(sourceSize: CGSize) {
+        let image = NSImage(size: sourceSize)
+        let initial = ImageWindow(image: image)
+        let replacement = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
+        defer {
+            initial.dismiss()
+            replacement.dismiss()
+        }
+        replacement.applyImage(image)
+        let size = initial.imageView.frame.size
+        #expect(size == replacement.imageView.frame.size)
+        #expect(size == ImageWindow.calculateWindowSize(imageSize: sourceSize, maxHeight: AppConstants.defaultWindowHeight))
+        #expect(size.width >= 1 && size.height >= 1)
+        #expect(initial.imageView.aspectRatio == sourceSize.width / sourceSize.height)
+        #expect(replacement.imageView.aspectRatio == initial.imageView.aspectRatio)
     }
 
     // MARK: - anchoredFrames Tests
@@ -294,6 +284,29 @@ struct ImageWindowNotificationTests {
         window.enterCropMode()
         #expect(!window.isEditingCrop)
         #expect(!window.isRemoveBackgroundAvailable)
+    }
+
+    @Test(arguments: [true, false])
+    func confirmingUnchangedCropKeepsImageAndFractionalSize(hasCrop: Bool) throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 50, height: 50)
+        let imageWindow = ImageWindow(image: source)
+        defer { imageWindow.dismiss() }
+        let crop = CropRect(x: 0.25, y: 0, width: 0.5, height: 1)
+        if hasCrop { #expect(imageWindow.imageView.applyCrop(crop)) }
+        imageWindow.setPositionAndSize(origin: .zero, size: CGSize(width: 140, height: 234.3))
+        let frame = imageWindow.imageFrameInScreen
+        let image = imageWindow.imageView.image
+        let saved = imageWindow.imageView.savedCrop
+        let capture = NotificationCapture()
+        let observer = observeStateChanges(of: imageWindow, into: capture)
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        #expect(imageWindow.cropEditorDidConfirm(CropEditorPanelController(), cropRect: saved ?? .full))
+
+        #expect(imageWindow.imageView.image === image)
+        #expect(imageWindow.imageView.savedCrop == saved)
+        #expect(imageWindow.imageFrameInScreen == frame)
+        #expect(capture.triggers == [AppConstants.SnapshotTrigger.editing.rawValue])
     }
 
     @Test("サイズ変更時に状態変更通知が送られる")

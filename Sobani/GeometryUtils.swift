@@ -42,8 +42,8 @@ enum GeometryUtils {
         min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
     }
 
-    static func effectiveOpacity(_ opacity: CGFloat, isGhost: Bool, ghostAlpha: CGFloat) -> CGFloat {
-        isGhost ? opacity * ghostAlpha : opacity
+    static func effectiveOpacity(_ opacity: CGFloat, isGhost: Bool, ghostAlpha: @autoclosure () -> CGFloat) -> CGFloat {
+        isGhost ? opacity * ghostAlpha() : opacity
     }
 
     /// 回転後のバウンディングボックスサイズを計算
