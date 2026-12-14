@@ -125,16 +125,15 @@ final class LayoutPresetManager {
     }
 
     @discardableResult
-    func savePreset(name: String, states: [WindowState]) -> Bool {
-        if presetExists(named: name), loadPreset(named: name)?.name != name { return false }
+    func savePreset(name: String, states: [WindowState], allowOverwrite: Bool = true) -> Bool {
+        if presetExists(named: name), !allowOverwrite || loadPreset(named: name) == nil { return false }
         let preset = LayoutPreset(name: name, createdAt: Date(), states: states)
         return persistPreset(preset)
     }
 
     @discardableResult
     func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
-        // 確認ダイアログの表示中に同名のレイアウトが作り直された場合は上書きしない。
-        guard loadPreset(named: preset.name)?.id == preset.id else { return false }
+        guard !states.isEmpty, currentPreset(for: preset) != nil else { return false }
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
@@ -189,6 +188,12 @@ final class LayoutPresetManager {
         return preset?.name == name ? preset : nil
     }
 
+    /// 選択後の更新は反映し、削除後に同じ名前で作り直されたレイアウトは操作しない。
+    func currentPreset(for selection: LayoutPreset) -> LayoutPreset? {
+        guard let current = loadPreset(named: selection.name), current.id == selection.id else { return nil }
+        return current
+    }
+
     func countPresets(using imageName: String, in manager: ImageManager = .shared) -> Int {
         var matches = [imageName: true]
         return loadPresets().lazy.filter { preset in
@@ -210,7 +215,7 @@ final class LayoutPresetManager {
     /// 確認中に内容だけが更新された場合、実際に削除した版を取り消しに使う。
     func deletePreset(_ preset: LayoutPreset) -> LayoutPreset? {
         guard let url = presetFileURL(for: preset.name),
-              let current = loadPreset(named: preset.name), current.id == preset.id else { return nil }
+              let current = currentPreset(for: preset) else { return nil }
         do {
             try FileManager.default.removeItem(at: url)
             invalidateCache()
@@ -249,12 +254,12 @@ final class LayoutPresetManager {
         return renamePreset(preset, to: newName)
     }
 
-    func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
+    func renamePreset(_ preset: LayoutPreset, to newName: String, allowOverwrite: Bool = true) -> Bool {
         let oldName = preset.name
-        guard let oldPreset = loadPreset(named: oldName), oldPreset.id == preset.id,
+        guard let oldPreset = currentPreset(for: preset),
               let newURL = presetFileURL(for: newName) else { return false }
         let replacing = presetExists(named: newName, excluding: oldName)
-        if replacing, loadPreset(named: newName)?.name != newName { return false }
+        if replacing, !allowOverwrite || loadPreset(named: newName) == nil { return false }
         let previousData: Data?
         do {
             previousData = replacing ? try Data(contentsOf: newURL) : nil

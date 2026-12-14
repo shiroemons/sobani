@@ -127,7 +127,7 @@ struct LayoutPresetsView: View {
             PresetNameSheetView(
                 title: sheet.title,
                 initialName: sheet.initialName,
-                isNameTaken: { viewModel.presetExists(named: $0, excluding: sheet.excludedName) },
+                isNameTaken: { viewModel.presetManager.presetExists(named: $0, excluding: sheet.excludedName) },
                 onApply: { name in performNameSheetAction(sheet, name: name) }
             )
         }
@@ -145,7 +145,7 @@ struct LayoutPresetsView: View {
             screens = ScreenInfo.current()
         }
         // この画面・メニューなど、すべての経路からの保存・更新・削除・リネーム・復元をここで反映する
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange, object: viewModel.presetManager)) { _ in
             refreshPresets()
         }
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
@@ -369,14 +369,14 @@ extension LayoutPresetsView {
     private func performNameSheetAction(_ sheet: NameSheet, name: String) {
         switch sheet {
         case .save: savePreset(name: name)
-        case .create: createNewLayout(name: name)
+        case .create: viewModel.createNewLayout(name: name)
         case .rename(let preset): renamePreset(preset, to: name)
         }
     }
 
     private func refreshPresets() {
         let presetsBeforeRefresh = presets
-        let newPresets = viewModel.loadPresets()
+        let newPresets = viewModel.presetManager.loadPresets()
         guard newPresets != presets else { return }
         presets = newPresets
         // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
@@ -413,14 +413,17 @@ extension LayoutPresetsView {
 
     private func applyPreset(_ preset: LayoutPreset) {
         guard !preset.states.isEmpty else { return }
-        viewModel.applyLayout(preset)
+        guard viewModel.applyLayout(preset) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         showToast(.success(String(format: L("layout.applied_message"), preset.name)))
     }
 
     private func updatePreset(_ preset: LayoutPreset) {
         guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
         guard AlertFactory.confirmLayoutUpdate(preset.name) else { return }
-        guard viewModel.updatePreset(preset, states: states) else {
+        guard viewModel.presetManager.updatePreset(preset, states: states) else {
             AlertFactory.showLayoutError()
             return
         }
@@ -441,7 +444,7 @@ extension LayoutPresetsView {
 
     private func performDeletePreset(_ preset: LayoutPreset) {
         // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        guard let deleted = viewModel.deletePreset(preset) else {
+        guard let deleted = viewModel.presetManager.deletePreset(preset) else {
             AlertFactory.showLayoutError()
             return
         }
@@ -451,7 +454,7 @@ extension LayoutPresetsView {
     private func restoreDeletedPreset() {
         guard case .deleted(let preset) = activeToast else { return }
         toastTimerTask?.cancel()
-        if !viewModel.restorePreset(preset) {
+        if !viewModel.presetManager.restorePreset(preset) {
             AlertFactory.showLayoutError()
         }
         withAnimation {
@@ -474,10 +477,6 @@ extension LayoutPresetsView {
                 // Cancelled — do nothing
             }
         }
-    }
-
-    private func createNewLayout(name: String) {
-        viewModel.createNewLayout(name: name)
     }
 }
 

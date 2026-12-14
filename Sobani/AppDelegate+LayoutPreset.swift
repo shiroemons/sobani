@@ -178,12 +178,8 @@ extension AppDelegate {
         createNewLayout(name: name, overwriteConfirmed: true)
     }
 
-    func createNewLayout(name rawName: String, overwriteConfirmed: Bool = false) {
+    func createNewLayout(name rawName: String, overwriteConfirmed: Bool = false, in manager: LayoutPresetManager = .shared) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
-        guard overwriteConfirmed || !LayoutPresetManager.shared.presetExists(named: name) else {
-            AlertFactory.showLayoutError()
-            return
-        }
         let mainFrame = NSScreen.mainFrameOrFallback
         let defaultImageSize = ImageManager.shared.defaultImage()?.size
             ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
@@ -199,31 +195,35 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else {
+        guard manager.savePreset(name: name, states: [defaultState], allowOverwrite: overwriteConfirmed) else {
             AlertFactory.showLayoutError()
             return
         }
 
-        if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
+        if let preset = manager.loadPreset(named: name) {
             applyLayout(preset)
         }
     }
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {
         guard let selection = sender.representedObject as? LayoutPreset,
-              let preset = LayoutPresetManager.shared.loadPreset(named: selection.name),
-              preset.id == selection.id else {
+              applySavedLayout(selection, in: .shared) else {
             AlertFactory.showLayoutError()
             return
         }
+    }
+
+    func applySavedLayout(_ selection: LayoutPreset, in manager: LayoutPresetManager) -> Bool {
+        guard let preset = manager.currentPreset(for: selection), !preset.states.isEmpty else { return false }
         applyLayout(preset)
+        return true
     }
 
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
         guard let existing = sender.representedObject as? LayoutPreset, !zOrderedWindows.isEmpty,
               AlertFactory.confirmLayoutUpdate(existing.name) else { return }
         let states = persistableWindowStates()
-        guard !states.isEmpty, LayoutPresetManager.shared.updatePreset(existing, states: states) else {
+        guard LayoutPresetManager.shared.updatePreset(existing, states: states) else {
             AlertFactory.showLayoutError()
             return
         }
@@ -342,7 +342,7 @@ extension AppDelegate {
             okTitle: L("layout.overwrite_button")
         )
         guard overwriteAlert.runModal() == .alertFirstButtonReturn else { return false }
-        guard LayoutPresetManager.shared.loadPreset(named: name)?.id == target.id else {
+        guard LayoutPresetManager.shared.currentPreset(for: target) != nil else {
             AlertFactory.showLayoutError()
             return false
         }

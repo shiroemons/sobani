@@ -7,6 +7,44 @@ extension LayoutPresetManagerTests {
 
     // MARK: - Multiple States Tests
 
+    @Test func panelAppliesLatestContentsButKeepsWindowsAfterNameReuse() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        defer {
+            delegate.persistDebouncer.cancel()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        try #require(presetManager.updatePreset(selection, states: [makeState(opacityLevel: 0.5)]))
+        #expect(!presetManager.updatePreset(selection, states: []))
+        try #require(model.applyLayout(selection))
+        let window = try #require(delegate.zOrderedWindows.first)
+        #expect(window.imageView.opacityLevel == 0.5)
+        try #require(presetManager.deletePreset(selection) != nil)
+        #expect(!model.applyLayout(selection))
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        #expect(!model.applyLayout(selection))
+        #expect(delegate.zOrderedWindows.first === window)
+    }
+
+    @Test func panelDoesNotOverwriteAnotherLayoutOnSaveOrRename() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        let original = [makeState(originX: 10)]
+        let other = [makeState(originX: 20)]
+        #expect(!model.savePreset(name: "Work", states: []))
+        try #require(model.savePreset(name: "Work", states: original))
+        try #require(model.savePreset(name: "Home", states: other))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        #expect(!model.savePreset(name: "Work", states: other))
+        #expect(!model.renamePreset(selection, to: "Home"))
+        #expect(presetManager.loadPreset(named: "Home")?.states == other)
+        #expect(model.renamePreset(selection, to: "Office"))
+        #expect(presetManager.loadPreset(named: "Office")?.states == original)
+        #expect(!model.renamePreset(selection, to: "Old"))
+    }
+
     @Test func selectionTracksRenameButNeverSwitchesToADuplicateOrReplacement() {
         let selected = LayoutPreset(name: "First", createdAt: Date(), states: [])
         var renamed = selected

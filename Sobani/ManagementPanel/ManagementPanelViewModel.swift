@@ -4,6 +4,7 @@ import Observation
 @MainActor @Observable
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
+    let presetManager: LayoutPresetManager
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
     var selectedTab: ManagementTab? = .images
@@ -59,8 +60,9 @@ final class ManagementPanelViewModel {
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
-    init(appDelegate: AppDelegate) {
+    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager = .shared) {
         self.appDelegate = appDelegate
+        self.presetManager = presetManager
         setupNotificationObservers()
     }
 

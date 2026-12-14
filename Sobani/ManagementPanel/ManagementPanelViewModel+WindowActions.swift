@@ -131,47 +131,22 @@ extension ManagementPanelViewModel {
         appDelegate?.persistableWindowStates()
     }
 
-    func applyLayout(_ preset: LayoutPreset) {
-        appDelegate?.applyLayout(preset)
+    func applyLayout(_ preset: LayoutPreset) -> Bool {
+        appDelegate?.applySavedLayout(preset, in: presetManager) ?? false
     }
 
     func createNewLayout(name: String) {
-        appDelegate?.createNewLayout(name: name)
-    }
-
-    // MARK: - Layout Preset Methods
-
-    func loadPresets() -> [LayoutPreset] {
-        LayoutPresetManager.shared.loadPresets()
+        appDelegate?.createNewLayout(name: name, in: presetManager)
     }
 
     @discardableResult
     func savePreset(name: String, states: [WindowState]) -> Bool {
-        guard !presetExists(named: name), !states.isEmpty else { return false }
-        return LayoutPresetManager.shared.savePreset(name: name, states: states)
-    }
-
-    @discardableResult
-    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
-        LayoutPresetManager.shared.updatePreset(preset, states: states)
+        guard !states.isEmpty else { return false }
+        return presetManager.savePreset(name: name, states: states, allowOverwrite: false)
     }
 
     @discardableResult
     func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
-        guard !presetExists(named: newName, excluding: preset.name) else { return false }
-        return LayoutPresetManager.shared.renamePreset(preset, to: newName)
-    }
-
-    /// `name` で保存すると `excluded` 以外の既存プリセットを上書きしてしまうか。
-    func presetExists(named name: String, excluding excluded: String? = nil) -> Bool {
-        LayoutPresetManager.shared.presetExists(named: name, excluding: excluded)
-    }
-
-    func deletePreset(_ preset: LayoutPreset) -> LayoutPreset? {
-        LayoutPresetManager.shared.deletePreset(preset)
-    }
-
-    func restorePreset(_ preset: LayoutPreset) -> Bool {
-        LayoutPresetManager.shared.restorePreset(preset)
+        presetManager.renamePreset(preset, to: newName, allowOverwrite: false)
     }
 }
