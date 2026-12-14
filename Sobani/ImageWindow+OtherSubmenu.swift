@@ -78,23 +78,7 @@ extension ImageWindow {
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
-        let deleteRegisteredItem = NSMenuItem(
-            title: L("image.delete_registered"), action: nil, keyEquivalent: ""
-        )
-        deleteRegisteredItem.image = SFSymbolUtils.icon("trash")
-        let deleteSubmenu = NSMenu()
-        deleteSubmenu.delegate = self
-        for name in names {
-            let item = NSMenuItem(
-                title: name, action: #selector(deleteRegisteredImage(_:)), keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = name
-            deleteSubmenu.addItem(item)
-        }
-        deleteRegisteredItem.submenu = deleteSubmenu
-        deleteRegisteredItem.isEnabled = !names.isEmpty
-        otherSubmenu.addItem(deleteRegisteredItem)
+        otherSubmenu.addItem(deletionMenuItem(names: names))
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
@@ -118,4 +102,18 @@ extension ImageWindow {
         otherSubmenu.addItem(hideItem)
     }
 
+    private func deletionMenuItem(names: [String]) -> NSMenuItem {
+        let parent = NSMenuItem(title: L("image.delete_registered"), action: nil, keyEquivalent: "")
+        parent.image = SFSymbolUtils.icon("trash")
+        parent.isEnabled = !names.isEmpty
+        let submenu = NSMenu()
+        submenu.delegate = self
+        for name in names {
+            let item = submenu.addItem(withTitle: name, action: #selector(deleteRegisteredImage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = name
+        }
+        parent.submenu = submenu
+        return parent
+    }
 }

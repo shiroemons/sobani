@@ -57,24 +57,7 @@ extension ImageWindow {
         closeItem.image = SFSymbolUtils.icon(AppConstants.closeSymbol)
         menu.addItem(closeItem)
 
-        let quitItem = NSMenuItem(title: L("menu.quit"), action: #selector(quitApp), keyEquivalent: "q")
-        quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.tag = MenuItemTag.quit.rawValue
-        quitItem.target = self
-        quitItem.image = SFSymbolUtils.icon("power")
-        menu.addItem(quitItem)
-
-        let quitWithoutSavingItem = NSMenuItem(
-            title: L("menu.quit_without_saving"),
-            action: #selector(quitAppWithoutSaving),
-            keyEquivalent: "q"
-        )
-        quitWithoutSavingItem.keyEquivalentModifierMask = [.command, .option]
-        quitWithoutSavingItem.isAlternate = true
-        quitWithoutSavingItem.tag = MenuItemTag.quitWithoutSaving.rawValue
-        quitWithoutSavingItem.target = self
-        quitWithoutSavingItem.image = SFSymbolUtils.icon("power")
-        menu.addItem(quitWithoutSavingItem)
+        menu.addQuitItems(target: self, quit: #selector(quitApp), quitWithoutSaving: #selector(quitAppWithoutSaving))
     }
 
     private func buildOpacitySliderMenuItem() -> NSMenuItem {

@@ -1,5 +1,22 @@
 import Cocoa
 
+extension NSMenu {
+    func addQuitItems(target: AnyObject, quit: Selector, quitWithoutSaving: Selector) {
+        let standard = addItem(withTitle: L("menu.quit"), action: quit, keyEquivalent: "q")
+        standard.keyEquivalentModifierMask = [.command]
+        standard.tag = MenuItemTag.quit.rawValue
+        standard.target = target
+        standard.image = SFSymbolUtils.icon("power")
+
+        let alternate = addItem(withTitle: L("menu.quit_without_saving"), action: quitWithoutSaving, keyEquivalent: "q")
+        alternate.keyEquivalentModifierMask = [.command, .option]
+        alternate.isAlternate = true
+        alternate.tag = MenuItemTag.quitWithoutSaving.rawValue
+        alternate.target = target
+        alternate.image = standard.image
+    }
+}
+
 // MARK: - Status Bar Menu Builder Helpers
 
 extension AppDelegate {
@@ -68,26 +85,7 @@ extension AppDelegate {
         menu.addItem(onboardingItem)
 
         menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(
-            title: L("menu.quit"),
-            action: #selector(quitFromMenu),
-            keyEquivalent: "q"
-        )
-        quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.target = self
-        quitItem.image = menuIcon("power")
-        menu.addItem(quitItem)
-
-        let quitWithoutSavingItem = NSMenuItem(
-            title: L("menu.quit_without_saving"),
-            action: #selector(quitWithoutSavingFromMenu),
-            keyEquivalent: "q"
-        )
-        quitWithoutSavingItem.keyEquivalentModifierMask = [.command, .option]
-        quitWithoutSavingItem.isAlternate = true
-        quitWithoutSavingItem.target = self
-        quitWithoutSavingItem.image = menuIcon("power")
-        menu.addItem(quitWithoutSavingItem)
+        menu.addQuitItems(target: self, quit: #selector(quitFromMenu), quitWithoutSaving: #selector(quitWithoutSavingFromMenu))
     }
 
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
