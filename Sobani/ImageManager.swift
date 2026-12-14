@@ -21,13 +21,15 @@ final class ImageManager {
 
     private let baseDirectory: URL?
     private var cachedImageNames: [String]?
-    /// 登録画像のキャッシュ（ウィンドウ表示で共用）。キーはサニタイズ後のファイル名。
-    private var imageCache: [String: (image: NSImage, lastAccess: Date)] = [:]
-    private static let imageCacheCountLimit = 20
-    /// 一覧・ホバープレビュー用の軽量サムネイルキャッシュ（フル解像度キャッシュのスラッシングを防ぐ）
-    private var thumbnailCache: [String: (image: NSImage, lastAccess: Date)] = [:]
-    private static let thumbnailCacheCountLimit = 120
-    private var cachedDefaultImage: NSImage?
+    // 最後の表示先が閉じた時点でフル解像度の画像を解放する。
+    private struct SharedImage {
+        weak var image: NSImage?
+        let modified: Date
+    }
+    private var imageCache: [String: SharedImage] = [:]
+    private let thumbnailCache = NSCache<AnyObject, NSImage>()
+    private weak var cachedDefaultImage: NSImage?
+    private var pendingChanges: Set<String>?
 
     private let appSupportURL: URL?
     private let imagesDirectoryURL: URL?
@@ -35,6 +37,8 @@ final class ImageManager {
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
     init(baseDirectory: URL? = nil) {
         self.baseDirectory = baseDirectory
+        thumbnailCache.countLimit = 120
+        thumbnailCache.totalCostLimit = 12 * 1024 * 1024
         let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
         self.appSupportURL = appDir
         if let appDir {
@@ -81,7 +85,7 @@ final class ImageManager {
     }
 
     /// 登録画像名に対応する `images/` 直下の URL。パストラバーサル対策済み。
-    private func registeredImageURL(named name: String) -> URL? {
+    func registeredImageURL(named name: String) -> URL? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
         guard let url = PathSanitizer.safeURL(name: name, in: imagesDir) else { return nil }
         // 大文字小文字を区別しないボリュームでも、一覧とキャッシュは実ファイル名で統一する。
@@ -170,25 +174,29 @@ final class ImageManager {
     }
 
     func loadRegisteredImageCached(named name: String) -> NSImage? {
+        registeredImage(named: name)?.image
+    }
+
+    func registeredImage(named name: String) -> (image: NSImage, displayName: String)? {
         guard let url = registeredImageURL(named: name) else { return nil }
         let key = url.lastPathComponent
-        if let entry = imageCache[key] {
-            imageCache[key] = (image: entry.image, lastAccess: Date())
-            logger.debug("Cache hit: \(key)")
-            return entry.image
+        guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
+            return nil
         }
-        guard let image = Self.loadNormalizedImage(at: url) else { return nil }
-        if imageCache.count >= Self.imageCacheCountLimit {
-            if let lruKey = imageCache.min(
-                by: { $0.value.lastAccess < $1.value.lastAccess }
-            )?.key {
-                imageCache.removeValue(forKey: lruKey)
-                logger.debug("Cache eviction: \(lruKey)")
-            }
+        if let entry = imageCache[key], entry.modified == modified, let image = entry.image {
+            return (image, key)
         }
-        imageCache[key] = (image: image, lastAccess: Date())
-        logger.debug("Cache miss: \(key)")
-        return image
+        guard let image = Self.loadNormalizedImage(at: url), image.size.width > 0, image.size.height > 0,
+              image.size.width.isFinite, image.size.height.isFinite else { return nil }
+        remember(image, named: key, modified: modified)
+        return (image, key)
+    }
+
+    private func remember(_ image: NSImage, named key: String, modified: Date) {
+        if imageCache.count >= 32, imageCache.count.isMultiple(of: 16) {
+            imageCache = imageCache.filter { $0.value.image != nil }
+        }
+        imageCache[key] = SharedImage(image: image, modified: modified)
     }
 
     // MARK: - Registration
@@ -213,9 +221,7 @@ final class ImageManager {
             try Data(contentsOf: sourceURL, options: .mappedIfSafe).write(to: finalURL, options: .withoutOverwriting)
             let finalName = finalURL.lastPathComponent
             insertIntoCache(finalName)
-            NotificationCenter.default.post(
-                name: AppConstants.registeredImagesDidChange, object: nil
-            )
+            imageChanged(finalName)
             return finalName
         } catch {
             logger.error("Failed to copy image: \(error.localizedDescription)")
@@ -241,16 +247,17 @@ final class ImageManager {
     /// 大きな画像のエンコードをメインスレッドで行わないよう、別のキューでエンコードしたデータを登録するときに使う。
     /// 保存名の拡張子は常に `.png` になる。実際に保存された名前を返すため、呼び出し側はこの戻り値を使うこと。
     @discardableResult
-    func registerPNGData(_ pngData: Data, name: String) -> String? {
+    func registerPNGData(_ pngData: Data, name: String, original: NSImage? = nil) -> String? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
         guard let fileName = Self.pngFileName(for: name) else { return nil }
         guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
         do {
-            try pngData.write(to: destURL, options: .atomic)
+            try pngData.write(to: destURL, options: .withoutOverwriting)
             insertIntoCache(destURL.lastPathComponent)
-            NotificationCenter.default.post(
-                name: AppConstants.registeredImagesDidChange, object: nil
-            )
+            if let original, let modified = try? destURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+                remember(original, named: destURL.lastPathComponent, modified: modified)
+            }
+            imageChanged(destURL.lastPathComponent)
         } catch {
             logger.error("Failed to write image data: \(error.localizedDescription)")
             return nil
@@ -273,16 +280,11 @@ final class ImageManager {
         guard let url = registeredImageURL(named: name) else { return false }
         let key = url.lastPathComponent
         do {
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return false }
             try FileManager.default.removeItem(at: url)
             removeFromCache(key)
             imageCache.removeValue(forKey: key)
-            let thumbnailPrefix = "\(key)#"
-            for thumbKey in thumbnailCache.keys where thumbKey.hasPrefix(thumbnailPrefix) {
-                thumbnailCache.removeValue(forKey: thumbKey)
-            }
-            NotificationCenter.default.post(
-                name: AppConstants.registeredImagesDidChange, object: nil
-            )
+            imageChanged(key)
             return true
         } catch {
             logger.error("Failed to remove image: \(error.localizedDescription)")
@@ -339,19 +341,55 @@ final class ImageManager {
         }
     }
 
-    func resetCustomDefault() {
-        guard let url = customDefaultURL else { return }
+    @discardableResult
+    func resetCustomDefault() -> Bool {
+        guard let url = customDefaultURL else { return false }
         do {
-            if hasCustomDefault { try FileManager.default.removeItem(at: url) }
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) {
+                guard !isDirectory.boolValue else { return false }
+                try FileManager.default.removeItem(at: url)
+            }
             invalidateDefaultImage()
+            return true
         } catch {
             logger.error("Failed to reset custom default: \(error.localizedDescription)")
+            return false
         }
     }
 
     private func invalidateDefaultImage() {
         cachedDefaultImage = nil
-        NotificationCenter.default.post(name: AppConstants.registeredImagesDidChange, object: self)
+        imageChanged(AppConstants.defaultImageName)
+    }
+
+}
+
+// MARK: - Change Notifications
+
+extension ImageManager {
+    func batchingChanges(_ body: () -> Void) {
+        guard pendingChanges == nil else { return body() }
+        pendingChanges = []
+        body()
+        let names = pendingChanges ?? []
+        pendingChanges = nil
+        if !names.isEmpty { postChanges(names) }
+    }
+
+    private func imageChanged(_ name: String) {
+        if baseDirectory == nil { CroppedImageHelper.invalidateCache(forImageNamed: name) }
+        if pendingChanges == nil {
+            postChanges([name])
+        } else {
+            pendingChanges?.insert(name)
+        }
+    }
+
+    private func postChanges(_ names: Set<String>) {
+        NotificationCenter.default.post(
+            name: AppConstants.registeredImagesDidChange, object: self, userInfo: ["imageNames": names]
+        )
     }
 }
 
@@ -367,19 +405,11 @@ extension ImageManager {
         guard let url = registeredImageURL(named: name) else { return nil }
         let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
         let clampedSize = max(1, Int(bounded.rounded()))
-        let cacheKey = "\(url.lastPathComponent)#\(clampedSize)"
-        if let entry = thumbnailCache[cacheKey] {
-            thumbnailCache[cacheKey] = (image: entry.image, lastAccess: Date())
-            return entry.image
-        }
-        guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else {
-            return loadRegisteredImageCached(named: name)
-        }
-        if thumbnailCache.count >= Self.thumbnailCacheCountLimit,
-           let lruKey = thumbnailCache.min(by: { $0.value.lastAccess < $1.value.lastAccess })?.key {
-            thumbnailCache.removeValue(forKey: lruKey)
-        }
-        thumbnailCache[cacheKey] = (image: thumbnail, lastAccess: Date())
+        guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+        let cacheKey = "\(url.lastPathComponent)#\(date.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
+        if let cached = thumbnailCache.object(forKey: cacheKey) { return cached }
+        guard let thumbnail = Self.makeThumbnailImage(at: url, maxPixelSize: clampedSize) else { return nil }
+        thumbnailCache.setObject(thumbnail, forKey: cacheKey, cost: Int(thumbnail.size.width * thumbnail.size.height) * 4)
         return thumbnail
     }
 

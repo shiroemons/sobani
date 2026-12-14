@@ -5,6 +5,17 @@ import Testing
 
 @testable import Sobani
 
+@MainActor func createTestPNGData() throws -> Data {
+    let image = NSImage(size: NSSize(width: 10, height: 10))
+    image.lockFocus()
+    NSColor.red.setFill()
+    NSRect(x: 0, y: 0, width: 10, height: 10).fill()
+    image.unlockFocus()
+    let tiffData = try #require(image.tiffRepresentation)
+    let bitmap = try #require(NSBitmapImageRep(data: tiffData))
+    return try #require(bitmap.representation(using: .png, properties: [:]))
+}
+
 /// 画像の登録・読み込み・削除、カスタムデフォルト画像の管理、サポート形式のフィルタリング、パストラバーサル防止を検証するテスト
 @Suite @MainActor final class ImageManagerTests {
     let tempDirectory: URL
@@ -24,17 +35,6 @@ import Testing
     }
 
     // MARK: - Helpers
-
-    private func createTestPNGData() throws -> Data {
-        let image = NSImage(size: NSSize(width: 10, height: 10))
-        image.lockFocus()
-        NSColor.red.setFill()
-        NSRect(x: 0, y: 0, width: 10, height: 10).fill()
-        image.unlockFocus()
-        let tiffData = try #require(image.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: tiffData))
-        return try #require(bitmap.representation(using: .png, properties: [:]))
-    }
 
     @discardableResult
     private func createTestImageFile(named name: String, in directory: URL? = nil) throws -> URL {

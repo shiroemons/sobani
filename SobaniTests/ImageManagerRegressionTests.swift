@@ -52,15 +52,49 @@ import UniformTypeIdentifiers
         #expect(imageManager.defaultImage() !== custom)
     }
 
-    private func createTestPNGData() throws -> Data {
-        let image = NSImage(size: NSSize(width: 10, height: 10))
-        image.lockFocus()
-        NSColor.red.setFill()
-        NSRect(x: 0, y: 0, width: 10, height: 10).fill()
-        image.unlockFocus()
-        let tiffData = try #require(image.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: tiffData))
-        return try #require(bitmap.representation(using: .png, properties: [:]))
+    @Test func sharedOriginalIsReleasedAfterLastDisplayCloses() throws {
+        let data = try createTestPNGData()
+        let name = try #require(imageManager.registerPNGData(data, name: "shared.png"))
+        weak var reference: NSImage?
+        try autoreleasepool {
+            let image = try #require(imageManager.image(named: name))
+            reference = image
+            #expect(imageManager.image(named: name) === image)
+        }
+        #expect(reference == nil)
+    }
+
+    @Test func resetDoesNotDeleteDirectoryOrDiscardCachedImage() throws {
+        let url = try #require(imageManager.customDefaultURL)
+        try createTestPNGData().write(to: url)
+        let original = try #require(imageManager.defaultImage())
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        #expect(!imageManager.resetCustomDefault())
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(imageManager.defaultImage() === original)
+    }
+
+    @Test func reselectingOriginalPreservesCropUntilFileChanges() throws {
+        let data = try createTestPNGData()
+        let name = try #require(imageManager.registerPNGData(data, name: "Cat.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let alias = url.deletingLastPathComponent().appendingPathComponent("cat.png")
+        let lookup = FileManager.default.fileExists(atPath: alias.path) ? alias.lastPathComponent : name
+        let resolved = AppDelegate.resolvedImage(named: lookup, in: imageManager)
+        #expect(resolved.displayName == name)
+        let window = ImageWindow(image: resolved.image)
+        defer { window.dismiss() }
+        window.displayName = name
+        let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(window.imageView.applyCrop(crop))
+        #expect(window.selectRegisteredImage(named: lookup, in: imageManager))
+        #expect(window.imageView.savedCrop == crop)
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: url.path)
+        #expect(window.selectRegisteredImage(named: name, in: imageManager))
+        #expect(window.imageView.savedCrop == nil)
+        #expect(window.imageView.image !== resolved.image)
     }
 
     private func createTestImage() -> NSImage {

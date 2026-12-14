@@ -299,10 +299,13 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     ///
     /// - Returns: 画像を読み込めて切り替えた場合 true。
     @discardableResult
-    func selectRegisteredImage(named name: String) -> Bool {
-        guard let image = ImageManager.shared.image(named: name) else { return false }
-        displayName = name
-        applyImage(image)
+    func selectRegisteredImage(named name: String, in manager: ImageManager = .shared) -> Bool {
+        guard let resolved = manager.registeredImage(named: name) else { return false }
+        if displayName == resolved.displayName, (imageView.originalImage ?? imageView.image) === resolved.image {
+            return true
+        }
+        displayName = resolved.displayName
+        applyImage(resolved.image)
         return true
     }
 

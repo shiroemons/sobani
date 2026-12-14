@@ -37,14 +37,10 @@ extension AppDelegate {
         named imageName: String,
         in imageManager: ImageManager = .shared
     ) -> (image: NSImage, displayName: String) {
-        let image = imageManager.image(named: imageName)
-        let resolved = resolveImageName(
-            imageName,
-            defaultImageName: AppConstants.defaultImageName,
-            registeredImageExists: image != nil
-        )
-        let resolvedImage = resolved.isDefault ? imageManager.defaultImage() : image
-        return (resolvedImage ?? NSImage(), resolved.resolvedName)
+        if imageName != AppConstants.defaultImageName, let registered = imageManager.registeredImage(named: imageName) {
+            return registered
+        }
+        return (imageManager.defaultImage() ?? NSImage(), AppConstants.defaultImageName)
     }
 
     /// ImageWindow を生成し、delegate・表示名・ウィンドウ ID を設定して返す。

@@ -181,9 +181,15 @@ final class LayoutPresetManager {
         return preset?.name == name ? preset : nil
     }
 
-    func countPresets(using imageName: String) -> Int {
-        loadPresets().filter { preset in
-            preset.states.contains { $0.imageName == imageName }
+    func countPresets(using imageName: String, in manager: ImageManager = .shared) -> Int {
+        var matches = [imageName: true]
+        return loadPresets().lazy.filter { preset in
+            preset.states.contains { state in
+                if let result = matches[state.imageName] { return result }
+                let result = manager.registeredImageURL(named: state.imageName)?.lastPathComponent == imageName
+                matches[state.imageName] = result
+                return result
+            }
         }.count
     }
 

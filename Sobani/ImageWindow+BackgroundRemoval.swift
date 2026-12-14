@@ -55,7 +55,9 @@ extension ImageWindow {
         // URL(fileURLWithPath:) は相対名をカレントディレクトリ基準で解決するため、文字列だけで分割する
         let baseName = PathSanitizer.splitExtension(PathSanitizer.lastPathComponent(of: displayName)).base
         // 同名ファイルがあると自動リネームされるため、戻り値の名前を使う
-        guard let savedName = ImageManager.shared.registerPNGData(removal.pngData, name: "\(baseName)_nobg.png") else {
+        guard let savedName = ImageManager.shared.registerPNGData(
+            removal.pngData, name: "\(baseName)_nobg.png", original: removal.image
+        ) else {
             Self.backgroundRemovalLogger.error("Failed to register background-removed image")
             showBackgroundRemovalError(L("background_removal.error.save_failed"))
             return
