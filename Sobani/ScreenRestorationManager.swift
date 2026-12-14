@@ -145,6 +145,10 @@ final class ScreenRestorationManager {
         for index in pendingRestorations.indices where pendingRestorations[index].createdAt <= suspendedAt {
             pendingRestorations[index].createdAt += suspendedDuration
         }
+        // 「保存せずに終了」で戻す起動時の保留期限にもスリープ時間を含めない。
+        for index in initialPending.indices {
+            initialPending[index].createdAt += suspendedDuration
+        }
     }
 
     /// 期限切れを除去したうえで、指定のスクリーン構成で元の位置へ復元できるエントリを返す。
@@ -171,23 +175,26 @@ final class ScreenRestorationManager {
         }
     }
 
-    func savePending(restoringInitial: Bool = false) {
-        if restoringInitial { pendingRestorations = initialPending }
-        purgeExpired()
-        guard savedPending != pendingRestorations, let url = pendingFileURL else { return }
-        if JSONPersistence.save(
-            pendingRestorations, to: url, logger: logger,
+    @discardableResult
+    func savePending(restoringInitial: Bool = false) -> Bool {
+        // 起動時の本体は退避前の位置を持つ。期限切れでも次回の loadPending が退避先を必要とする。
+        if !restoringInitial { purgeExpired() }
+        let entries = restoringInitial ? initialPending : pendingRestorations
+        guard savedPending != entries else { return true }
+        guard let url = pendingFileURL, JSONPersistence.save(
+            entries, to: url, logger: logger,
             errorMessage: "Failed to save pending restorations"
-        ) {
-            savedPending = pendingRestorations
-        }
+        ) else { return false }
+        savedPending = entries
+        return true
     }
 
     func recordFallbackOrigins(_ current: [WindowState]) {
+        guard !pendingRestorations.isEmpty else { return }
+        let origins = Dictionary(current.lazy.map { ($0.windowId, $0.frame.origin) }, uniquingKeysWith: { first, _ in first })
         for index in pendingRestorations.indices {
             let id = pendingRestorations[index].windowId
-            if let origin = current.first(where: { $0.windowId == id })?.frame.origin,
-               origin.x.isFinite, origin.y.isFinite {
+            if let origin = origins[id], origin.x.isFinite, origin.y.isFinite {
                 pendingRestorations[index].fallbackOrigin = origin
             }
         }

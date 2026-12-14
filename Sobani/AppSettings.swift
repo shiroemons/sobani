@@ -1,12 +1,5 @@
 import Cocoa
 
-enum PositionLogSettings {
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: AppConstants.positionLogEnabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: AppConstants.positionLogEnabledKey) }
-    }
-}
-
 enum SnapSettings {
     static var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: AppConstants.snapEnabledKey) }

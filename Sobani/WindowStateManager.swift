@@ -23,6 +23,11 @@ struct DisplayAnchor: Codable, Equatable, Sendable {
         self.screenHeight = screenFrame.height
     }
 
+    init?(screen: ScreenInfo) {
+        guard let uuid = screen.displayUUID else { return nil }
+        self.init(displayUUID: uuid, screenFrame: screen.frame)
+    }
+
     var screenFrame: NSRect {
         NSRect(x: screenX, y: screenY, width: screenWidth, height: screenHeight)
     }
@@ -36,8 +41,8 @@ struct DisplayAnchor: Codable, Equatable, Sendable {
     static func make(for rect: NSRect, screens: [ScreenInfo]) -> Self? {
         guard let index = ScreenRestorationUtils.indexOfLargestOverlap(
             for: rect, in: screens.map(\.frame)
-        ), let uuid = screens[index].displayUUID else { return nil }
-        return Self(displayUUID: uuid, screenFrame: screens[index].frame)
+        ) else { return nil }
+        return Self(screen: screens[index])
     }
 }
 
@@ -214,12 +219,8 @@ struct WindowState: Codable, Equatable, Sendable {
         if isPositionVisible(on: screens) {
             return self
         }
-        let mainFrame = ScreenInfo.mainFrame(from: screens)
-        return withPosition(
-            originX: mainFrame.midX - width / 2,
-            originY: mainFrame.midY - height / 2,
-            displayAnchor: displayAnchor
-        )
+        let origin = GeometryUtils.centeredOrigin(size: frame.size, in: ScreenInfo.mainFrame(from: screens))
+        return withPosition(originX: origin.x, originY: origin.y, displayAnchor: displayAnchor)
     }
 
     // MARK: - Restore Resolution
@@ -227,6 +228,12 @@ struct WindowState: Codable, Equatable, Sendable {
     /// 代替画像の可視判定には、削除された画像の回転やクロップを使わない。
     func forDisplayedImage(named name: String) -> Self {
         guard name != imageName else { return self }
+        // 登録画像の実ファイル名への正規化では、同じ画像の編集内容を維持する。
+        if name != AppConstants.defaultImageName {
+            var normalized = self
+            normalized.imageName = name
+            return normalized
+        }
         return Self(
             imageName: name, originX: originX, originY: originY, width: width, height: height,
             isFlippedHorizontally: false, opacityLevel: opacityLevel, windowId: windowId,
@@ -327,12 +334,12 @@ extension WindowState {
 
     private static func sanitizedOpacity(_ value: CGFloat) -> CGFloat {
         guard value.isFinite else { return AppConstants.opacityMax }
-        return min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
+        return GeometryUtils.clampedOpacity(value)
     }
 
     static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
         guard value.isFinite else { return nil }
-        return min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
+        return GeometryUtils.clampedGhostAlpha(value)
     }
 }
 
@@ -413,6 +420,13 @@ final class WindowStateManager {
         from imageWindow: ImageWindow,
         screens: [ScreenInfo]
     ) -> WindowState {
+        captureState(from: imageWindow, displayAnchor: DisplayAnchor.make(for: imageWindow.window.frame, screens: screens))
+    }
+
+    static func captureState(
+        from imageWindow: ImageWindow,
+        displayAnchor: DisplayAnchor?
+    ) -> WindowState {
         // 回転中のウィンドウは外接矩形で、画像はその中に小数オフセットで置かれる（ウィンドウ中心と最大 0.5px ずれる）。
         // 復元時の setImageOrigin と同じ座標系にするため、imageView の実際のスクリーン座標を使う
         let imageFrame = imageWindow.imageFrameInScreen
@@ -430,7 +444,7 @@ final class WindowStateManager {
             isGhostMode: imageWindow.isGhostMode,
             customGhostAlpha: imageWindow.customGhostAlpha,
             isHidden: imageWindow.isHidden,
-            displayAnchor: DisplayAnchor.make(for: imageWindow.window.frame, screens: screens)
+            displayAnchor: displayAnchor
         )
     }
 
@@ -452,10 +466,10 @@ extension ImageWindow {
         let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
-        if PositionLogSettings.isEnabled {
+        if PositionLogger.shared.isEnabled {
             PositionLogger.shared.log(
                 event: "restore",
-                screens: PositionLogger.shared.currentScreenSnapshots(),
+                screens: PositionLogger.screenSnapshots(from: screens),
                 windows: [PositionLogger.shared.windowSnapshot(from: adjusted)],
                 context: [
                     "wasAdjusted": "\(resolution.wasAdjusted)",

@@ -24,6 +24,18 @@ import Testing
 }
 
 extension WindowStateManagerTests {
+    @Test func actualFileNamePreservesEditsWhileDefaultFallbackResetsThem() {
+        var state = makeState(imageName: "cat.png", isFlippedHorizontally: true, rotationAngle: 90)
+        state.cropRect = CropRect(x: 0.2, y: 0, width: 0.8, height: 1)
+        var expected = state
+        expected.imageName = "Cat.png"
+        #expect(state.forDisplayedImage(named: "Cat.png") == expected)
+        let fallback = state.forDisplayedImage(named: AppConstants.defaultImageName)
+        #expect(fallback.cropRect == nil)
+        #expect(fallback.rotationAngle == 0)
+        #expect(!fallback.isFlippedHorizontally)
+    }
+
     @Test func visibilityUsesRotatedBounds() {
         let screens = [ScreenInfo(frame: NSRect(x: 0, y: 0, width: 900, height: 900), displayID: 1, isMain: true)]
         let state = makeState(originX: -300, originY: 200, width: 400, height: 100, rotationAngle: 90)

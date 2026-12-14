@@ -10,6 +10,21 @@ struct WakeRestorationContext: Sendable {
     var retryCount: Int = 0
     var isRestoring: Bool { isActive || !states.isEmpty }
 
+    enum NextStep {
+        case retry
+        case finish
+        case queueMissing
+    }
+
+    mutating func recordAttempt(restoredAll: Bool) -> NextStep {
+        retryCount += 1
+        if restoredAll {
+            // macOS が後から再配置することがあるため、成功時にも数回は再適用する。
+            return retryCount <= AppConstants.wakeRetryCountThreshold ? .retry : .finish
+        }
+        return retryCount < AppConstants.wakeRetryMaxAttempts ? .retry : .queueMissing
+    }
+
     mutating func clear() {
         self = Self()
     }
@@ -18,7 +33,7 @@ struct WakeRestorationContext: Sendable {
         let frame = window.window.frame
         guard let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.map(\.frame)) else { return }
         let screen = screens[index]
-        states[window.windowId] = WindowStateManager.captureState(from: window, screens: screens)
+        states[window.windowId] = WindowStateManager.captureState(from: window, displayAnchor: DisplayAnchor(screen: screen))
         windowOrigins[window.windowId] = frame.origin
         displayIDs[window.windowId] = screen.displayID
         screenFrames[screen.displayID] = screen.frame
@@ -31,7 +46,6 @@ struct WakeRestorationContext: Sendable {
         if let id = displayIDs.removeValue(forKey: windowId), !displayIDs.values.contains(id) {
             screenFrames[id] = nil
         }
-        if states.isEmpty { clear() }
     }
 }
 
@@ -57,8 +71,10 @@ struct LaunchRestorationContext: Sendable {
 
     /// アンカーのディスプレイが接続されておらず、位置を再適用できないウィンドウの ID（昇順）
     func windowIdsWithMissingDisplay(on screens: [ScreenInfo]) -> [Int] {
-        states.filter { $0.value.resolvedForRestore(on: screens).anchor == .displayMissing }
-            .keys
-            .sorted()
+        let connected = Set(screens.compactMap(\.displayUUID))
+        return states.compactMap { id, state -> Int? in
+            guard let uuid = state.displayAnchor?.displayUUID, !connected.contains(uuid) else { return nil }
+            return id
+        }.sorted()
     }
 }

@@ -34,6 +34,18 @@ struct ScreenInfo: Sendable {
 }
 
 enum GeometryUtils {
+    static func clampedOpacity(_ value: CGFloat) -> CGFloat {
+        min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
+    }
+
+    static func clampedGhostAlpha(_ value: CGFloat) -> CGFloat {
+        min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
+    }
+
+    static func effectiveOpacity(_ opacity: CGFloat, isGhost: Bool, ghostAlpha: CGFloat) -> CGFloat {
+        isGhost ? opacity * ghostAlpha : opacity
+    }
+
     /// 回転後のバウンディングボックスサイズを計算
     static func rotatedBoundingBox(width: CGFloat, height: CGFloat, angleDegrees: CGFloat) -> NSSize {
         let radians = normalizeAngle(angleDegrees) * .pi / 180

@@ -7,6 +7,74 @@ import Testing
 @Suite @MainActor struct DisplayAnchorRestorationTests {
     private static let tol = AppConstants.floatingPointTolerance
 
+    @Test func movingLastWakeWindowStillRestoresPreviouslyPendingWindow() throws {
+        let delegate = AppDelegate()
+        let mainOnly = [Self.normalScreens[0]]
+        let local = Self.makeState(windowId: 1, originX: 100, originY: 100)
+        var external = Self.makeState(windowId: 2, originX: -900, originY: 100)
+        external.displayAnchor = Self.portraitAnchor
+        delegate.restoreWindows([local, external], screens: mainOnly)
+        defer {
+            delegate.teardownStatePersistenceObservers()
+            delegate.cancelWakeRestoration()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let moved = try #require(delegate.imageWindow(forWindowId: 1))
+        let pending = try #require(delegate.imageWindow(forWindowId: 2))
+        try #require(delegate.screenRestorationManager.isPending(windowId: 2))
+        delegate.wakeContext.capture(moved, screens: mainOnly)
+        delegate.wakeContext.isActive = true
+        delegate.processScreenChange(screens: Self.normalScreens)
+        let manualOrigin = CGPoint(x: 650, y: 200)
+        moved.setImageOrigin(manualOrigin)
+        delegate.releaseAutomaticRestoration(windowId: 1)
+        delegate.attemptWakeRestoration(screens: Self.normalScreens)
+
+        #expect(moved.imageFrameInScreen.origin == manualOrigin)
+        #expect(pending.imageFrameInScreen.origin == external.frame.origin)
+        #expect(!delegate.screenRestorationManager.hasPending)
+        #expect(!delegate.wakeContext.isRestoring)
+        #expect(delegate.screenSnapshot.states[2]?.displayAnchor == Self.portraitAnchor)
+    }
+
+    @Test func launchDeadlineAppliesReconnectedScreenBeforeDebounce() throws {
+        let delegate = AppDelegate()
+        var external = Self.makeState(windowId: 1, originX: -900, originY: 100)
+        external.displayAnchor = Self.portraitAnchor
+        delegate.restoreWindows([external], screens: Self.normalScreens)
+        defer {
+            delegate.teardownStatePersistenceObservers()
+            delegate.cancelWakeRestoration()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let window = try #require(delegate.imageWindow(forWindowId: 1))
+        window.setImageOrigin(CGPoint(x: 100, y: 100))
+        let mainOnly = [Self.normalScreens[0]]
+        delegate.attemptLaunchRestoration(screens: mainOnly)
+        delegate.attemptPendingRestorations(screens: mainOnly)
+        try #require(!delegate.screenRestorationManager.hasPending)
+        delegate.processScreenChange(screens: Self.normalScreens)
+        delegate.endLaunchRestoration(screens: Self.normalScreens)
+
+        #expect(window.imageFrameInScreen.origin == external.frame.origin)
+        #expect(delegate.screenSnapshot.states[1]?.displayAnchor == Self.portraitAnchor)
+        #expect(!delegate.launchContext.isActive)
+        #expect(!delegate.screenRestorationManager.hasPending)
+    }
+
+    @Test func captureRetainsDisplayIDWithoutUUID() throws {
+        let delegate = AppDelegate()
+        let state = Self.makeState(windowId: 1, originX: 100, originY: 100)
+        let screen = ScreenInfo(frame: Self.normalScreens[0].frame, displayID: 9, isMain: true)
+        delegate.restoreWindows([state], screens: [screen])
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        delegate.updateScreenSnapshot(screens: [screen])
+        let captured = try #require(delegate.screenSnapshot.states[1])
+        #expect(captured.displayAnchor == nil)
+        #expect(delegate.screenSnapshot.displayIDs[1] == 9)
+        #expect(delegate.screenSnapshot.windowOrigins[1] == state.frame.origin)
+    }
+
     @Test func movingOneWindowDuringLaunchProtectsItOnDisconnect() throws {
         let delegate = AppDelegate()
         var state = Self.makeState(windowId: 1, originX: -900, originY: 100)

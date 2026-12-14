@@ -108,7 +108,7 @@ extension AppDelegate {
     // MARK: - Position Log
 
     func logStates(event: String, _ states: [WindowState]) {
-        guard PositionLogSettings.isEnabled else { return }
+        guard PositionLogger.shared.isEnabled else { return }
         PositionLogger.shared.log(
             event: event,
             screens: PositionLogger.shared.currentScreenSnapshots(),
@@ -150,7 +150,7 @@ extension AppDelegate {
             logStates(event: "states.save", states)
             lastPersistedStates = states
         }
-        screenRestorationManager.savePending()
+        guard screenRestorationManager.savePending() else { return nil }
         return states.count
     }
 
@@ -261,9 +261,8 @@ extension AppDelegate {
     }
 
     /// 画面構成変化を受けて、アンカーのディスプレイ基準で位置を再適用する。
-    func attemptLaunchRestoration() {
+    func attemptLaunchRestoration(screens: [ScreenInfo]) {
         guard launchContext.isActive, !wakeContext.isRestoring else { return }
-        let screens = ScreenInfo.current()
         var applied = 0
         for imageWindow in zOrderedWindows {
             guard let state = launchContext.states[imageWindow.windowId] else { continue }
@@ -276,25 +275,26 @@ extension AppDelegate {
         )
     }
 
-    func endLaunchRestoration() {
+    func endLaunchRestoration(screens: [ScreenInfo] = ScreenInfo.current()) {
         // 復帰完了後に期限切れの起動復元を終了する。
         guard !wakeContext.isRestoring else { return }
         let wasRunning = launchContext.isActive
         if wasRunning {
-            queueLaunchWindowsWithMissingDisplay()
+            // 画面再接続のデバウンス中に追従期限を迎えた場合も、最後に一度アンカーを適用する。
+            attemptLaunchRestoration(screens: screens)
+            queueLaunchWindowsWithMissingDisplay(screens: screens)
         }
         cancelLaunchRestoration()
         guard wasRunning else { return }
         // ペンディング復元の最後にスナップショットも更新される
-        attemptPendingRestorations()
-        schedulePersist()
+        attemptPendingRestorations(screens: screens)
     }
 
     /// 追従を終える時点でアンカーのディスプレイが接続されていないウィンドウを、意図した位置のまま
     /// ペンディングキューへ移す（launchContext を消すと意図した位置が失われ、ディスプレイが戻っても復元されないため）。
-    private func queueLaunchWindowsWithMissingDisplay() {
+    private func queueLaunchWindowsWithMissingDisplay(screens: [ScreenInfo]) {
         var queuedCount = 0
-        for windowId in launchContext.windowIdsWithMissingDisplay(on: ScreenInfo.current())
+        for windowId in launchContext.windowIdsWithMissingDisplay(on: screens)
         where !screenRestorationManager.isPending(windowId: windowId) {
             guard let state = launchContext.states[windowId],
                   zOrderedWindows.contains(where: { $0.windowId == windowId }) else { continue }

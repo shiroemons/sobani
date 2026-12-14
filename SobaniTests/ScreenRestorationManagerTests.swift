@@ -313,12 +313,57 @@ import Testing
         #expect(loader.pendingRestorations[0].originalState.originX == 999)
     }
 
-    /// 空キューの保存で空ファイルが生成されることを検証
-    @Test func saveEmptyQueueProducesEmptyFile() {
-        ioManager.savePending()
-        let loader = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
-        loader.loadPending()
-        #expect(loader.pendingRestorations.isEmpty)
+}
+
+extension ScreenRestorationManagerTests {
+    /// 空キューの保存で既存の保留情報が空配列に置き換わることを検証
+    @Test func saveEmptyQueueProducesEmptyFile() throws {
+        let url = try #require(ioManager.pendingFileURL)
+        ioManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        try #require(ioManager.savePending())
+        ioManager.clearAllPending()
+        try #require(ioManager.savePending())
+        let entries = try JSONDecoder().decode([PendingRestoration].self, from: Data(contentsOf: url))
+        #expect(entries.isEmpty)
+    }
+
+    @Test func failedPendingWriteCanBeRetriedWithFallbackOrigin() throws {
+        let url = try #require(manager.pendingFileURL)
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(!manager.savePending())
+        try FileManager.default.removeItem(at: url)
+        #expect(manager.savePending())
+        #expect(manager.savePending())
+        ioManager.loadPending()
+        #expect(ioManager.pendingRestorations.first?.fallbackOrigin == CGPoint(x: 350, y: 200))
+    }
+
+    @Test(arguments: [299.0, 301.0])
+    func quittingWithoutSavingUsesInitialFallbackAndExcludesSleep(awakeSeconds: TimeInterval) throws {
+        let start = Date()
+        manager.currentDate = { start }
+        var original = makeState(originX: 2500)
+        original.displayAnchor = DisplayAnchor(displayUUID: "external", screenFrame: Self.singleScreen[0].frame)
+        manager.addPending(windowId: 1, originalState: original, displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        try #require(manager.savePending())
+        ioManager.currentDate = { start }
+        let initial = ioManager.loadPending(matching: [original], screens: Self.singleScreen)
+        ioManager.clearAllPending()
+        try #require(ioManager.savePending())
+        ioManager.suspendExpiry()
+        ioManager.currentDate = { start.addingTimeInterval(600) }
+        ioManager.resumeExpiry()
+        let quit = start.addingTimeInterval(600 + awakeSeconds)
+        ioManager.currentDate = { quit }
+        try #require(ioManager.savePending(restoringInitial: true))
+
+        manager.currentDate = { quit }
+        let restored = manager.loadPending(matching: initial, screens: Self.singleScreen)
+        #expect(restored == (awakeSeconds > 300 ? [makeState(originX: 350)] : [original]))
+        #expect(manager.hasPending == (awakeSeconds <= 300))
     }
 
     /// displayIDが保存・読み込みで保持されることを検証
