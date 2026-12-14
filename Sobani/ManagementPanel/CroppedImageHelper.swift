@@ -130,9 +130,7 @@ enum CroppedImageHelper {
             return cached.image
         }
 
-        // 実寸で復元できないクロップは、縮小後に描画できても適用しない。
         guard let cgImage = load(),
-              CropGeometry.canRender(crop, sourcePixels: CGSize(width: cgImage.width, height: cgImage.height)),
               let croppedCG = CropImageProcessor.applyFullCrop(
                 to: cgImage, cropRect: crop, maxOutputPixelSize: maxPixelSize
               ) else { return nil }

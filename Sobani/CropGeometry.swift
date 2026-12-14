@@ -223,17 +223,28 @@ enum CropGeometry {
         return rect.with(x: x, y: y, width: w, height: h)
     }
 
+    static func cropSize(for rect: CropRect, effectiveSize: CGSize, zoom: CGFloat = 1) -> CGSize {
+        CGSize(width: rect.width / zoom * effectiveSize.width, height: rect.height / zoom * effectiveSize.height)
+    }
+
     /// 表示用に縮小する前のピクセル数で判定する。1 辺の上限だけでは RGBA で約 4 GiB まで確保しうる。
-    static func outputDimensions(width: CGFloat, height: CGFloat) -> (width: Int, height: Int)? {
+    static func outputDimensions(for size: CGSize, maxDimension: CGFloat? = nil) -> (width: Int, height: Int)? {
         let limit: CGFloat = 32_768
-        guard let w = pixelExtent(width, limit: limit), let h = pixelExtent(height, limit: limit),
+        guard let w = pixelExtent(size.width, limit: limit), let h = pixelExtent(size.height, limit: limit),
               w * h <= AppConstants.maxImagePixelCount else { return nil }
-        return (w, h)
+        guard let maxDimension else { return (w, h) }
+        guard maxDimension.isFinite, maxDimension >= 1 else { return nil }
+        let maxPixels = maxDimension.rounded(.down)
+        let scale = GeometryUtils.downscaleFactor(for: size, maxDimension: maxPixels)
+        guard scale < 1 else { return (w, h) }
+        guard let width = pixelExtent(size.width * scale, limit: maxPixels),
+              let height = pixelExtent(size.height * scale, limit: maxPixels) else { return nil }
+        return (width, height)
     }
 
     static func canRender(_ rect: CropRect, sourcePixels: CGSize, zoom: CGFloat = 1) -> Bool {
         let size = effectiveSize(sourcePixels, quarterTurns: rect.quarterTurns)
-        return outputDimensions(width: rect.width / zoom * size.width, height: rect.height / zoom * size.height) != nil
+        return outputDimensions(for: cropSize(for: rect, effectiveSize: size, zoom: zoom)) != nil
     }
 
     static func zoomRange(for rect: CropRect, maximum: CGFloat, sourcePixels: CGSize) -> ClosedRange<CGFloat> {

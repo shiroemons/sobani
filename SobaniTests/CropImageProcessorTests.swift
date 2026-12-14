@@ -492,6 +492,21 @@ extension CropImageProcessorTests {
         let crop = CropRect(x: 0, y: 0, width: 300, height: 300, straightenAngle: 5)
         #expect(30_000 * 30_000 > AppConstants.maxImagePixelCount)
         #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop) == nil)
+        #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop, maxOutputPixelSize: 96) == nil)
+    }
+
+    @Test(arguments: [CGFloat.nan, .infinity, -1, 0, 0.5])
+    func invalidPreviewLimitNeverFallsBackToFullResolution(limit: CGFloat) throws {
+        let image = try #require(makeTestImage(width: 100, height: 80))
+        #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: .full, maxOutputPixelSize: limit) == nil)
+    }
+
+    @Test func rotatedThumbnailRespectsFractionalLimit() throws {
+        let image = try #require(makeTestImage(width: 200, height: 100))
+        let rotated = CropRect.full.with(quarterTurns: 1)
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: rotated, maxOutputPixelSize: 50.9))
+        #expect(result.width == 25)
+        #expect(result.height == 50)
     }
 
     /// maxOutputPixelSize を指定すると長辺がその値になるよう縮小して描画する（サムネイル用）

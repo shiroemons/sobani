@@ -32,20 +32,11 @@ enum CropImageProcessor {
 
         let sourceSize = CGSize(width: image.width, height: image.height)
         let effectiveSize = CropGeometry.effectiveSize(sourceSize, quarterTurns: cropRect.quarterTurns)
-        let cropSize = CGSize(
-            width: cropRect.width * effectiveSize.width,
-            height: cropRect.height * effectiveSize.height
-        )
-        let scale = maxOutputPixelSize.map {
-            GeometryUtils.downscaleFactor(for: cropSize, maxDimension: $0)
-        } ?? 1
-
+        let cropSize = CropGeometry.cropSize(for: cropRect, effectiveSize: effectiveSize)
         guard let (outputWidth, outputHeight) = CropGeometry.outputDimensions(
-            width: cropSize.width * scale, height: cropSize.height * scale
+            for: cropSize, maxDimension: maxOutputPixelSize
         ) else {
-            logger.error(
-                "Invalid crop output size: \(cropSize.width * scale)x\(cropSize.height * scale)"
-            )
+            logger.error("Invalid crop output size: \(cropSize.width)x\(cropSize.height)")
             return nil
         }
 
