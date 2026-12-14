@@ -18,7 +18,7 @@ extension ManagementPanelViewModel {
         let cropRect: CropRect?
         let customGhostAlpha: CGFloat?
         let effectiveGhostAlpha: CGFloat
-        let isRemoveBackgroundEnabled: Bool
+        let isEditingCrop: Bool
         let isRemovingBackground: Bool
         let originX: CGFloat
         let originY: CGFloat
@@ -52,7 +52,7 @@ extension ManagementPanelViewModel {
                 && lhs.customGhostAlpha == rhs.customGhostAlpha
                 && lhs.effectiveGhostAlpha == rhs.effectiveGhostAlpha
                 && lhs.cropRect == rhs.cropRect
-                && lhs.isRemoveBackgroundEnabled == rhs.isRemoveBackgroundEnabled
+                && lhs.isEditingCrop == rhs.isEditingCrop
                 && lhs.isRemovingBackground == rhs.isRemovingBackground
                 && geometryMatches(lhs.originX, rhs.originX)
                 && geometryMatches(lhs.originY, rhs.originY)

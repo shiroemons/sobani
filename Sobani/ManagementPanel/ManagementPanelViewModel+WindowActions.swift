@@ -20,8 +20,13 @@ extension ManagementPanelViewModel {
         imageWindow.showAdjustmentPanel()
     }
 
+    // 一覧の構築時に全画像の透過マスクを作らず、詳細を表示した窓だけ判定する。
+    func canRemoveBackground(windowId: Int) -> Bool {
+        isPanelVisible && findImageWindow(by: windowId)?.isRemoveBackgroundAvailable == true
+    }
+
     func removeBackground(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
+        guard let imageWindow = findImageWindow(by: windowId), imageWindow.isRemoveBackgroundAvailable else { return }
         imageWindow.removeBackground { [weak self] in
             self?.triggerRefresh()
         }

@@ -123,7 +123,7 @@ final class ManagementPanelViewModel {
                 cropRect: imageWindow.imageView.cropRect,
                 customGhostAlpha: imageWindow.customGhostAlpha,
                 effectiveGhostAlpha: imageWindow.effectiveGhostAlpha,
-                isRemoveBackgroundEnabled: imageWindow.isRemoveBackgroundAvailable,
+                isEditingCrop: imageWindow.isEditingCrop,
                 isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,
                 originY: imageFrame.minY,

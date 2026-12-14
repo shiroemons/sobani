@@ -354,12 +354,44 @@ import Testing
         #expect(notifications.windowCounts == [3, 1])
     }
 
+    @Test func listingWindowsDefersTransparencyChecksUntilDetailsNeedThem() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        var draws = 0
+        let source = NSImage(size: CGSize(width: 80, height: 80), flipped: false) { _ in
+            MainActor.assumeIsolated { draws += 1 }
+            return true
+        }
+        let window = delegate.makeImageWindow(image: source, displayName: "empty.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        defer {
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        let before = draws
+        model.setPanelVisible(true)
+        model.changeOpacity(windowId: 1, opacity: 0.5)
+        #expect(draws == before)
+        #expect(!model.canRemoveBackground(windowId: 99))
+        #expect(!model.canRemoveBackground(windowId: 1))
+        #expect(draws > before)
+        window.applyImage(try DraggableImageViewImageReplacementTests.makeImage(width: 80, height: 80))
+        #expect(model.canRemoveBackground(windowId: 1))
+        let transparent = try DraggableImageViewImageReplacementTests.makeImage(
+            width: 80, height: 80, transparentRight: true
+        )
+        window.applyImage(transparent)
+        #expect(!model.canRemoveBackground(windowId: 1))
+        model.removeBackground(windowId: 1)
+        #expect(!window.isRemovingBackground)
+    }
+
     @Test func windowInfoUsesToleranceOnlyForDisplay() {
         func info(x: CGFloat) -> ManagementPanelViewModel.WindowInfo {
             ManagementPanelViewModel.WindowInfo(
                 windowId: 1, displayName: "A", subtitle: "", isHidden: false, isGhostMode: false,
                 opacityLevel: 1, thumbnail: nil, originalImage: nil, cropRect: nil, customGhostAlpha: nil,
-                effectiveGhostAlpha: 0.5, isRemoveBackgroundEnabled: false, isRemovingBackground: false,
+                effectiveGhostAlpha: 0.5, isEditingCrop: false, isRemovingBackground: false,
                 originX: x, originY: 0, width: 100, height: 100, imageName: "A",
                 isFlippedHorizontally: false, rotationAngle: 0
             )

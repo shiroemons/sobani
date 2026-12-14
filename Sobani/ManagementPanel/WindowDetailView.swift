@@ -162,7 +162,7 @@ struct WindowDetailView: View {
                         icon: "crop",
                         action: { viewModel.openCropEditor(windowId: window.windowId) }
                     )
-                    .disabled(window.isRemovingBackground)
+                    .disabled(window.isRemovingBackground || window.isEditingCrop)
                     actionButton(
                         title: L("floating_menu.flip"),
                         icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
@@ -178,7 +178,7 @@ struct WindowDetailView: View {
                         icon: "eraser.fill",
                         action: { viewModel.removeBackground(windowId: window.windowId) }
                     )
-                    .disabled(!window.isRemoveBackgroundEnabled)
+                    .disabled(!viewModel.canRemoveBackground(windowId: window.windowId))
                     actionButton(
                         title: L("floating_menu.reset_display"),
                         icon: "arrow.counterclockwise",
