@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import Sparkle
@@ -37,9 +38,10 @@ import Testing
         #expect(SparkleManager.shared.supportsGentleScheduledUpdateReminders == false)
     }
 
-    /// willInstallUpdateでisInstallingUpdateが同期的にtrueになることを検証
-    /// （非同期だと同じランループ内の終了要求が applicationShouldTerminate で拒否されうる）
-    @Test func willInstallUpdateSetsFlagSynchronously() {
+    @Test(arguments: [true, false])
+    func installationAndSessionEndUpdateStateSynchronously(aborted: Bool) {
+        let originalPolicy = NSApp.activationPolicy()
+        defer { NSApp.setActivationPolicy(originalPolicy) }
         let manager = SparkleManager()
         let updater = SPUUpdater(
             hostBundle: .main,
@@ -49,11 +51,21 @@ import Testing
         )
         #expect(!manager.isInstallingUpdate)
 
-        manager.updater(updater, willInstallUpdate: SUAppcastItem.empty())
+        manager.standardUserDriverWillShowModalAlert()
+        #expect(NSApp.activationPolicy() == .regular)
+        let item = SUAppcastItem.empty()
+        manager.updater(updater, didFindValidUpdate: item)
+        #expect(!manager.isInstallingUpdate)
+        manager.updater(updater, willInstallUpdate: item)
 
         #expect(manager.isInstallingUpdate)
 
-        manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
+        if aborted {
+            manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
+        } else {
+            manager.standardUserDriverWillFinishUpdateSession()
+        }
+        #expect(NSApp.activationPolicy() == .accessory)
         #expect(!manager.isInstallingUpdate)
     }
 
