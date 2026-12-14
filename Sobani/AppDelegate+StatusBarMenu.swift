@@ -25,12 +25,14 @@ extension AppDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === statusItem?.menu else {
-            updateWindowChangeImageMenu(menu)
+            if menu.supermenu?.item(withMenuTag: .addNewWindowSubmenu)?.submenu === menu {
+                updateNewWindowMenu(menu)
+            } else {
+                updateWindowChangeImageMenu(menu)
+            }
             return
         }
         menu.removeAllItems()
-
-        let imageNames = ImageManager.shared.registeredImageNames()
 
         let aboutItem = NSMenuItem(
             title: L("menu.about"),
@@ -44,7 +46,7 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildNewWindowMenuItem(imageNames: imageNames))
+        menu.addItem(buildNewWindowMenuItem())
 
         let summary = windowMenuSummary()
         // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
@@ -60,6 +62,7 @@ extension AppDelegate {
             ]
         )
         let countItem = NSMenuItem(title: countTitle, action: nil, keyEquivalent: "")
+        countItem.tag = MenuItemTag.showCount.rawValue
         if !zOrderedWindows.isEmpty {
             countItem.submenu = buildImageWindowsSubmenu(visibleCount: summary.visibleCount)
         } else {
@@ -157,12 +160,13 @@ extension AppDelegate {
         return item
     }
 
-    func buildNewWindowMenuItem(imageNames: [String]) -> NSMenuItem {
+    func buildNewWindowMenuItem() -> NSMenuItem {
         let newWindowItem = NSMenuItem(
             title: L("image.add_display"),
             action: nil,
             keyEquivalent: ""
         )
+        newWindowItem.tag = MenuItemTag.addNewWindowSubmenu.rawValue
         newWindowItem.image = menuIcon("plus.rectangle.on.rectangle")
         let submenu = NSMenu()
         submenu.delegate = self
@@ -185,14 +189,23 @@ extension AppDelegate {
         defaultWindowItem.image = menuIcon("person.fill")
         submenu.addItem(defaultWindowItem)
 
-        submenu.addRegisteredImageItems(
-            names: imageNames,
+        newWindowItem.submenu = submenu
+        return newWindowItem
+    }
+
+    func updateNewWindowMenu(
+        _ menu: NSMenu,
+        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
+    ) {
+        // 画像選択とデフォルト画像の項目を残し、登録画像の区画だけ更新する。
+        while menu.numberOfItems > 2 {
+            menu.removeItem(at: menu.numberOfItems - 1)
+        }
+        menu.addRegisteredImageItems(
+            names: imageNames(),
             target: self,
             action: #selector(addNewWindowWithImageFromMenu(_:))
         )
-
-        newWindowItem.submenu = submenu
-        return newWindowItem
     }
 
     func buildImageWindowsSubmenu(visibleCount: Int) -> NSMenu {

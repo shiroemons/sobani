@@ -177,6 +177,8 @@ extension AppDelegate {
         count: Int,
         canReorder: Bool
     ) {
+        let canMoveForward = MenuStateUtils.canMoveForward(index: index, canReorder: canReorder)
+        let canMoveBackward = MenuStateUtils.canMoveBackward(index: index, count: count, canReorder: canReorder)
         let toFrontItem = NSMenuItem(
             title: L("window.move_to_front"),
             action: #selector(moveWindowToFrontByWindowId(_:)),
@@ -184,7 +186,7 @@ extension AppDelegate {
         )
         toFrontItem.target = self
         toFrontItem.tag = windowId
-        toFrontItem.isEnabled = MenuStateUtils.canMoveForward(index: index, canReorder: canReorder)
+        toFrontItem.isEnabled = canMoveForward
         toFrontItem.image = menuIcon("square.3.layers.3d.top.filled")
         menu.addItem(toFrontItem)
 
@@ -195,7 +197,7 @@ extension AppDelegate {
         )
         forwardItem.target = self
         forwardItem.tag = windowId
-        forwardItem.isEnabled = MenuStateUtils.canMoveForward(index: index, canReorder: canReorder)
+        forwardItem.isEnabled = canMoveForward
         forwardItem.image = menuIcon("chevron.up")
         menu.addItem(forwardItem)
 
@@ -206,11 +208,7 @@ extension AppDelegate {
         )
         backwardItem.target = self
         backwardItem.tag = windowId
-        backwardItem.isEnabled = MenuStateUtils.canMoveBackward(
-            index: index,
-            count: count,
-            canReorder: canReorder
-        )
+        backwardItem.isEnabled = canMoveBackward
         backwardItem.image = menuIcon("chevron.down")
         menu.addItem(backwardItem)
 
@@ -221,11 +219,7 @@ extension AppDelegate {
         )
         toBackItem.target = self
         toBackItem.tag = windowId
-        toBackItem.isEnabled = MenuStateUtils.canMoveBackward(
-            index: index,
-            count: count,
-            canReorder: canReorder
-        )
+        toBackItem.isEnabled = canMoveBackward
         toBackItem.image = menuIcon("square.3.layers.3d.bottom.filled")
         menu.addItem(toBackItem)
     }

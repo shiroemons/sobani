@@ -414,6 +414,50 @@ struct MenuStateUtilsTests {
         #expect(submenu.items.isEmpty)
     }
 
+    @Test func newWindowMenuRefreshesRegisteredImagesWhenOpened() throws {
+        let delegate = AppDelegate()
+        let parent = delegate.buildNewWindowMenuItem()
+        let submenu = try #require(parent.submenu)
+        let fixedActions = submenu.items.map(\.action)
+        #expect(fixedActions == [
+            #selector(AppDelegate.addNewWindowWithNewImageFromMenu), #selector(AppDelegate.addNewWindowFromMenu)
+        ])
+
+        delegate.updateNewWindowMenu(submenu, imageNames: { ["first.png", "second.png"] })
+        let imageItems = submenu.items.filter { $0.representedObject is String }
+        #expect(imageItems.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
+        #expect(imageItems.allSatisfy { $0.action == #selector(AppDelegate.addNewWindowWithImageFromMenu(_:)) })
+
+        delegate.updateNewWindowMenu(submenu, imageNames: { ["third.png"] })
+        #expect(submenu.items.compactMap { $0.representedObject as? String } == ["third.png"])
+        delegate.updateNewWindowMenu(submenu, imageNames: { [] })
+        #expect(submenu.items.map(\.action) == fixedActions)
+    }
+
+    @Test func selectingFlipTargetsTheWindowAndKeepsItsHighlight() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let first = ImageWindow(image: image)
+        let second = ImageWindow(image: image)
+        first.windowId = 17
+        second.windowId = 73
+        delegate.zOrderedWindows = [first, second]
+        delegate.lastHighlightedWindow = second
+
+        let menu = delegate.buildWindowActionsSubmenu(for: second, visibleIndex: 1, visibleCount: 2)
+        let flip = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleFlipByWindowId(_:)) })
+        delegate.menu(menu, willHighlight: flip)
+        #expect(delegate.lastHighlightedWindow === second)
+        #expect(flip.state == .off)
+        menu.performActionForItem(at: menu.index(of: flip))
+        #expect(!first.imageView.isFlippedHorizontally)
+        #expect(second.imageView.isFlippedHorizontally)
+
+        let refreshedMenu = delegate.buildWindowActionsSubmenu(for: second, visibleIndex: 1, visibleCount: 2)
+        let refreshedFlip = refreshedMenu.items.first { $0.action == flip.action }
+        #expect(refreshedFlip?.state == .on)
+    }
+
     @Test func bulkResetOnlyChangesWindowsOutsideTolerance() {
         let delegate = AppDelegate()
         let image = NSImage(size: NSSize(width: 100, height: 100))
