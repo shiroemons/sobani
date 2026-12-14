@@ -765,6 +765,23 @@ struct DraggableImageViewImageReplacementTests {
         #expect(abs(view.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
     }
 
+    @Test func unrenderableRestoredCropSurvivesSaveUntilReset() throws {
+        let source = try Self.makeImage(width: 4096, height: 64)
+        let window = ImageWindow(image: source)
+        defer { window.dismiss() }
+        let crop = CropRect(x: 0, y: 0, width: 10, height: 1)
+        let state = WindowState(
+            imageName: window.displayName, originX: 100, originY: 100, width: 100, height: 100,
+            isFlippedHorizontally: false, cropRect: crop
+        )
+        window.restore(from: state)
+        #expect(window.imageView.cropRect == nil)
+        #expect(window.imageView.aspectRatio == 64)
+        #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == crop)
+        window.resetCrop()
+        #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == nil)
+    }
+
     @Test func failedCropKeepsLastSuccessfulEdit() throws {
         let view = DraggableImageView(frame: .zero)
         let source = try Self.makeImage(width: 40, height: 20)

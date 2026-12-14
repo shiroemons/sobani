@@ -495,7 +495,7 @@ extension ImageWindow: FloatingMenuDelegate {
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
         guard !isRemovingBackground, !isEditingCrop else { return }
-        let controller = CropEditorPanelController(cropRect: imageView.cropRect ?? .full)
+        let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full)
         controller.delegate = self
 
         let sourceImage: NSImage
@@ -517,7 +517,7 @@ extension ImageWindow: CropEditorPanelDelegate {
     }
 
     @objc func resetCrop() {
-        guard imageView.cropRect != nil else { return }
+        guard imageView.savedCrop != nil else { return }
         let oldSize = imageView.frame.size
         imageView.resetCrop()
         fitImageViewToAspectRatio(preservingAreaOf: oldSize)

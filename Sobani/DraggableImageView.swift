@@ -59,6 +59,9 @@ final class DraggableImageView: NSImageView {
     var onPositionChanged: (() -> Void)?
     var onDoubleClick: (() -> Void)?
     private(set) var cropRect: CropRect?
+    // 復元時に描画できなかった範囲は、実表示には使わず再保存と再編集のために残す。
+    private var unrenderedCrop: CropRect?
+    var savedCrop: CropRect? { cropRect ?? unrenderedCrop }
     private(set) var originalImage: NSImage? {
         didSet { cachedSourceHasAlpha = nil }
     }
@@ -228,6 +231,15 @@ final class DraggableImageView: NSImageView {
 
     // MARK: - Crop Support
 
+    func restoreCrop(_ crop: CropRect?) {
+        resetCrop()
+        guard let crop, !applyCrop(crop) else { return }
+        unrenderedCrop = crop
+        if let size = image?.size, size.width > 0, size.height > 0 {
+            aspectRatio = size.width / size.height
+        }
+    }
+
     @discardableResult
     func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
         guard let original = source ?? originalImage ?? image else { return false }
@@ -241,6 +253,7 @@ final class DraggableImageView: NSImageView {
         }
         // 描画に成功するまでは、直前のクロップと元画像を一緒に保つ。
         originalImage = original
+        unrenderedCrop = nil
         cropRect = crop
         let croppedImage = NSImage(
             cgImage: croppedCG,
@@ -257,6 +270,7 @@ final class DraggableImageView: NSImageView {
     ///
     /// 旧画像に対するクロップ範囲と元画像は新しい画像とは無関係なので破棄する。
     func replaceImage(_ newImage: NSImage) {
+        unrenderedCrop = nil
         originalImage = nil
         cropRect = nil
         image = newImage
@@ -270,6 +284,7 @@ final class DraggableImageView: NSImageView {
     }
 
     func resetCrop() {
+        unrenderedCrop = nil
         guard let originalImage else { return }
         replaceImage(originalImage)
         if originalImage.size.height > 0 {

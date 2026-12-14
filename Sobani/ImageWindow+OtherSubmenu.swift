@@ -68,7 +68,7 @@ extension ImageWindow {
         )
         resetCropItem.tag = MenuItemTag.resetCrop.rawValue
         resetCropItem.target = self
-        resetCropItem.isEnabled = imageView.cropRect != nil
+        resetCropItem.isEnabled = imageView.savedCrop != nil
         resetCropItem.image = SFSymbolUtils.icon("crop")
         otherSubmenu.addItem(resetCropItem)
 

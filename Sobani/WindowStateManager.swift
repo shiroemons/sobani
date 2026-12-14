@@ -415,7 +415,7 @@ final class WindowStateManager {
             rotationAngle: imageWindow.imageView.rotationAngle,
             opacityLevel: imageWindow.imageView.opacityLevel,
             windowId: imageWindow.windowId,
-            cropRect: imageWindow.imageView.cropRect,
+            cropRect: imageWindow.imageView.savedCrop,
             isGhostMode: imageWindow.isGhostMode,
             customGhostAlpha: imageWindow.customGhostAlpha,
             isHidden: imageWindow.isHidden,
@@ -470,11 +470,7 @@ extension ImageWindow {
         imageView.isFlippedHorizontally = matchesImage && adjusted.isFlippedHorizontally
         imageView.rotationAngle = matchesImage ? adjusted.rotationAngle : 0
         applyOpacity(adjusted.opacityLevel)
-        if matchesImage, let crop = adjusted.cropRect {
-            imageView.applyCrop(crop)
-        } else {
-            imageView.resetCrop()
-        }
+        imageView.restoreCrop(matchesImage ? adjusted.cropRect : nil)
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
         if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
