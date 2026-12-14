@@ -1,6 +1,14 @@
 import Foundation
 import os
 
+/// 言語切り替え時には共有バンドルを優先する。
+func L(_ key: String) -> String {
+    if let bundle = sharedLocalizationBundle {
+        return NSLocalizedString(key, bundle: bundle, comment: "")
+    }
+    return NSLocalizedString(key, comment: "")
+}
+
 extension Notification.Name {
     static let languageDidChange = Notification.Name("\(AppConstants.loggerSubsystem).languageDidChange")
 }

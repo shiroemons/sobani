@@ -1,4 +1,36 @@
 import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+enum ImageFileDialog {
+    static func makeOpenPanel(
+        title: String = L("dialog.select_image"),
+        message: String = L("dialog.select_image_message")
+    ) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.prompt = L("dialog.select")
+        panel.message = message
+        panel.allowedContentTypes = [.png, .jpeg, .gif, .tiff, .heic]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.level = SobaniWindowLevel.dialog
+        return panel
+    }
+
+    /// ユーザーが選んだ画像を読み込めなかったことを、対応形式とサイズ上限とともに知らせる。
+    /// `fileNames` が空なら何もしない。
+    static func showLoadFailedAlert(fileNames: [String]) {
+        guard !fileNames.isEmpty else { return }
+        NSApp.activate()
+        let hint = String(format: L("image.error.load_failed_hint"), "\(AppConstants.maxImagePixelDimension)")
+        AlertFactory.make(
+            style: .warning,
+            messageText: L("image.error.load_failed"),
+            informativeText: fileNames.joined(separator: "\n") + "\n\n" + hint
+        ).runModal()
+    }
+}
 
 // MARK: - Alert Factory
 

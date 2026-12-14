@@ -136,6 +136,11 @@
 		FF000003 /* ScreenRestorationManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF000004 /* ScreenRestorationManagerTests.swift */; };
 		FF000005 /* AppDelegate+ScreenRestoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF000006 /* AppDelegate+ScreenRestoration.swift */; };
 		GG000001 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = GG000002 /* Constants.swift */; };
+		A7441001 /* GeometryUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7441002 /* GeometryUtils.swift */; };
+		A7442001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7442002 /* AppSettings.swift */; };
+		A7443001 /* AppSupportDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7443002 /* AppSupportDirectory.swift */; };
+		A7444001 /* FormatUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7444002 /* FormatUtils.swift */; };
+		A7445001 /* Debouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7445002 /* Debouncer.swift */; };
 		HH000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = HH000002 /* Localizable.xcstrings */; };
 		II000001 /* LanguageManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = II000002 /* LanguageManager.swift */; };
 		II000003 /* LanguageManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = II000004 /* LanguageManagerTests.swift */; };
@@ -297,6 +302,11 @@
 		FF000004 /* ScreenRestorationManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRestorationManagerTests.swift; sourceTree = "<group>"; };
 		FF000006 /* AppDelegate+ScreenRestoration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppDelegate+ScreenRestoration.swift"; sourceTree = "<group>"; };
 		GG000002 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		A7441002 /* GeometryUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryUtils.swift; sourceTree = "<group>"; };
+		A7442002 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A7443002 /* AppSupportDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSupportDirectory.swift; sourceTree = "<group>"; };
+		A7444002 /* FormatUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatUtils.swift; sourceTree = "<group>"; };
+		A7445002 /* Debouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Debouncer.swift; sourceTree = "<group>"; };
 		HH000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		II000002 /* LanguageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageManager.swift; sourceTree = "<group>"; };
 		II000004 /* LanguageManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageManagerTests.swift; sourceTree = "<group>"; };
@@ -402,6 +412,11 @@
 				FF000006 /* AppDelegate+ScreenRestoration.swift */,
 				56D7EB87928D9143C7E2BF45 /* PositionLogger.swift */,
 				GG000002 /* Constants.swift */,
+				A7441002 /* GeometryUtils.swift */,
+				A7442002 /* AppSettings.swift */,
+				A7443002 /* AppSupportDirectory.swift */,
+				A7444002 /* FormatUtils.swift */,
+				A7445002 /* Debouncer.swift */,
 				HKS000001000000000001 /* HotkeySettings.swift */,
 				CHM000001000000000001 /* CarbonHotkeyManager.swift */,
 				KK000002 /* WakeRestorationContext.swift */,
@@ -661,6 +676,11 @@
 				FF000001 /* ScreenRestorationManager.swift in Sources */,
 				FF000005 /* AppDelegate+ScreenRestoration.swift in Sources */,
 				GG000001 /* Constants.swift in Sources */,
+				A7441001 /* GeometryUtils.swift in Sources */,
+				A7442001 /* AppSettings.swift in Sources */,
+				A7443001 /* AppSupportDirectory.swift in Sources */,
+				A7444001 /* FormatUtils.swift in Sources */,
+				A7445001 /* Debouncer.swift in Sources */,
 				HKS000002000000000001 /* HotkeySettings.swift in Sources */,
 				CHM000002000000000001 /* CarbonHotkeyManager.swift in Sources */,
 				KK000001 /* WakeRestorationContext.swift in Sources */,
