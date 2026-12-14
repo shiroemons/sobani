@@ -7,6 +7,28 @@ extension LayoutPresetManagerTests {
 
     // MARK: - Multiple States Tests
 
+    @Test func selectionTracksRenameButNeverSwitchesToADuplicateOrReplacement() {
+        let selected = LayoutPreset(name: "First", createdAt: Date(), states: [])
+        var renamed = selected
+        renamed.name = "Second"
+        let replacement = LayoutPreset(name: selected.name, createdAt: Date(), states: [])
+        #expect(selected.selectionAfterReload(from: [selected], to: [renamed]) == renamed)
+        #expect(selected.selectionAfterReload(from: [selected], to: [replacement]) == nil)
+        #expect(selected.selectionAfterReload(from: [selected, renamed], to: [renamed]) == nil)
+        #expect(selected.selectionAfterReload(from: [selected], to: [renamed, selected]) == selected)
+        #expect(selected.selectionAfterReload(from: [selected], to: []) == nil)
+    }
+
+    @Test func countsAliasesOnlyWhenTheyReferToTheRegisteredFile() throws {
+        let manager = ImageManager(baseDirectory: tempDirectory)
+        let data = try createTestPNGData()
+        let name = try #require(manager.registerPNGData(data, name: "Cat.png"))
+        let alias = try #require(manager.registeredImageURL(named: "cat.png"))
+        let sameFile = FileManager.default.fileExists(atPath: alias.path)
+        #expect(presetManager.savePreset(name: "Cat", states: [makeState(imageName: "cat.png")]))
+        #expect(presetManager.countPresets(using: name, in: manager) == (sameFile ? 1 : 0))
+    }
+
     @Test func frontToBackPresentationPreservesStorageOrderWithLegacyIDs() throws {
         let states = ["C", "B", "A"].map { makeState(imageName: $0) }
         #expect(presetManager.savePreset(name: "Layers", states: states))

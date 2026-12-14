@@ -75,10 +75,12 @@ struct LayoutPresetsView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if let preset = selectedPreset {
-                presetDetailScreen(preset: preset)
-            } else {
-                presetListScreen
+            if viewModel.isPanelVisible {
+                if let preset = selectedPreset {
+                    presetDetailScreen(preset: preset)
+                } else {
+                    presetListScreen
+                }
             }
 
             // Toast banner
@@ -132,6 +134,9 @@ struct LayoutPresetsView: View {
         .onDisappear {
             toastTimerTask?.cancel()
         }
+        .onChange(of: viewModel.isPanelVisible) {
+            refreshPreviews()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = ScreenInfo.current()
         }
@@ -140,7 +145,8 @@ struct LayoutPresetsView: View {
             refreshPresets()
         }
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { notification in
-            guard let selectedPreset, let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
+            guard let selectedPreset, previews.count == selectedPreset.states.count,
+                  let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
             let states = selectedPreset.frontToBackStates
             let indices = states.indices.filter { names.contains(states[$0].imageName) || names.contains(previews[$0].displayName) }
             guard !indices.isEmpty else { return }
@@ -376,10 +382,7 @@ extension LayoutPresetsView {
         presets = newPresets
         // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
         if let selected = selectedPreset {
-            // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
-            let duplicated = presetsBeforeRefresh.filter { $0.id == selected.id }.count > 1
-            let candidates = newPresets.filter { $0.id == selected.id }
-            let latest = candidates.first { $0.name == selected.name } ?? (!duplicated && candidates.count == 1 ? candidates.first : nil)
+            let latest = selected.selectionAfterReload(from: presetsBeforeRefresh, to: newPresets)
             if latest != selected {
                 selectPreset(latest)
             }
@@ -390,8 +393,12 @@ extension LayoutPresetsView {
     }
 
     private func selectPreset(_ preset: LayoutPreset?) {
-        previews = preset.map { CroppedImageHelper.previews(for: $0.frontToBackStates) } ?? []
         selectedPreset = preset
+        refreshPreviews()
+    }
+
+    private func refreshPreviews() {
+        previews = viewModel.isPanelVisible ? CroppedImageHelper.previews(for: selectedPreset?.frontToBackStates ?? []) : []
     }
 
     private func savePreset(name: String) {

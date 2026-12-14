@@ -28,7 +28,7 @@ enum CroppedImageHelper {
     }
 
     static func previews(
-        for states: [WindowState], maxPixelSize: CGFloat = 640, in manager: ImageManager = .shared
+        for states: [WindowState], maxPixelSize: CGFloat = thumbnailMaxPixelSize, in manager: ImageManager = .shared
     ) -> [Preview] {
         // 同じ画像の窓をまとめ、元画像はその画像のクロップを作り終えるまでだけ保持する。
         var results = Array(repeating: Preview(displayName: AppConstants.defaultImageName, image: nil), count: states.count)

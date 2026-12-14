@@ -22,7 +22,7 @@ final class ManagementPanelViewModel {
     @ObservationIgnored private var languageObserver: NSObjectProtocol?
     @ObservationIgnored private var geometryObservers: [NSObjectProtocol] = []
     /// 管理パネルが表示中か。非表示中は通知による再構築を省き、表示時にまとめて反映する。
-    @ObservationIgnored private var isPanelVisible = false
+    private(set) var isPanelVisible = false
     @ObservationIgnored private let refreshDebouncer = Debouncer(delay: 0.1)
 
     enum ManagementTab: String, CaseIterable, Identifiable {

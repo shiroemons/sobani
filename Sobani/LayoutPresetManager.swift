@@ -13,6 +13,14 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
     var frontToBackStates: [WindowState] { Array(states.reversed()) }
 
+    func selectionAfterReload(from previous: [Self], to current: [Self]) -> Self? {
+        let candidates = current.filter { $0.id == id }
+        if let exact = candidates.first(where: { $0.name == name }) { return exact }
+        // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
+        guard candidates.count == 1, previous.lazy.filter({ $0.id == id }).count == 1 else { return nil }
+        return candidates.first
+    }
+
     // 旧形式のファイルも読み込むたびに選択やサムネイルの識別子が変わらないようにする。
     private static func legacyID(name: String) -> UUID {
         let bytes = Array(SHA256.hash(data: Data(name.utf8)))
