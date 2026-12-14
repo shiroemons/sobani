@@ -4,9 +4,10 @@ import Testing
 @testable import Sobani
 
 @Suite @MainActor struct ManagementPanelWindowOrderTests {
-    @Test func layoutAndPanelFollowVisibleWindowOrder() throws {
+    @Test func layoutAndPanelFollowVisibleWindowOrder() async throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
         let states = [0.4, 0.6, 0.8].map { opacity in
             WindowState(
                 imageName: AppConstants.defaultImageName, originX: 100, originY: 100,
@@ -16,10 +17,12 @@ import Testing
         }
         let layout = LayoutPreset(name: "Test", createdAt: Date(), states: states)
         delegate.applyLayout(layout)
-        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        defer {
+            model.setPanelVisible(false)
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
 
         func checkOrder(_ expected: [CGFloat]) throws {
-            model.triggerRefresh()
             let windows = delegate.zOrderedWindows
             let numbers = try #require(NSWindow.windowNumbers(options: []))
             let visible = numbers.compactMap { number in
@@ -35,8 +38,19 @@ import Testing
         let back = try #require(delegate.zOrderedWindows.last)
         delegate.moveWindowForward(back)
         try checkOrder([0.4, 0.8])
+        // 表示状態の通知だけは間引かれる。パネルを手動更新せず、反映を待ってから実表示と照合する。
+        func waitForVisibleCount(_ count: Int) async throws {
+            for _ in 0..<100 {
+                if model.visibleWindowCount == count { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(model.visibleWindowCount == count)
+        }
         delegate.setWindowsHidden(true)
+        try await waitForVisibleCount(0)
+        try checkOrder([])
         delegate.setWindowsHidden(false)
+        try await waitForVisibleCount(3)
         try checkOrder([0.4, 0.6, 0.8])
     }
 }
