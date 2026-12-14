@@ -180,20 +180,20 @@ enum ScreenRestorationUtils {
         availableScreens: [ScreenInfo],
         tolerance: CGFloat
     ) -> ScreenInfo? {
-        let isUnknownDisplay = search.displayID == search.unknownDisplayID
-        // Phase 1: displayID 完全一致（unknownDisplayID でない場合のみ）
-        if !isUnknownDisplay, let match = availableScreens.first(where: { $0.displayID == search.displayID }) {
-            return match
+        if search.displayID != search.unknownDisplayID {
+            return findTargetScreen(
+                savedDisplayID: search.displayID, savedScreenFrame: search.savedScreenFrame,
+                availableScreens: availableScreens, tolerance: tolerance
+            )
         }
-        // Phase 2: ジオメトリベースのフォールバック
+        // ID がない場合、元の位置が画面端にわずかに重なるだけでは復元しない。
+        let frames = availableScreens.map(\.frame)
+        guard isVisible(search.originalRect, in: frames) else { return nil }
         if let savedFrame = search.savedScreenFrame,
            let match = availableScreens.first(where: { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }) {
             return match
         }
-        // Phase 3: 元の位置と最も重なるスクリーン（displayID が不明な場合のみ）
-        guard isUnknownDisplay,
-              let index = indexOfLargestOverlap(for: search.originalRect, in: availableScreens.map(\.frame))
-        else { return nil }
+        guard let index = indexOfLargestOverlap(for: search.originalRect, in: frames) else { return nil }
         return availableScreens[index]
     }
 }

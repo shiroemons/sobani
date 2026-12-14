@@ -457,7 +457,9 @@ extension DisplayAnchorRestorationTests {
             windowId: 145, originalState: state, displayID: AppConstants.unknownDisplayID
         )
         #expect(manager.restorableEntries(screens: [Self.normalScreens[0]]).isEmpty)
-        #expect(manager.restorableEntries(screens: Self.normalScreens).map(\.windowId) == [145])
+        let matches = manager.restorableEntries(screens: Self.normalScreens)
+        #expect(matches.map { $0.entry.windowId } == [145])
+        #expect(matches.first?.screen.displayUUID == Self.portraitAnchor.displayUUID)
         #expect(manager.isPending(windowId: 145))
         #expect(!manager.isPending(windowId: 1))
     }

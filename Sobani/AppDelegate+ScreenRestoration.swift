@@ -256,11 +256,11 @@ extension AppDelegate {
 
         for imageWindow in zOrderedWindows {
             let windowId = imageWindow.windowId
-            guard wakeContext.states[windowId] != nil,
+            guard let state = wakeContext.states[windowId],
                   let savedOrigin = wakeContext.windowOrigins[windowId] else { continue }
 
             let savedDisplayID = wakeContext.displayIDs[windowId]
-            let savedDisplayUUID = wakeContext.states[windowId]?.displayAnchor?.displayUUID
+            let savedDisplayUUID = state.displayAnchor?.displayUUID
             guard let screen = findWakeTargetScreen(
                 displayID: savedDisplayID, displayUUID: savedDisplayUUID, screens: screens
             ) else {
@@ -401,48 +401,32 @@ extension AppDelegate {
     }
 
     private func restorePendingWindows(screens: [ScreenInfo]) {
-        for entry in screenRestorationManager.restorableEntries(screens: screens) {
-            guard let imageWindow = zOrderedWindows.first(where: { $0.windowId == entry.windowId })
-            else {
-                screenRestorationManager.removePending(windowId: entry.windowId)
-                continue
+        let matches = screenRestorationManager.restorableEntries(screens: screens)
+        guard !matches.isEmpty else { return }
+        let windows = Dictionary(zOrderedWindows.lazy.map { ($0.windowId, $0) }, uniquingKeysWith: { first, _ in first })
+        for (entry, screen) in matches {
+            guard let imageWindow = windows[entry.windowId] else { continue }
+            let state = entry.originalState.forDisplayedImage(named: imageWindow.displayName)
+            let restored = state.restoredImageOrigin(
+                from: state.displayAnchor?.screenFrame ?? entry.preSleepScreenFrame, to: screen, screens: screens
+            )
+            imageWindow.setImageOrigin(restored)
+            guard PositionLogger.shared.isEnabled else { continue }
+            var context = ["originalOrigin": "\(state.originX),\(state.originY)"]
+            if let anchor = state.displayAnchor {
+                context["displayUUID"] = anchor.displayUUID
+            } else {
+                context["restoredOrigin"] = NSStringFromPoint(restored)
+                context["imageSize"] = NSStringFromSize(state.frame.size)
+                context["screenFrame"] = NSStringFromRect(screen.frame)
             }
-            // アンカー（ディスプレイ UUID）があればディスプレイ基準の相対位置で復元する
-            if imageWindow.reapplyAnchoredPosition(of: entry.originalState, screens: screens) {
-                if PositionLogger.shared.isEnabled {
-                    PositionLogger.shared.log(
-                        event: "pending.phase2.anchor",
-                        windows: [PositionLogger.shared.windowSnapshot(from: imageWindow, screens: screens)],
-                        context: [
-                            "originalOrigin": "\(entry.originalState.originX),\(entry.originalState.originY)",
-                            "displayUUID": entry.originalState.displayAnchor?.displayUUID ?? "",
-                        ]
-                    )
-                }
-                screenRestorationManager.removePending(windowId: entry.windowId)
-                continue
-            }
-            // 対象モニタが見つかったら、切断前のスクリーン基準の相対位置で復元する（見えない場合だけクランプ）。
-            if let screen = findPendingTargetScreen(for: entry, screens: screens) {
-                let restored = entry.originalState.restoredImageOrigin(
-                    from: entry.preSleepScreenFrame, to: screen, screens: screens
-                )
-                imageWindow.setImageOrigin(restored)
-                if PositionLogger.shared.isEnabled {
-                    PositionLogger.shared.log(
-                        event: "pending.phase2",
-                        windows: [PositionLogger.shared.windowSnapshot(from: imageWindow, screens: screens)],
-                        context: [
-                            "originalOrigin": "\(entry.originalState.originX),\(entry.originalState.originY)",
-                            "restoredOrigin": "\(NSStringFromPoint(restored))",
-                            "imageSize": "\(NSStringFromSize(entry.originalState.frame.size))",
-                            "screenFrame": "\(NSStringFromRect(screen.frame))",
-                        ]
-                    )
-                }
-            }
-            screenRestorationManager.removePending(windowId: entry.windowId)
+            PositionLogger.shared.log(
+                event: state.displayAnchor == nil ? "pending.phase2" : "pending.phase2.anchor",
+                windows: [PositionLogger.shared.windowSnapshot(from: imageWindow, screens: screens)],
+                context: context
+            )
         }
+        screenRestorationManager.removePending(windowIds: Set(matches.lazy.map { $0.entry.windowId }))
     }
 
     /// ユーザー（または調整パネル等の UI 操作）でウィンドウの位置・大きさが変わったことを示すトリガー。
@@ -540,21 +524,6 @@ extension AppDelegate {
             savedDisplayID: displayID,
             savedDisplayUUID: displayUUID,
             savedScreenFrame: wakeContext.screenFrames[displayID],
-            availableScreens: screens,
-            tolerance: AppConstants.screenMatchTolerance
-        )
-    }
-
-    /// ペンディング復元時のモニタ検索: ① displayID 完全一致 → ② ジオメトリ一致 → ③ 元の位置と最も重なるスクリーン
-    private func findPendingTargetScreen(for entry: PendingRestoration, screens: [ScreenInfo]) -> ScreenInfo? {
-        let search = ScreenRestorationUtils.PendingScreenSearch(
-            displayID: entry.displayID,
-            savedScreenFrame: entry.preSleepScreenFrame,
-            originalRect: entry.originalState.displayFrame,
-            unknownDisplayID: AppConstants.unknownDisplayID
-        )
-        return ScreenRestorationUtils.findTargetScreenForPending(
-            search,
             availableScreens: screens,
             tolerance: AppConstants.screenMatchTolerance
         )

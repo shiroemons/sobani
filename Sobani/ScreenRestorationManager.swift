@@ -119,6 +119,10 @@ final class ScreenRestorationManager {
         pendingRestorations.removeAll { $0.windowId == windowId }
     }
 
+    func removePending(windowIds: Set<Int>) {
+        pendingRestorations.removeAll { windowIds.contains($0.windowId) }
+    }
+
     func clearAllPending() {
         pendingRestorations.removeAll()
         expirySuspendedAt = nil
@@ -152,26 +156,21 @@ final class ScreenRestorationManager {
     }
 
     /// 期限切れを除去したうえで、指定のスクリーン構成で元の位置へ復元できるエントリを返す。
-    func restorableEntries(screens: [ScreenInfo]) -> [PendingRestoration] {
+    func restorableEntries(screens: [ScreenInfo]) -> [(entry: PendingRestoration, screen: ScreenInfo)] {
         purgeExpired()
-        return pendingRestorations.filter { entry in
-            // アンカー（再起動をまたいで不変な UUID）があれば最優先で判定する
-            if let uuid = entry.originalState.displayAnchor?.displayUUID {
-                return screens.contains { $0.displayUUID == uuid }
+        return pendingRestorations.compactMap { entry in
+            let state = entry.originalState
+            // アンカーがあるときは、同じ位置に接続された別のモニターでは復元しない。
+            if let uuid = state.displayAnchor?.displayUUID {
+                return screens.first { $0.displayUUID == uuid }.map { (entry, $0) }
             }
-            if entry.displayID != AppConstants.unknownDisplayID {
-                let matchByID = screens.contains { $0.displayID == entry.displayID }
-                if matchByID { return true }
-                if let savedFrame = entry.preSleepScreenFrame {
-                    let tol = AppConstants.screenMatchTolerance
-                    return screens.contains {
-                        ScreenRestorationUtils.isFrameMatch($0.frame, savedFrame, tolerance: tol)
-                    }
-                }
-                return false
-            } else {
-                return entry.originalState.isPositionVisible(on: screens)
-            }
+            let search = ScreenRestorationUtils.PendingScreenSearch(
+                displayID: entry.displayID, savedScreenFrame: entry.preSleepScreenFrame,
+                originalRect: state.displayFrame, unknownDisplayID: AppConstants.unknownDisplayID
+            )
+            return ScreenRestorationUtils.findTargetScreenForPending(
+                search, availableScreens: screens, tolerance: AppConstants.screenMatchTolerance
+            ).map { (entry, $0) }
         }
     }
 

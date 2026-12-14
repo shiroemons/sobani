@@ -176,6 +176,18 @@ import Testing
 
     // MARK: - Persistence
 
+    @Test func pendingTargetsRespectVisibilityAndMatchReconnectedScreenByFrame() {
+        let screens = Self.singleScreen
+        manager.addPending(windowId: 1, originalState: makeState(originX: 1919), displayID: 0)
+        manager.addPending(windowId: 2, originalState: makeState(windowId: 2), displayID: 42, preSleepScreenFrame: screens[0].frame)
+        manager.addPending(windowId: 3, originalState: makeState(windowId: 3), displayID: 0)
+        let matches = manager.restorableEntries(screens: screens)
+        #expect(matches.map { $0.entry.windowId } == [2, 3])
+        #expect(matches.map { $0.screen.displayID } == [1, 1])
+        manager.removePending(windowIds: [2, 3])
+        #expect(manager.pendingRestorations.map(\.windowId) == [1])
+    }
+
     @Test func expiredWhileClosedDoesNotQueueMissingDisplayAgain() {
         let start = Date()
         manager.currentDate = { start }
