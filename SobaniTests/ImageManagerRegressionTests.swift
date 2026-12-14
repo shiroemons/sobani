@@ -159,6 +159,33 @@ import UniformTypeIdentifiers
         return try #require(rep.representation(using: .png, properties: [:]))
     }
 
+    @Test func registeredPreviewsRespectVisibilitySizeAndFileReplacement() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let data = try createPNGData(width: 600, height: 300)
+        let name = try #require(imageManager.registerPNGData(data, name: "preview.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        func load(_ size: CGFloat = AppConstants.managementPreviewMaxHeight) -> NSImage? {
+            model.registeredImagePreview(name: name, maxPixelSize: size, in: imageManager)
+        }
+        #expect(load() == nil)
+        model.setPanelVisible(true)
+        #expect(load(CroppedImageHelper.compactPixelSize)?.size == NSSize(width: 96, height: 48))
+        let preview = try #require(load())
+        #expect(preview.size == NSSize(width: 300, height: 150))
+        #expect(load() === preview)
+        model.setPanelVisible(false)
+        #expect(load() == nil)
+
+        let modified = try #require(ImageManager.ImageFile(url: url)).modified
+        try createPNGData(width: 300, height: 600).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let updated = try #require(load())
+        #expect(updated.size == NSSize(width: 150, height: 300))
+    }
+
     /// 縦横・総ピクセル数の上限判定を検証
     @Test func isAcceptableImageSizeBoundaries() {
         let maxSide = AppConstants.maxImagePixelDimension

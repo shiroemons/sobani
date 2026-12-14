@@ -69,7 +69,7 @@ struct RegisteredImagesView: View {
             ForEach(viewModel.registeredImageNames, id: \.self) { name in
                 ImageListRow(
                     name: name,
-                    thumbnail: viewModel.registeredImagePreview(name: name),
+                    thumbnail: viewModel.registeredImagePreview(name: name, maxPixelSize: CroppedImageHelper.compactPixelSize),
                     windowCount: viewModel.windowCountUsingImage(named: name)
                 )
                 .tag(name)

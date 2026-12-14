@@ -66,7 +66,13 @@ extension ManagementPanelViewModel {
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
-        ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
+        registeredImagePreview(name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight)
+    }
+
+    func registeredImagePreview(name: String, maxPixelSize: CGFloat, in manager: ImageManager = .shared) -> NSImage? {
+        // パネルを隠している間も一覧の選択は保ち、画像への参照だけを外す。
+        guard isPanelVisible else { return nil }
+        return manager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
     }
 
     func removeRegisteredImage(named name: String) {
