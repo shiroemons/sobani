@@ -126,7 +126,7 @@ struct WindowState: Codable, Equatable, Sendable {
         let migratedAngle = Self.migratedRotationAngle(
             storedAngle, isFlipped: isFlippedHorizontally, transformVersion: storedVersion
         )
-        rotationAngle = migratedAngle.isFinite ? migratedAngle : 0
+        rotationAngle = GeometryUtils.normalizeAngle(migratedAngle)
         let rawOpacity = try container.decodeIfPresent(CGFloat.self, forKey: .opacityLevel) ?? 1.0
         opacityLevel = Self.sanitizedOpacity(rawOpacity)
         windowId = try container.decodeIfPresent(Int.self, forKey: .windowId) ?? 0
@@ -319,7 +319,7 @@ extension WindowState {
         return min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
     }
 
-    private static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
+    static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
         guard value.isFinite else { return nil }
         return min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
     }
@@ -469,7 +469,7 @@ extension ImageWindow {
         let matchesImage = displayName == adjusted.imageName
         imageView.isFlippedHorizontally = matchesImage && adjusted.isFlippedHorizontally
         imageView.rotationAngle = matchesImage ? adjusted.rotationAngle : 0
-        imageView.opacityLevel = min(max(adjusted.opacityLevel, AppConstants.opacityMin), AppConstants.opacityMax)
+        applyOpacity(adjusted.opacityLevel)
         if matchesImage, let crop = adjusted.cropRect {
             imageView.applyCrop(crop)
         } else {

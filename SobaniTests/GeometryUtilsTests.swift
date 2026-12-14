@@ -4,6 +4,13 @@ import Testing
 
 /// 回転バウンディングボックス計算と角度正規化の正確性を検証するテスト
 @Suite @MainActor struct GeometryUtilsTests {
+    @Test func normalizeAngleCanonicalZero() {
+        for angle in [CGFloat.nan, .infinity, -360, -.leastNonzeroMagnitude] {
+            let normalized = GeometryUtils.normalizeAngle(angle)
+            #expect(normalized == 0)
+            #expect(normalized.sign == .plus)
+        }
+    }
 
     // MARK: - rotatedBoundingBox Parameterized Tests
 

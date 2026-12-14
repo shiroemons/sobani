@@ -14,6 +14,8 @@ struct MenuStateUtilsTests {
     @Test("hasRotation: すべてゼロ")
     func hasRotationAllZero() {
         #expect(!MenuStateUtils.hasRotation(angles: [0, 0, 0]))
+        #expect(!MenuStateUtils.hasRotation(angles: [359.999, 720, -.infinity, .nan]))
+        #expect(!MenuStateUtils.isRotationResetEnabled(angle: -360.001))
     }
 
     @Test("hasRotation: tolerance以下")

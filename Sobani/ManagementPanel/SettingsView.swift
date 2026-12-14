@@ -56,7 +56,7 @@ struct SettingsView: View {
         let snapEnabled = SnapSettings.isEnabled
         if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
         let savedGhostAlpha = GhostModeSettings.globalAlpha
-        if abs(ghostAlpha - savedGhostAlpha) >= AppConstants.floatingPointTolerance {
+        if ghostAlpha != savedGhostAlpha {
             ghostAlpha = savedGhostAlpha
         }
         let savedTheme = AppThemeSettings.currentTheme
@@ -114,9 +114,7 @@ struct SettingsView: View {
                     valueFont: .body.monospaced()
                 )
                 .onChange(of: ghostAlpha) {
-                    guard abs(ghostAlpha - GhostModeSettings.globalAlpha) >= AppConstants.floatingPointTolerance else {
-                        return
-                    }
+                    guard ghostAlpha != GhostModeSettings.globalAlpha else { return }
                     viewModel.applyGlobalGhostAlpha(ghostAlpha)
                 }
             }

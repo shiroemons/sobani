@@ -363,11 +363,13 @@ enum GhostModeSettings {
                 return AppConstants.ghostModeAlphaDefault
             }
             let value = UserDefaults.standard.double(forKey: AppConstants.ghostModeAlphaKey)
+            guard value.isFinite else { return AppConstants.ghostModeAlphaDefault }
             return CGFloat(
                 max(AppConstants.ghostModeAlphaMin, min(AppConstants.ghostModeAlphaMax, value))
             )
         }
         set {
+            guard newValue.isFinite else { return }
             let clamped = max(
                 AppConstants.ghostModeAlphaMin,
                 min(AppConstants.ghostModeAlphaMax, newValue)
@@ -387,7 +389,7 @@ extension NSAppearance {
 enum GeometryUtils {
     /// 回転後のバウンディングボックスサイズを計算
     static func rotatedBoundingBox(width: CGFloat, height: CGFloat, angleDegrees: CGFloat) -> NSSize {
-        let radians = angleDegrees * .pi / 180
+        let radians = normalizeAngle(angleDegrees) * .pi / 180
         let bbWidth = abs(width * cos(radians)) + abs(height * sin(radians))
         let bbHeight = abs(width * sin(radians)) + abs(height * cos(radians))
         return NSSize(width: bbWidth, height: bbHeight)
@@ -395,9 +397,10 @@ enum GeometryUtils {
 
     /// 角度を 0..<360 の範囲に正規化
     static func normalizeAngle(_ angle: CGFloat) -> CGFloat {
+        guard angle.isFinite else { return 0 }
         var result = angle.truncatingRemainder(dividingBy: 360)
         if result < 0 { result += 360 }
-        return result
+        return result == 0 || result == 360 ? 0 : result
     }
 
     /// 値が実質的にゼロかどうかを判定

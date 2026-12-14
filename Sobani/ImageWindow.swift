@@ -231,8 +231,9 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     @objc func resetOpacity() { applyOpacity(1.0) }
 
     func applyOpacity(_ opacity: CGFloat) {
+        guard opacity.isFinite else { return }
         let clamped = min(max(opacity, AppConstants.opacityMin), AppConstants.opacityMax)
-        guard !GeometryUtils.isApproximatelyEqual(clamped, imageView.opacityLevel) else { return }
+        guard clamped != imageView.opacityLevel else { return }
         imageView.opacityLevel = clamped
         notifyStateDidChange(.opacity)
     }
@@ -240,9 +241,10 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     func applyRotation(_ angle: CGFloat) {
         // NaN/無限大はフレームや CALayer を壊し、JSON 保存も失敗させるため無視する
         guard angle.isFinite else { return }
-        imageView.rotationAngle = angle
+        let normalized = GeometryUtils.normalizeAngle(angle)
+        imageView.rotationAngle = normalized
         adjustWindowForRotation()
-        adjustmentPanelController?.updateAngle(angle)
+        adjustmentPanelController?.updateAngle(normalized)
         notifyStateDidChange(.rotation)
     }
 
@@ -406,8 +408,10 @@ extension ImageWindow {
     }
 
     func setCustomGhostAlpha(_ alpha: CGFloat?) {
-        guard !Self.isApproximatelyEqual(alpha, customGhostAlpha) else { return }
-        customGhostAlpha = alpha
+        guard alpha?.isFinite != false else { return }
+        let clamped = alpha.flatMap(WindowState.sanitizedGhostAlpha)
+        guard clamped != customGhostAlpha else { return }
+        customGhostAlpha = clamped
         if isGhostMode {
             refreshImageAlpha()
         }

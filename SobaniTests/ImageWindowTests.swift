@@ -183,15 +183,21 @@ struct ImageWindowTests {
         #expect(result == nil)
     }
 
-    // MARK: - isApproximatelyEqual (Optional) Tests
+    @Test func overflowingHeightClampsInZoomDirection() {
+        #expect(ImageWindow.clampedImageSize(height: .infinity, aspectRatio: 1).height == AppConstants.maxImageHeight)
+        #expect(ImageWindow.clampedImageSize(height: .nan, aspectRatio: 1).height == AppConstants.minImageHeight)
+    }
 
-    @Test("省略可能な値の比較: 両方 nil・誤差内は等しく、片方 nil・誤差超えは異なる")
-    func optionalApproximatelyEqual() {
-        #expect(ImageWindow.isApproximatelyEqual(nil, nil))
-        #expect(ImageWindow.isApproximatelyEqual(0.3, 0.3 + AppConstants.floatingPointTolerance / 2))
-        #expect(!ImageWindow.isApproximatelyEqual(0.3, nil))
-        #expect(!ImageWindow.isApproximatelyEqual(nil, 0.3))
-        #expect(!ImageWindow.isApproximatelyEqual(0.3, 0.5))
+    @Test @MainActor func opacityChangesPreserveSingleStepsAndRejectNonFiniteValues() {
+        let window = ImageWindow(image: NSImage(size: NSSize(width: 10, height: 10)))
+        window.applyOpacity(0.3)
+        window.applyOpacity(0.29)
+        window.applyOpacity(.nan)
+        window.setCustomGhostAlpha(0.3)
+        window.setCustomGhostAlpha(0.29)
+        window.setCustomGhostAlpha(.infinity)
+        #expect(window.imageView.opacityLevel == 0.29)
+        #expect(window.customGhostAlpha == 0.29)
     }
 
     // MARK: - formatLocalizedDisplayName Tests
