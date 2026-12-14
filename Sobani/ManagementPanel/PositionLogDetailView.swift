@@ -125,10 +125,11 @@ struct PositionLogDetailView: View {
     }
 
     private func windowDescription(for win: PositionLogger.WindowSnapshot) -> String {
+        let fmt = { FormatUtils.integerString($0, rule: .towardZero) }
         var desc = "#\(win.windowId)"
-            + " frame={\(Int(win.originX)),\(Int(win.originY))"
-            + " \(Int(win.width))×\(Int(win.height))}"
-            + " image=\(Int(win.imageWidth))×\(Int(win.imageHeight))"
+            + " frame={\(fmt(win.originX)),\(fmt(win.originY))"
+            + " \(fmt(win.width))×\(fmt(win.height))}"
+            + " image=\(fmt(win.imageWidth))×\(fmt(win.imageHeight))"
         if let displayID = win.displayID {
             desc += " display=\(displayID)"
         }
@@ -137,6 +138,7 @@ struct PositionLogDetailView: View {
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         return formatter
     }()
@@ -170,9 +172,13 @@ struct ScreensTable: View {
                 GridRow {
                     Text("\(screen.displayID)")
                         .frame(width: 90, alignment: .leading)
-                    Text("\(Int(screen.originX)), \(Int(screen.originY))")
+                    let originX = FormatUtils.integerString(screen.originX, rule: .towardZero)
+                    let originY = FormatUtils.integerString(screen.originY, rule: .towardZero)
+                    let width = FormatUtils.integerString(screen.width, rule: .towardZero)
+                    let height = FormatUtils.integerString(screen.height, rule: .towardZero)
+                    Text("\(originX), \(originY)")
                         .frame(width: 110, alignment: .leading)
-                    Text("\(Int(screen.width)) × \(Int(screen.height))")
+                    Text("\(width) × \(height)")
                         .frame(width: 110, alignment: .leading)
                     Text(screen.isMain ? "●" : "")
                         .frame(width: 40, alignment: .leading)

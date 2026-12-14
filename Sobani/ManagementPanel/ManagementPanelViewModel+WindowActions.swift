@@ -91,7 +91,7 @@ extension ManagementPanelViewModel {
     }
 
     func removeRegisteredImage(named name: String) {
-        ImageManager.shared.removeRegisteredImage(named: name)
+        guard ImageManager.shared.removeRegisteredImage(named: name) else { return }
         // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
         // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
         appDelegate?.imageWindowDidDeleteImage(named: name)

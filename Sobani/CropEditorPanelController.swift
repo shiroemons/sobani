@@ -120,7 +120,7 @@ final class CropEditorPanelController: NSObject {
             defer: false
         )
         newPanel.title = L("crop_editor.title")
-        newPanel.level = .floating
+        newPanel.level = .modalPanel
         newPanel.titlebarAppearsTransparent = true
         newPanel.backgroundColor = Self.toolbarBackgroundNSColor()
         newPanel.configureForFloating()

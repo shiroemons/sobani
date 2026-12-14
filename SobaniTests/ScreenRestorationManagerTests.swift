@@ -324,4 +324,28 @@ import Testing
         #expect(loader.pendingRestorations.count == 1)
         #expect(loader.pendingRestorations[0].preSleepScreenFrame == nil)
     }
+
+    /// suspendExpiry中はスリープ経過でpurgeExpiredが誤破棄しないことを検証
+    @Test func suspendExpiryProtectsFromPurgeBeforeResume() {
+        let baseDate = Date()
+        let sut = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
+        sut.currentDate = { baseDate }
+
+        sut.addPending(windowId: 1, originalState: makeState(windowId: 1), displayID: 10)
+        sut.currentDate = { baseDate.addingTimeInterval(100) }
+        sut.suspendExpiry()
+
+        // 500秒スリープ後に resumeExpiry より先に purgeExpired が走っても期限切れにしない
+        let wakeDate = baseDate.addingTimeInterval(600)
+        sut.currentDate = { wakeDate }
+        sut.purgeExpired()
+        #expect(sut.pendingRestorations.count == 1)
+
+        // スリープ中に新規追加されたエントリは resumeExpiry で未来時刻にシフトされない
+        sut.addPending(windowId: 2, originalState: makeState(windowId: 2), displayID: 20)
+        sut.resumeExpiry()
+        #expect(sut.pendingRestorations.count == 2)
+        let entry2 = sut.pendingRestorations.first { $0.windowId == 2 }
+        #expect(entry2?.createdAt == wakeDate)
+    }
 }

@@ -455,7 +455,51 @@ import Testing
 
     /// supportedExtensionsが全サポート形式を含むことを検証
     @Test func supportedExtensions_containsAllFormats() {
-        let expected = Set(["png", "jpg", "jpeg", "gif", "tiff", "heic"])
+        let expected = Set(["png", "jpg", "jpeg", "gif", "tif", "tiff", "heic"])
         #expect(Set(ImageManager.supportedExtensions) == expected)
+    }
+}
+
+extension ImageManagerTests {
+    /// 250バイト近い同名PNGを複数回登録しても255バイト制限を超えず保存できることを検証
+    @Test func registerPNGData_LongDuplicateNameStaysWithinByteLimit() throws {
+        let pngData = try createMinimalPNGData()
+        let longBase = String(repeating: "あ", count: 90)
+        let first = try #require(imageManager.registerPNGData(pngData, name: "\(longBase).png"))
+        let second = try #require(imageManager.registerPNGData(pngData, name: "\(longBase).png"))
+        #expect(first != second)
+        #expect(first.utf8.count <= 255)
+        #expect(second.utf8.count <= 255)
+    }
+
+    /// removeRegisteredImage が存在しないファイルで false、存在するファイルで true を返すことを検証
+    @Test func removeRegisteredImage_ReturnsSuccessBool() throws {
+        let pngData = try createMinimalPNGData()
+        let saved = try #require(imageManager.registerPNGData(pngData, name: "removable.png"))
+        #expect(imageManager.removeRegisteredImage(named: saved) == true)
+        #expect(imageManager.removeRegisteredImage(named: saved) == false)
+    }
+
+    /// registeredImageNames が隠しファイル（._*）とディレクトリを除外することを検証
+    @Test func registeredImageNames_ExcludesHiddenFilesAndDirectories() throws {
+        let imagesDir = tempDirectory.appendingPathComponent("images")
+        try FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+        try createTestImageFile(named: "valid.png", in: imagesDir)
+        try createTestImageFile(named: "._appledouble.png", in: imagesDir)
+        try FileManager.default.createDirectory(
+            at: imagesDir.appendingPathComponent("folder.png"),
+            withIntermediateDirectories: true
+        )
+        #expect(imageManager.registeredImageNames() == ["valid.png"])
+    }
+
+    private func createMinimalPNGData() throws -> Data {
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        return try #require(rep.representation(using: .png, properties: [:]))
     }
 }

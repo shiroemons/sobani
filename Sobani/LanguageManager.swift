@@ -37,6 +37,7 @@ final class LanguageManager {
     static let shared = LanguageManager()
 
     private let defaults: UserDefaults
+    private let updatesSharedBundle: Bool
     private(set) var currentBundle: Bundle?
 
     var currentLanguage: Language {
@@ -61,8 +62,10 @@ final class LanguageManager {
     }
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(defaults: UserDefaults = .standard) {
+    /// `updatesSharedBundle` を `false` にするとプロセス全体の `sharedLocalizationBundle` を書き換えない。
+    init(defaults: UserDefaults = .standard, updatesSharedBundle: Bool = true) {
         self.defaults = defaults
+        self.updatesSharedBundle = updatesSharedBundle
         // Restore AppleLanguages from saved preference on launch
         // This must happen before any UI is loaded so system strings respect the language
         if let raw = defaults.string(forKey: AppConstants.appLanguageKey),
@@ -81,9 +84,21 @@ final class LanguageManager {
         let language = currentLanguage
         let langCode: String
         if language == .system {
-            // アプリがサポートする言語とシステム設定を突き合わせて検出
-            langCode = Bundle.main.preferredLocalizations
-                .first { Self.supportedLangCodes.contains($0) }
+            // 起動時に上書きされた Bundle.main.preferredLocalizations のキャッシュを避け、
+            // OS のグローバル言語設定から優先言語を解決する
+            let systemPreferences = UserDefaults.standard.persistentDomain(
+                forName: UserDefaults.globalDomain
+            )?[AppConstants.appleLanguagesKey] as? [String]
+            let resolved: [String]
+            if let systemPreferences, !systemPreferences.isEmpty {
+                resolved = Bundle.preferredLocalizations(
+                    from: Array(Self.supportedLangCodes),
+                    forPreferences: systemPreferences
+                )
+            } else {
+                resolved = Bundle.main.preferredLocalizations
+            }
+            langCode = resolved.first { Self.supportedLangCodes.contains($0) }
                 ?? Self.defaultLangCode
         } else {
             langCode = language.rawValue
@@ -92,10 +107,14 @@ final class LanguageManager {
         if let path = Bundle.main.path(forResource: langCode, ofType: "lproj"),
            let bundle = Bundle(path: path) {
             currentBundle = bundle
-            sharedLocalizationBundle = bundle
+            if updatesSharedBundle {
+                sharedLocalizationBundle = bundle
+            }
         } else {
             currentBundle = nil
-            sharedLocalizationBundle = nil
+            if updatesSharedBundle {
+                sharedLocalizationBundle = nil
+            }
         }
     }
 }

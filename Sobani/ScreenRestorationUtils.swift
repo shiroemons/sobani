@@ -136,13 +136,19 @@ enum ScreenRestorationUtils {
             && abs(frameA.size.height - frameB.size.height) <= tolerance
     }
 
-    /// Wake 復元時のモニタ検索: ① displayID 完全一致 → ② ジオメトリ一致
+    /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致
     static func findTargetScreen(
         savedDisplayID: CGDirectDisplayID,
+        savedDisplayUUID: String? = nil,
         savedScreenFrame: NSRect?,
         availableScreens: [ScreenInfo],
         tolerance: CGFloat
     ) -> ScreenInfo? {
+        // Phase 0: displayUUID 一致（スリープ復帰で displayID や配置が変わっても同一モニタを特定できる）
+        if let savedDisplayUUID,
+           let match = availableScreens.first(where: { $0.displayUUID == savedDisplayUUID }) {
+            return match
+        }
         // Phase 1: displayID 完全一致
         if let match = availableScreens.first(where: { $0.displayID == savedDisplayID }) {
             return match

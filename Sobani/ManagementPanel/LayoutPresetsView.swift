@@ -323,7 +323,7 @@ extension LayoutPresetsView {
                             .truncationMode(.tail)
                         Text(
                             "\(FormatUtils.formatDimensions(width: state.width, height: state.height))"
-                            + " ・ (\(Int(state.originX)), \(Int(state.originY)))"
+                            + " · (\(FormatUtils.integerString(state.originX)), \(FormatUtils.integerString(state.originY)))"
                         )
                             .font(.caption)
                             .foregroundStyle(.secondary)

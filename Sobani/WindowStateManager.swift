@@ -112,23 +112,31 @@ struct WindowState: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         imageName = try container.decode(String.self, forKey: .imageName)
-        originX = try container.decode(CGFloat.self, forKey: .originX)
-        originY = try container.decode(CGFloat.self, forKey: .originY)
-        width = try container.decode(CGFloat.self, forKey: .width)
-        height = try container.decode(CGFloat.self, forKey: .height)
+        let rawOriginX = try container.decode(CGFloat.self, forKey: .originX)
+        let rawOriginY = try container.decode(CGFloat.self, forKey: .originY)
+        let rawWidth = try container.decode(CGFloat.self, forKey: .width)
+        let rawHeight = try container.decode(CGFloat.self, forKey: .height)
+        originX = rawOriginX.isFinite ? rawOriginX : 0
+        originY = rawOriginY.isFinite ? rawOriginY : 0
+        width = Self.sanitizedLength(rawWidth)
+        height = Self.sanitizedLength(rawHeight)
         isFlippedHorizontally = try container.decode(Bool.self, forKey: .isFlippedHorizontally)
         let storedAngle = try container.decodeIfPresent(CGFloat.self, forKey: .rotationAngle) ?? 0
         let storedVersion = try container.decodeIfPresent(Int.self, forKey: .transformVersion)
-        rotationAngle = Self.migratedRotationAngle(
+        let migratedAngle = Self.migratedRotationAngle(
             storedAngle, isFlipped: isFlippedHorizontally, transformVersion: storedVersion
         )
-        opacityLevel = try container.decodeIfPresent(CGFloat.self, forKey: .opacityLevel) ?? 1.0
+        rotationAngle = migratedAngle.isFinite ? migratedAngle : 0
+        let rawOpacity = try container.decodeIfPresent(CGFloat.self, forKey: .opacityLevel) ?? 1.0
+        opacityLevel = Self.sanitizedOpacity(rawOpacity)
         windowId = try container.decodeIfPresent(Int.self, forKey: .windowId) ?? 0
         cropRect = try container.decodeIfPresent(CropRect.self, forKey: .cropRect)
         isGhostMode = try container.decodeIfPresent(Bool.self, forKey: .isGhostMode) ?? false
-        customGhostAlpha = try container.decodeIfPresent(CGFloat.self, forKey: .customGhostAlpha)
+        let rawGhostAlpha = try container.decodeIfPresent(CGFloat.self, forKey: .customGhostAlpha)
+        customGhostAlpha = rawGhostAlpha.flatMap(Self.sanitizedGhostAlpha)
         isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
-        displayAnchor = try container.decodeIfPresent(DisplayAnchor.self, forKey: .displayAnchor)
+        let rawAnchor = try container.decodeIfPresent(DisplayAnchor.self, forKey: .displayAnchor)
+        displayAnchor = rawAnchor.flatMap { $0.hasFiniteValues ? $0 : nil }
         // transformVersion はデコード後も常に現行バージョン（移行済みの値として扱う）
     }
 
@@ -269,7 +277,7 @@ extension WindowState {
             windowId: windowId,
             cropRect: cropRect?.sanitized(),
             isGhostMode: isGhostMode,
-            customGhostAlpha: customGhostAlpha.flatMap { $0.isFinite ? $0 : nil },
+            customGhostAlpha: customGhostAlpha.flatMap(Self.sanitizedGhostAlpha),
             isHidden: isHidden,
             displayAnchor: displayAnchor.flatMap { $0.hasFiniteValues ? $0 : nil }
         )
@@ -287,12 +295,18 @@ extension WindowState {
     }
 
     private static func sanitizedLength(_ value: CGFloat) -> CGFloat {
-        value.isFinite && value > 0 ? value : AppConstants.defaultWindowHeight
+        guard value.isFinite, value > 0 else { return AppConstants.defaultWindowHeight }
+        return min(value, AppConstants.maxNumericInputMagnitude)
     }
 
     private static func sanitizedOpacity(_ value: CGFloat) -> CGFloat {
         guard value.isFinite else { return AppConstants.opacityMax }
         return min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
+    }
+
+    private static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
+        guard value.isFinite else { return nil }
+        return min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
     }
 }
 
@@ -439,8 +453,13 @@ extension ImageWindow {
 
         imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
         imageView.rotationAngle = adjusted.rotationAngle
-        imageView.opacityLevel = adjusted.opacityLevel
+        imageView.opacityLevel = min(max(adjusted.opacityLevel, AppConstants.opacityMin), AppConstants.opacityMax)
         imageView.cropRect = adjusted.cropRect
+
+        // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
+        if !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
+            adjustWindowForRotation()
+        }
 
         // AppKit resets the backing layer's affineTransform during
         // the initial window display cycle. Defer re-application
@@ -449,9 +468,6 @@ extension ImageWindow {
             || !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
             DispatchQueue.main.async { @Sendable [weak self] in
                 MainActor.assumeIsolated {
-                    if !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
-                        self?.adjustWindowForRotation()
-                    }
                     self?.imageView.needsLayout = true
                     self?.imageView.layoutSubtreeIfNeeded()
                 }

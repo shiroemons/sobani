@@ -60,6 +60,7 @@ struct WindowPositionEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.caption.monospaced())
                 .frame(maxWidth: 80)
+                .onSubmit { applyChanges() }
         }
     }
 
@@ -74,6 +75,8 @@ struct WindowPositionEditorView: View {
             origin: frame.origin,
             size: frame.size
         )
+        // クランプ等で結果が変わらず onChange(of: currentFields) が発火しない場合でも入力欄を実値に揃える
+        loadValues()
     }
 }
 

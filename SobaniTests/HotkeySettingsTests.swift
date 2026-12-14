@@ -264,9 +264,18 @@ import Testing
         #expect(HotkeySettings.keyCode(fromStored: "53", default: 4) == 4)
     }
 
-    /// 負数の修飾キーはデフォルトに戻り、未対応の修飾キーのビットは除去されることを検証
+    /// 負数・修飾キーなし・Shift単独はデフォルトに戻り、未対応の修飾キーのビットは除去されることを検証
     @Test func modifiersFromStoredValueIsSanitized() {
         #expect(HotkeySettings.modifiers(fromStored: -1, default: .option) == .option)
+        #expect(HotkeySettings.modifiers(fromStored: 0, default: .option) == .option)
+        #expect(
+            HotkeySettings.modifiers(fromStored: Int(NSEvent.ModifierFlags.shift.rawValue), default: .option)
+                == .option
+        )
+        #expect(
+            HotkeySettings.modifiers(fromStored: Int(NSEvent.ModifierFlags.capsLock.rawValue), default: .option)
+                == .option
+        )
         let polluted: NSEvent.ModifierFlags = [.option, .shift, .capsLock, .function, .numericPad]
         let result = HotkeySettings.modifiers(fromStored: Int(polluted.rawValue), default: .command)
         #expect(result == [.option, .shift])

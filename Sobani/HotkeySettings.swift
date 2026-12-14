@@ -65,7 +65,7 @@ enum HotkeySettings {
         return keyCode
     }
 
-    /// 保存値を修飾キーとして解釈する。負数は `fallback`、未対応の修飾キーのビットは除去する。
+    /// 保存値を修飾キーとして解釈する。負数・未対応ビットのみ・修飾キーなし・Shift 単独は `fallback`。
     static func modifiers(
         fromStored stored: Any?,
         default fallback: NSEvent.ModifierFlags
@@ -73,7 +73,11 @@ enum HotkeySettings {
         guard let raw = stored as? Int, let rawValue = UInt(exactly: raw) else {
             return fallback
         }
-        return NSEvent.ModifierFlags(rawValue: rawValue).intersection(supportedModifiers)
+        let filtered = NSEvent.ModifierFlags(rawValue: rawValue).intersection(supportedModifiers)
+        guard !filtered.subtracting(.shift).isEmpty else {
+            return fallback
+        }
+        return filtered
     }
 
     private static func storedKeyCode(forKey key: String, default fallback: UInt16) -> UInt16 {

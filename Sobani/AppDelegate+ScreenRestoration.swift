@@ -262,7 +262,10 @@ extension AppDelegate {
                   let savedOrigin = wakeContext.windowOrigins[windowId] else { continue }
 
             let savedDisplayID = wakeContext.displayIDs[windowId]
-            guard let screen = findWakeTargetScreen(displayID: savedDisplayID, screens: screens) else {
+            let savedDisplayUUID = wakeContext.states[windowId]?.displayAnchor?.displayUUID
+            guard let screen = findWakeTargetScreen(
+                displayID: savedDisplayID, displayUUID: savedDisplayUUID, screens: screens
+            ) else {
                 restoredAll = false
                 Self.screenRestorationLogger.error(
                     "restore #\(windowId, privacy: .public): screen not found (displayID=\(savedDisplayID ?? AppConstants.unknownDisplayID, privacy: .public))"
@@ -307,7 +310,11 @@ extension AppDelegate {
             let windowId = imageWindow.windowId
             let savedDisplayID = wakeContext.displayIDs[windowId]
             guard let savedState = wakeContext.states[windowId],
-                  findWakeTargetScreen(displayID: savedDisplayID, screens: screens) == nil else { continue }
+                  findWakeTargetScreen(
+                      displayID: savedDisplayID,
+                      displayUUID: savedState.displayAnchor?.displayUUID,
+                      screens: screens
+                  ) == nil else { continue }
 
             let screenFrame = savedDisplayID.flatMap { wakeContext.screenFrames[$0] }
             let adjusted = savedState.adjustedToVisibleArea(on: screens)
@@ -512,11 +519,23 @@ extension AppDelegate {
         return ctx
     }
 
-    /// Wake 復元時のモニタ検索: ① displayID 完全一致 → ② ジオメトリ一致
-    private func findWakeTargetScreen(displayID: CGDirectDisplayID?, screens: [ScreenInfo]) -> ScreenInfo? {
+    /// ウィンドウの全面置換（レイアウト適用・全ウィンドウ終了）時に進行中の Wake 復元を打ち切る。
+    func cancelWakeRestoration() {
+        screenChangeDebounceTimer?.invalidate()
+        screenChangeDebounceTimer = nil
+        wakeContext.clear()
+    }
+
+    /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致
+    private func findWakeTargetScreen(
+        displayID: CGDirectDisplayID?,
+        displayUUID: String?,
+        screens: [ScreenInfo]
+    ) -> ScreenInfo? {
         guard let displayID else { return nil }
         return ScreenRestorationUtils.findTargetScreen(
             savedDisplayID: displayID,
+            savedDisplayUUID: displayUUID,
             savedScreenFrame: wakeContext.screenFrames[displayID],
             availableScreens: screens,
             tolerance: AppConstants.screenMatchTolerance

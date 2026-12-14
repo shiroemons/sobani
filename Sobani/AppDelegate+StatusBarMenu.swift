@@ -42,7 +42,8 @@ extension AppDelegate {
         menu.addItem(buildNewWindowMenuItem(imageNames: imageNames))
 
         let ghostCount = zOrderedWindows.filter(\.isGhostMode).count
-        let hiddenCount = zOrderedWindows.filter(\.isHidden).count
+        // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
+        let hiddenCount = areWindowsHidden ? 0 : zOrderedWindows.filter(\.isHidden).count
         let countTitle = MenuStateUtils.formatWindowCountText(
             count: zOrderedWindows.count,
             isHidden: areWindowsHidden,
@@ -197,7 +198,9 @@ extension AppDelegate {
             info: (leftText: String, rightText: String)
         )
         let windowInfoList: [WindowInfo] = orderedWindows.enumerated().map { index, imageWindow in
-            let rawName = imageWindow.window.screen?.localizedName ?? ""
+            let screen = imageWindow.window.screen
+                ?? NSScreen.screen(containing: imageWindow.window.frame)
+            let rawName = screen?.localizedName ?? ""
             let info = MenuStateUtils.buildWindowInfoText(
                 index: index, displayName: imageWindow.localizedDisplayName,
                 windowId: imageWindow.windowId,
@@ -408,15 +411,18 @@ extension AppDelegate {
 
     @objc func showAbout() {
         let version = AppConstants.appVersion
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
 
+        // macOS 標準 About パネルが自動で「バージョン / Version」プレフィックスを付与するため値のみ渡す
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationVersion: String(format: L("about.version"), version, "v\(version)"),
-            .version: ""
+            .applicationVersion: version,
+            .version: build == version ? "" : build
         ])
         NSApp.activate()
     }
 
     @objc func changeDefaultImageFromMenu() {
+        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(
             title: L("dialog.select_default_image"),
             message: L("dialog.select_default_image_message")
@@ -452,12 +458,15 @@ extension AppDelegate {
         controller.onAddImage = { [weak self] in
             self?.changeDefaultImageFromMenu()
         }
-        controller.show()
+        controller.show { [weak self] in
+            self?.onboardingController = nil
+        }
         onboardingController = controller
     }
 
     @objc func resetAllRotations() {
-        for imageWindow in zOrderedWindows {
+        for imageWindow in zOrderedWindows
+        where !GeometryUtils.isApproximatelyZero(imageWindow.imageView.rotationAngle) {
             imageWindow.applyRotation(0)
         }
     }

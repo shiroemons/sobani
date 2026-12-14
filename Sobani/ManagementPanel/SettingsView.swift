@@ -9,10 +9,12 @@ struct SettingsView: View {
     @State private var currentTheme = AppThemeSettings.currentTheme
     @State private var currentLanguage = LanguageManager.shared.currentLanguage
     @State private var hotkeySettingsVersion = 0
+    @State private var recordingAction: AppDelegate.KeyboardAction?
     @State private var hasDuplicateHotkeys = false
     @State private var hasNonDefaultHotkeys = false
     @State private var hotkeyDebounceTask: Task<Void, Never>?
     @State private var canCheckForUpdates = false
+    @State private var isSyncingFromStorage = false
 
     var body: some View {
         Form {
@@ -26,8 +28,39 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
+            syncSettingsFromStorage()
             updateHotkeyState()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            guard let window = note.object as? NSWindow, window === viewModel.presentingWindow else { return }
+            syncSettingsFromStorage()
+            updateHotkeyState()
+        }
+        .onDisappear {
+            hotkeyDebounceTask?.cancel()
+            hotkeyDebounceTask = nil
+            if recordingAction != nil {
+                recordingAction = nil
+                NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
+            }
+        }
+    }
+
+    private func syncSettingsFromStorage() {
+        isSyncingFromStorage = true
+        defer { isSyncingFromStorage = false }
+        let launchEnabled = LaunchAtLoginManager.shared.isEnabled
+        if isLaunchAtLogin != launchEnabled { isLaunchAtLogin = launchEnabled }
+        let snapEnabled = SnapSettings.isEnabled
+        if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
+        let savedGhostAlpha = GhostModeSettings.globalAlpha
+        if abs(ghostAlpha - savedGhostAlpha) >= AppConstants.floatingPointTolerance {
+            ghostAlpha = savedGhostAlpha
+        }
+        let savedTheme = AppThemeSettings.currentTheme
+        if currentTheme != savedTheme { currentTheme = savedTheme }
+        let savedLanguage = LanguageManager.shared.currentLanguage
+        if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
     }
 
     // MARK: - General
@@ -37,11 +70,15 @@ struct SettingsView: View {
         Section(L("management.general")) {
             Toggle(L("management.launch_at_login"), isOn: $isLaunchAtLogin)
                 .onChange(of: isLaunchAtLogin) { _, requested in
+                    guard !isSyncingFromStorage else { return }
                     // 望む状態を渡す（反転操作だとシステム設定側の変更と食い違う）。
                     // 失敗時に実状態へ戻すと onChange が再発火するが、setEnabled は同じ状態なら何もしない
                     let manager = LaunchAtLoginManager.shared
                     do {
                         try manager.setEnabled(requested)
+                        if requested {
+                            manager.openSystemSettingsIfApprovalRequired()
+                        }
                     } catch {
                         manager.openSystemSettingsIfApprovalRequired()
                         isLaunchAtLogin = manager.isEnabled
@@ -50,6 +87,7 @@ struct SettingsView: View {
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
                 .onChange(of: isSnapEnabled) {
+                    guard !isSyncingFromStorage else { return }
                     SnapSettings.isEnabled = isSnapEnabled
                 }
         }
@@ -68,6 +106,7 @@ struct SettingsView: View {
                     valueFont: .body.monospaced()
                 )
                 .onChange(of: ghostAlpha) {
+                    guard !isSyncingFromStorage else { return }
                     viewModel.applyGlobalGhostAlpha(ghostAlpha)
                 }
             }
@@ -86,6 +125,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: currentLanguage) {
+                guard !isSyncingFromStorage else { return }
                 LanguageManager.shared.currentLanguage = currentLanguage
             }
 
@@ -101,6 +141,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: currentTheme) {
+                guard !isSyncingFromStorage else { return }
                 AppThemeSettings.currentTheme = currentTheme
             }
         }
@@ -115,11 +156,7 @@ struct SettingsView: View {
 
             if HotkeySettings.isEnabled {
                 ForEach(AppDelegate.KeyboardAction.allCases, id: \.self) { action in
-                    hotkeyRow(
-                        action: action,
-                        keyCode: keyCodeBinding(for: action),
-                        modifiers: modifiersBinding(for: action)
-                    )
+                    hotkeyRow(action: action)
                 }
 
                 if hasDuplicateHotkeys {
@@ -134,6 +171,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button {
+                            recordingAction = nil
                             HotkeySettings.resetAllToDefaults()
                             notifyHotkeySettingsChanged()
                         } label: {
@@ -151,16 +189,13 @@ struct SettingsView: View {
         }
     }
 
-    private func hotkeyRow(
-        action: AppDelegate.KeyboardAction,
-        keyCode: Binding<UInt16>,
-        modifiers: Binding<NSEvent.ModifierFlags>
-    ) -> some View {
+    private func hotkeyRow(action: AppDelegate.KeyboardAction) -> some View {
         HStack {
             Text(action.label)
             Spacer()
             if !HotkeySettings.isDefault(for: action) {
                 Button {
+                    recordingAction = nil
                     HotkeySettings.resetToDefault(for: action)
                     notifyHotkeySettingsChanged()
                 } label: {
@@ -170,8 +205,38 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
                 .help(L("management.hotkey_reset_default"))
             }
-            HotkeyRecorderButton(keyCode: keyCode, modifiers: modifiers)
+            HotkeyRecorderButton(
+                keyCode: HotkeySettings.keyCode(for: action),
+                modifiers: HotkeySettings.modifiers(for: action),
+                isRecording: recordingBinding(for: action),
+                onCapture: { code, mods in
+                    HotkeySettings.setKeyCode(code, for: action)
+                    HotkeySettings.setModifiers(mods, for: action)
+                    notifyHotkeySettingsChanged(immediate: true)
+                },
+                onStartRecording: {
+                    hotkeyDebounceTask?.cancel()
+                    hotkeyDebounceTask = nil
+                    CarbonHotkeyManager.shared.unregisterAll()
+                },
+                onCancelRecording: {
+                    NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
+                }
+            )
         }
+    }
+
+    private func recordingBinding(for action: AppDelegate.KeyboardAction) -> Binding<Bool> {
+        Binding(
+            get: { recordingAction == action },
+            set: { isRecording in
+                if isRecording {
+                    recordingAction = action
+                } else if recordingAction == action {
+                    recordingAction = nil
+                }
+            }
+        )
     }
 
     private func updateHotkeyState() {
@@ -193,38 +258,22 @@ struct SettingsView: View {
         Binding(
             get: { HotkeySettings.isEnabled },
             set: { newValue in
+                recordingAction = nil
                 HotkeySettings.isEnabled = newValue
                 notifyHotkeySettingsChanged()
             }
         )
     }
 
-    private func keyCodeBinding(for action: AppDelegate.KeyboardAction) -> Binding<UInt16> {
-        Binding(
-            get: { HotkeySettings.keyCode(for: action) },
-            set: { newValue in
-                HotkeySettings.setKeyCode(newValue, for: action)
-                notifyHotkeySettingsChanged()
-            }
-        )
-    }
-
-    private func modifiersBinding(
-        for action: AppDelegate.KeyboardAction
-    ) -> Binding<NSEvent.ModifierFlags> {
-        Binding(
-            get: { HotkeySettings.modifiers(for: action) },
-            set: { newValue in
-                HotkeySettings.setModifiers(newValue, for: action)
-                notifyHotkeySettingsChanged()
-            }
-        )
-    }
-
-    private func notifyHotkeySettingsChanged() {
+    private func notifyHotkeySettingsChanged(immediate: Bool = false) {
         hotkeySettingsVersion += 1
         updateHotkeyState()
         hotkeyDebounceTask?.cancel()
+        hotkeyDebounceTask = nil
+        if immediate {
+            NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
+            return
+        }
         hotkeyDebounceTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }

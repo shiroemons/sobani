@@ -32,6 +32,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var adjustmentPanelController: AdjustmentPanelController?
     var spinnerOverlay: NSProgressIndicator?
     var isRemovingBackground = false
+    var backgroundRemovalToken = UUID()
     /// 背景除去を実行できるか（処理中でなく、元画像がまだ透過を含まない）
     var isRemoveBackgroundAvailable: Bool {
         !isRemovingBackground && !imageView.sourceImageHasAlpha()
@@ -137,16 +138,22 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     /// 表示画像を別の画像に差し替える。旧画像のクロップは破棄し、高さを保ったまま新しい縦横比にする。
     func applyImage(_ image: NSImage) {
-        guard image.size.height > 0 else { return }
+        guard image.size.width > 0, image.size.height > 0 else { return }
+        // 進行中の背景除去があればキャンセル扱いにしてスピナーを外す
+        cancelPendingBackgroundRemoval()
         // 開いているクロップエディタは旧画像を編集しているため閉じる
-        cropEditorController?.close()
-        cropEditorController = nil
-        let baseHeight = imageView.frame.height
+        closeCropEditor()
+        let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
         let dims = Self.calculateImageDimensions(baseHeight: baseHeight, imageSize: image.size)
         imageView.replaceImage(image)
         imageView.aspectRatio = dims.aspectRatio
         adjustWindowForRotation(imageSize: NSSize(width: dims.width, height: baseHeight))
         notifyStateDidChange(.image)
+    }
+
+    func closeCropEditor() {
+        cropEditorController?.close()
+        cropEditorController = nil
     }
 
     @objc func toggleFlip() {
@@ -290,7 +297,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        ImageManager.shared.removeRegisteredImage(named: name)
+        guard ImageManager.shared.removeRegisteredImage(named: name) else { return }
         delegate?.imageWindowDidDeleteImage(named: name)
     }
 
@@ -318,7 +325,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func closeThisWindow() {
-        window.orderOut(nil)
+        dismiss()
         delegate?.imageWindowDidClose(self)
     }
 
@@ -331,16 +338,19 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetDisplay() {
+        closeCropEditor()
+        setCustomGhostAlpha(nil)
+        applyOpacity(1.0)
         if isGhostMode {
             setGhostMode(false)
-            setCustomGhostAlpha(nil)
         }
         imageView.isFlippedHorizontally = false
         imageView.resetCrop()
         imageView.rotationAngle = 0
         adjustmentPanelController?.updateAngle(0)
-        applyOpacity(1.0)
         resetPositionAndSize()
+        adjustmentPanelController?.updatePosition(currentImageOrigin())
+        adjustmentPanelController?.updateMonitor(window)
         notifyStateDidChange(.reset)
     }
 
@@ -407,9 +417,10 @@ extension ImageWindow {
     /// 非表示化・クローズ・レイアウト適用など、ウィンドウが画面から消えるすべての経路で呼ぶこと。
     /// 付属パネルを閉じずに解放するとクロップエディタのキー監視などが残る。
     func dismiss() {
+        cancelPendingBackgroundRemoval()
         floatingMenuController?.dismiss()
         adjustmentPanelController?.close()
-        cropEditorController?.close()
+        closeCropEditor()
         window.orderOut(nil)
     }
 

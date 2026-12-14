@@ -43,7 +43,16 @@ extension ImageWindow {
         guard origin.x.isFinite, origin.y.isFinite,
               size.width.isFinite, size.height.isFinite else { return }
         let oldSize = imageView.frame.size
-        let newSize = Self.clampedImageSize(height: size.height, aspectRatio: imageView.aspectRatio)
+        // 高さだけが変わっていない状態で幅が変更された場合は、幅から縦横比で高さを算出する
+        let heightUnchanged = GeometryUtils.isApproximatelyEqual(size.height, oldSize.height)
+        let widthChanged = !GeometryUtils.isApproximatelyEqual(size.width, oldSize.width)
+        let targetHeight: CGFloat
+        if heightUnchanged && widthChanged && imageView.aspectRatio > 0 {
+            targetHeight = size.width / imageView.aspectRatio
+        } else {
+            targetHeight = size.height
+        }
+        let newSize = Self.clampedImageSize(height: targetHeight, aspectRatio: imageView.aspectRatio)
         let sizeChanged = !GeometryUtils.isApproximatelyEqual(newSize.width, oldSize.width)
             || !GeometryUtils.isApproximatelyEqual(newSize.height, oldSize.height)
         // サイズが変わらないときは現在のサイズのまま置く（縦横比から計算し直した幅の誤差で大きさを変えない）

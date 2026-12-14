@@ -462,7 +462,7 @@ enum AppSupportDirectory {
 enum PathSanitizer {
     /// ファイル名として使えない名前（ディレクトリ自身・親ディレクトリ・ルートを指す）
     private static let reservedNames: Set<String> = ["", ".", "..", "/"]
-    private static let invalidCharacters = CharacterSet(charactersIn: "/\\:*?\"<>|\0")
+    private static let invalidCharacters = CharacterSet(charactersIn: "/\\:*?\"<>|\0").union(.controlCharacters)
     /// ファイル名の UTF-8 バイト数の上限。ファイルシステムの 255 バイト制限から ".json" の分を引いた値。
     /// これより短い名前は従来も保存できていたため、既存のプリセットファイルとの対応が変わらない。
     static let maxNameByteCount = 250
@@ -514,6 +514,13 @@ enum PathSanitizer {
             return (name, "")
         }
         return (String(name[..<dotIndex]), String(name[dotIndex...]))
+    }
+
+    /// UTF-8 のバイト数が `maxByteCount` 以下になるよう文字境界で切り詰める。
+    static func truncate(_ string: String, maxByteCount: Int) -> String {
+        guard maxByteCount > 0 else { return "" }
+        guard string.utf8.count > maxByteCount else { return string }
+        return prefix(of: string, maxByteCount: maxByteCount)
     }
 
     /// UTF-8 のバイト数が上限を超える場合、文字境界で切り詰める。短い拡張子は残す。
@@ -637,7 +644,9 @@ enum AppThemeSettings {
 enum FormatUtils {
     /// 不透明度（0–1）をパーセント文字列に変換（例: 0.75 → "75%"）
     static func formatOpacity(_ opacity: CGFloat) -> String {
-        "\(Int(round(opacity * 100)))%"
+        guard opacity.isFinite else { return "0%" }
+        let percent = integerString(opacity * 100)
+        return percent.isEmpty ? "0%" : "\(percent)%"
     }
 
     /// 幅と高さを "W×H px" 形式の文字列に変換（例: 400×300 px）

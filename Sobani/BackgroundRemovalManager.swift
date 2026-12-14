@@ -28,7 +28,7 @@ enum BackgroundRemovalError: LocalizedError, Equatable, CaseIterable, Sendable {
     }
 
     var errorDescription: String? {
-        return NSLocalizedString(localizationKey, comment: "")
+        L(localizationKey)
     }
 }
 
@@ -60,15 +60,35 @@ final class BackgroundRemovalManager: @unchecked Sendable {
         self.ciContext = ciContext
     }
 
+    @MainActor
     func removeBackground(
         from image: NSImage,
         completion: @Sendable @escaping (Result<BackgroundRemovalResult, BackgroundRemovalError>) -> Void
     ) {
+        // NSImage はスレッドセーフでないため、メインスレッドで CGImage とサイズを抽出してから背景キューへ渡す
+        guard let cgImage = DraggableImageView.extractCGImage(from: image) else {
+            DispatchQueue.main.async { @Sendable in
+                completion(.failure(.cgImageConversionFailed))
+            }
+            return
+        }
+        let imageSize = image.size
         processingQueue.async { @Sendable [weak self] in
-            guard let self else { return }
+            guard let self else {
+                DispatchQueue.main.async { @Sendable in
+                    completion(.failure(.maskGenerationFailed))
+                }
+                return
+            }
             do {
-                let result = try self.performRemoval(from: image)
-                DispatchQueue.main.async { @Sendable in completion(.success(result)) }
+                let (outputCGImage, pngData) = try self.performRemoval(from: cgImage)
+                DispatchQueue.main.async { @Sendable in
+                    let result = BackgroundRemovalResult(
+                        image: NSImage(cgImage: outputCGImage, size: imageSize),
+                        pngData: pngData
+                    )
+                    completion(.success(result))
+                }
             } catch let error as BackgroundRemovalError {
                 self.logger.error("Background removal failed: \(String(describing: error))")
                 DispatchQueue.main.async { @Sendable in completion(.failure(error)) }
@@ -81,11 +101,7 @@ final class BackgroundRemovalManager: @unchecked Sendable {
         }
     }
 
-    private func performRemoval(from image: NSImage) throws -> BackgroundRemovalResult {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw BackgroundRemovalError.cgImageConversionFailed
-        }
-
+    private func performRemoval(from cgImage: CGImage) throws -> (CGImage, Data) {
         let request = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try handler.perform([request])
@@ -124,6 +140,6 @@ final class BackgroundRemovalManager: @unchecked Sendable {
             throw BackgroundRemovalError.finalImageConversionFailed
         }
 
-        return BackgroundRemovalResult(image: NSImage(cgImage: outputCGImage, size: image.size), pngData: pngData)
+        return (outputCGImage, pngData)
     }
 }

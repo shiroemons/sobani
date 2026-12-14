@@ -25,7 +25,7 @@ extension AppDelegate {
         guard !imageURLs.isEmpty else {
             return ServiceURLResult(imageURLs: nil, errorMessage: L("service.error.no_supported_images"))
         }
-        let accepted = Array(imageURLs.prefix(maxCount))
+        let accepted = Array(imageURLs.prefix(max(0, maxCount)))
         return ServiceURLResult(
             imageURLs: accepted, errorMessage: nil, skippedCount: imageURLs.count - accepted.count
         )
@@ -41,8 +41,8 @@ extension AppDelegate {
     // swiftlint:disable legacy_objc_type
     @objc func openImageInSobani(
         _ pboard: NSPasteboard,
-        userData: String,
-        error: AutoreleasingUnsafeMutablePointer<NSString>
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>?
     ) {
         let urls = pboard.readObjects(
             forClasses: [NSURL.self],
@@ -52,7 +52,7 @@ extension AppDelegate {
         let result = Self.extractImageURLsFromService(urls)
         guard let imageURLs = result.imageURLs else {
             if let message = result.errorMessage {
-                error.pointee = message as NSString
+                error?.pointee = message as NSString
             }
             return
         }
@@ -62,9 +62,19 @@ extension AppDelegate {
             )
         }
         NSApp.activate()
-        let openedResults = imageURLs.map { createNewWindow(registeringImageAt: $0) }
-        if !openedResults.contains(true) {
-            error.pointee = L("service.error.registration_failed") as NSString
+        var failedNames: [String] = []
+        var succeededCount = 0
+        for url in imageURLs {
+            if createNewWindow(registeringImageAt: url) {
+                succeededCount += 1
+            } else {
+                failedNames.append(url.lastPathComponent)
+            }
+        }
+        if succeededCount == 0 {
+            error?.pointee = L("service.error.registration_failed") as NSString
+        } else if !failedNames.isEmpty {
+            ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)
         }
     }
     // swiftlint:enable legacy_objc_type

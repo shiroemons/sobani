@@ -373,6 +373,12 @@ import os.log
         #expect(FormatUtils.integerString(.infinity).isEmpty)
         #expect(FormatUtils.integerString(1e300).isEmpty)
     }
+
+    @Test func formatUtils_formatOpacity_handlesNonFinite() {
+        #expect(FormatUtils.formatOpacity(.nan) == "0%")
+        #expect(FormatUtils.formatOpacity(.infinity) == "0%")
+        #expect(FormatUtils.formatOpacity(-.infinity) == "0%")
+    }
 }
 
 // MARK: - Debouncer

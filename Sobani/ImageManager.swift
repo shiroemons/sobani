@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 final class ImageManager {
     private let logger = Logger(category: "ImageManager")
     static let shared = ImageManager()
-    nonisolated static let supportedExtensions = ["png", "jpg", "jpeg", "gif", "tiff", "heic"]
+    nonisolated static let supportedExtensions = ["png", "jpg", "jpeg", "gif", "tif", "tiff", "heic"]
 
     nonisolated static func isSupportedExtension(_ ext: String) -> Bool {
         supportedExtensions.contains(ext.lowercased())
@@ -44,7 +44,7 @@ final class ImageManager {
     }
 
     private func insertIntoCache(_ name: String) {
-        guard var names = cachedImageNames else { return }
+        guard var names = cachedImageNames, !names.contains(name) else { return }
         let index = names.firstIndex(where: { $0 >= name }) ?? names.count
         names.insert(name, at: index)
         cachedImageNames = names
@@ -58,11 +58,19 @@ final class ImageManager {
         guard let initialURL = PathSanitizer.safeURL(name: name, in: directory) else { return nil }
         let baseName = initialURL.deletingPathExtension().lastPathComponent
         let ext = initialURL.pathExtension
+        let extSuffix = ext.isEmpty ? "" : ".\(ext)"
+        let maxFileNameBytes = 255
         var finalURL = initialURL
         var counter = 1
         while FileManager.default.fileExists(atPath: finalURL.path) {
-            let candidateName = ext.isEmpty ? "\(baseName)_\(counter)" : "\(baseName)_\(counter).\(ext)"
-            finalURL = directory.appendingPathComponent(candidateName)
+            let counterSuffix = "_\(counter)\(extSuffix)"
+            let maxBaseBytes = max(1, maxFileNameBytes - counterSuffix.utf8.count)
+            let trimmedBase = PathSanitizer.truncate(baseName, maxByteCount: maxBaseBytes)
+            let candidateName = "\(trimmedBase)\(counterSuffix)"
+            guard let candidateURL = PathSanitizer.safeURL(name: candidateName, in: directory) else {
+                return nil
+            }
+            finalURL = candidateURL
             counter += 1
         }
         return finalURL
@@ -126,8 +134,12 @@ final class ImageManager {
         }
         let result = files
             .filter { name in
+                guard !name.hasPrefix(".") else { return false }
                 let ext = URL(fileURLWithPath: name).pathExtension
-                return Self.isSupportedExtension(ext)
+                guard Self.isSupportedExtension(ext) else { return false }
+                var isDir: ObjCBool = false
+                let path = imagesDir.appendingPathComponent(name).path
+                return fm.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
             }
             .sorted()
         cachedImageNames = result
@@ -223,7 +235,7 @@ final class ImageManager {
         guard let fileName = Self.pngFileName(for: name) else { return nil }
         guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
         do {
-            try pngData.write(to: destURL)
+            try pngData.write(to: destURL, options: .atomic)
             insertIntoCache(destURL.lastPathComponent)
             NotificationCenter.default.post(
                 name: AppConstants.registeredImagesDidChange, object: nil
@@ -245,8 +257,9 @@ final class ImageManager {
         return data as Data
     }
 
-    func removeRegisteredImage(named name: String) {
-        guard let url = registeredImageURL(named: name) else { return }
+    @discardableResult
+    func removeRegisteredImage(named name: String) -> Bool {
+        guard let url = registeredImageURL(named: name) else { return false }
         let key = url.lastPathComponent
         do {
             try FileManager.default.removeItem(at: url)
@@ -255,8 +268,10 @@ final class ImageManager {
             NotificationCenter.default.post(
                 name: AppConstants.registeredImagesDidChange, object: nil
             )
+            return true
         } catch {
             logger.error("Failed to remove image: \(error.localizedDescription)")
+            return false
         }
     }
 
