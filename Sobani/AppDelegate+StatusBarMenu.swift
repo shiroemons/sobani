@@ -304,7 +304,8 @@ extension AppDelegate {
             keyEquivalent: ""
         )
         loginItem.target = self
-        loginItem.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+        let login = LaunchAtLoginManager.shared
+        loginItem.state = login.isEnabled ? .on : (login.isRegistered ? .mixed : .off)
         loginItem.image = menuIcon("play.circle")
         submenu.addItem(loginItem)
 

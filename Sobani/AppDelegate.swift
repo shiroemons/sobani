@@ -411,7 +411,7 @@ extension AppDelegate: ImageWindowDelegate {
 extension AppDelegate {
     @objc func toggleLaunchAtLogin() {
         let manager = LaunchAtLoginManager.shared
-        let desired = !manager.isEnabled
+        let desired = !manager.isRegistered
         do {
             try manager.setEnabled(desired)
             if desired {

@@ -28,12 +28,17 @@ final class LaunchAtLoginManager {
         service.status
     }
 
+    /// 承認待ちでも登録は存在するため、スイッチから解除できるようにする。
+    var isRegistered: Bool {
+        status == .enabled || status == .requiresApproval
+    }
+
     /// ログイン時起動を指定の状態にする。すでにその状態なら何もしない。
     ///
     /// 現在の状態を反転する操作だと、システム設定側で変更された直後に UI と逆の結果になるため、
     /// 呼び出し側は「望む状態」を渡すこと。
     func setEnabled(_ enabled: Bool) throws {
-        guard enabled != isEnabled else { return }
+        guard enabled != isRegistered else { return }
         if enabled {
             try service.register()
         } else {

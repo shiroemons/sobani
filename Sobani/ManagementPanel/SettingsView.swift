@@ -1,9 +1,11 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
     let viewModel: ManagementPanelViewModel
     private let appVersion = AppConstants.appVersion
-    @State private var isLaunchAtLogin = LaunchAtLoginManager.shared.isEnabled
+    @State private var isLaunchAtLogin = LaunchAtLoginManager.shared.isRegistered
+    @State private var needsLoginApproval = LaunchAtLoginManager.shared.status == .requiresApproval
     @State private var isSnapEnabled = SnapSettings.isEnabled
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
@@ -48,7 +50,8 @@ struct SettingsView: View {
     }
 
     private func syncSettingsFromStorage() {
-        let launchEnabled = LaunchAtLoginManager.shared.isEnabled
+        let launchEnabled = LaunchAtLoginManager.shared.isRegistered
+        needsLoginApproval = LaunchAtLoginManager.shared.status == .requiresApproval
         if isLaunchAtLogin != launchEnabled { isLaunchAtLogin = launchEnabled }
         let snapEnabled = SnapSettings.isEnabled
         if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
@@ -70,17 +73,25 @@ struct SettingsView: View {
             Toggle(L("management.launch_at_login"), isOn: $isLaunchAtLogin)
                 .onChange(of: isLaunchAtLogin) { _, requested in
                     let manager = LaunchAtLoginManager.shared
-                    guard requested != manager.isEnabled else { return }
+                    guard requested != manager.isRegistered else { return }
                     do {
                         try manager.setEnabled(requested)
                         if requested {
                             manager.openSystemSettingsIfApprovalRequired()
                         }
                     } catch {
-                        manager.openSystemSettingsIfApprovalRequired()
-                        isLaunchAtLogin = manager.isEnabled
+                        if !manager.openSystemSettingsIfApprovalRequired() {
+                            AlertFactory.make(style: .warning, messageText: error.localizedDescription).runModal()
+                        }
                     }
+                    isLaunchAtLogin = manager.isRegistered
+                    needsLoginApproval = manager.status == .requiresApproval
                 }
+            if needsLoginApproval {
+                Button(L("login.approval_pending")) {
+                    LaunchAtLoginManager.shared.openSystemSettingsIfApprovalRequired()
+                }
+            }
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
                 .onChange(of: isSnapEnabled) {

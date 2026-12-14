@@ -6,6 +6,17 @@ import Testing
 /// シングルトンの一貫性、ステータス取得、トグル動作を検証するテスト（SMAppServiceはコード署名環境でのみ完全動作）
 @Suite @MainActor struct LaunchAtLoginManagerTests {
 
+    @Test func pendingApprovalCanBeCancelled() throws {
+        let service = MockLoginItemService(mockStatus: .requiresApproval)
+        let manager = LaunchAtLoginManager(service: service)
+        #expect(manager.isRegistered)
+        #expect(!manager.isEnabled)
+        try manager.setEnabled(true)
+        #expect(!service.registerCalled)
+        try manager.setEnabled(false)
+        #expect(service.unregisterCalled)
+    }
+
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
         #expect(LaunchAtLoginManager.shared === LaunchAtLoginManager.shared)

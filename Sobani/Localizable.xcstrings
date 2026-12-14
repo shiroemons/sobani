@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "login.approval_pending": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "承認待ちです。システム設定でログイン項目を確認" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Approval pending. Review Login Items in System Settings" } }
+      }
+    },
     "layout.front_position": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "前面から%d番目" } },
