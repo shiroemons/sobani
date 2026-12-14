@@ -221,8 +221,7 @@ struct RegisteredImagePicker: View {
         .onChange(of: viewModel.isPanelVisible) { _, visible in
             if !visible { hover.clear() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: viewModel.imageManager)) { notification in
-            guard let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
+        .onReceive(viewModel.imageManager.changedImageNames) { names in
             hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
         }
     }

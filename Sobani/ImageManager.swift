@@ -1,4 +1,5 @@
 import Cocoa
+import Combine
 import ImageIO
 import os.log
 import UniformTypeIdentifiers
@@ -380,6 +381,11 @@ final class ImageManager {
 // MARK: - Change Notifications
 
 extension ImageManager {
+    var changedImageNames: some Publisher<Set<String>, Never> {
+        NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: self)
+            .compactMap { $0.userInfo?["imageNames"] as? Set<String> }
+    }
+
     func batchingChanges(_ body: () -> Void) {
         guard pendingChanges == nil else { return body() }
         pendingChanges = []

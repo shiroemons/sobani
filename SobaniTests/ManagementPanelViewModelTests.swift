@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import ServiceManagement
 import SwiftUI
@@ -356,12 +357,10 @@ import Testing
 
         let notifications = Notifications()
         let center = NotificationCenter.default
-        let images = center.addObserver(
-            forName: AppConstants.registeredImagesDidChange, object: manager, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated {
-                notifications.registeredImageCounts.append(manager.registeredImageNames().count)
-            }
+        var batches: [Set<String>] = []
+        let images = manager.changedImageNames.sink { names in
+            batches.append(names)
+            notifications.registeredImageCounts.append(manager.registeredImageNames().count)
         }
         let windows = center.addObserver(
             forName: AppConstants.imageWindowListDidChange, object: nil, queue: .main
@@ -371,13 +370,14 @@ import Testing
             }
         }
         defer {
-            center.removeObserver(images)
+            images.cancel()
             center.removeObserver(windows)
         }
 
         let failures = delegate.registerImages(at: [first, missing, last], in: manager)
         #expect(failures == ["missing.png"])
         #expect(notifications.registeredImageCounts == [2])
+        #expect(batches == [["a.png", "b.png"]])
         #expect(notifications.windowCounts == [3])
         try #require(model.windows.count == 3)
         #expect(model.windows.prefix(2).map(\.imageName) == ["b.png", "a.png"])
@@ -391,6 +391,8 @@ import Testing
         #expect(delegate.registerImages(at: [missing], in: manager) == ["missing.png"])
         #expect(delegate.registerImages(at: [first, last], createWindows: false, in: manager).isEmpty)
         #expect(notifications.registeredImageCounts == [2, 4])
+        #expect(batches.count == 2)
+        #expect(batches.last == Set(manager.registeredImageNames()).subtracting(["a.png", "b.png"]))
         #expect(notifications.windowCounts == [3, 1])
     }
 

@@ -10,9 +10,8 @@ private struct PresetThumbnail: View {
             .onAppear { refresh() }
             .onChange(of: state) { refresh() }
             .onDisappear { preview = nil }
-            .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: imageManager)) { notification in
-                guard let preview, let names = notification.userInfo?["imageNames"] as? Set<String>,
-                      names.contains(state.imageName) || names.contains(preview.displayName) else { return }
+            .onReceive(imageManager.changedImageNames) { names in
+                guard let preview, names.contains(state.imageName) || names.contains(preview.displayName) else { return }
                 refresh()
             }
     }
@@ -141,9 +140,8 @@ struct LayoutPresetsView: View {
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange, object: viewModel.presetManager)) { _ in
             refreshPresets()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange, object: viewModel.imageManager)) { notification in
-            guard viewModel.isPanelVisible,
-                  let names = notification.userInfo?["imageNames"] as? Set<String> else { return }
+        .onReceive(viewModel.imageManager.changedImageNames) { names in
+            guard viewModel.isPanelVisible else { return }
             browser.refresh(.images(names))
         }
     }
