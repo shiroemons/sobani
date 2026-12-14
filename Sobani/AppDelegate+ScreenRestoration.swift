@@ -438,11 +438,9 @@ extension AppDelegate {
                 continue
             }
             // 対象モニタが見つかったら、切断前のスクリーン基準の相対位置で復元する（見えない場合だけクランプ）。
-            // originalState は画像基準のため、原点・サイズとも画像基準で計算してから配置する
             if let screen = findPendingTargetScreen(for: entry, screens: screens) {
-                let restored = ScreenRestorationUtils.restoredOrigin(
-                    of: entry.originalState.frame,
-                    from: entry.preSleepScreenFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+                let restored = entry.originalState.restoredImageOrigin(
+                    from: entry.preSleepScreenFrame, to: screen, screens: screens
                 )
                 imageWindow.setImageOrigin(restored)
                 if PositionLogger.shared.isEnabled {
@@ -563,7 +561,7 @@ extension AppDelegate {
         let search = ScreenRestorationUtils.PendingScreenSearch(
             displayID: entry.displayID,
             savedScreenFrame: entry.preSleepScreenFrame,
-            originalRect: entry.originalState.frame,
+            originalRect: entry.originalState.displayFrame,
             unknownDisplayID: AppConstants.unknownDisplayID
         )
         return ScreenRestorationUtils.findTargetScreenForPending(

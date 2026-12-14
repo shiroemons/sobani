@@ -21,6 +21,19 @@ import Testing
         try? FileManager.default.removeItem(at: tempDirectory)
     }
 
+}
+
+extension WindowStateManagerTests {
+    @Test func visibilityUsesRotatedBounds() {
+        let screens = [ScreenInfo(frame: NSRect(x: 0, y: 0, width: 900, height: 900), displayID: 1, isMain: true)]
+        let state = makeState(originX: -300, originY: 200, width: 400, height: 100, rotationAngle: 90)
+        #expect(!state.isPositionVisible(on: screens))
+        #expect(state.adjustedToVisibleArea(on: screens).isPositionVisible(on: screens))
+        let origin = state.restoredImageOrigin(from: nil, to: screens[0], screens: screens)
+        #expect(origin.x == -150)
+        #expect(origin.y == 200)
+    }
+
     // MARK: - Helpers
 
     private func makeState(

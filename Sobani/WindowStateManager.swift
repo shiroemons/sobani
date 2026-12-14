@@ -157,6 +157,23 @@ struct WindowState: Codable, Equatable, Sendable {
         NSRect(x: originX, y: originY, width: width, height: height)
     }
 
+    /// 保存座標は回転前の画像基準。画面との交差には回転後の外接矩形を使う。
+    var displayFrame: NSRect {
+        guard !GeometryUtils.isApproximatelyZero(rotationAngle) else { return frame }
+        return ImageWindow.anchoredFrames(
+            imageCenter: CGPoint(x: frame.midX, y: frame.midY),
+            imageSize: frame.size, rotationAngle: rotationAngle
+        ).windowFrame
+    }
+
+    func restoredImageOrigin(from oldFrame: NSRect?, to screen: ScreenInfo, screens: [ScreenInfo]) -> CGPoint {
+        let bounds = displayFrame
+        let mapped = ScreenRestorationUtils.restoredOrigin(
+            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+        )
+        return CGPoint(x: originX + (mapped.x - bounds.minX), y: originY + (mapped.y - bounds.minY))
+    }
+
     /// 位置（原点とアンカー）だけを差し替えたコピーを返す。
     func withPosition(originX: CGFloat, originY: CGFloat, displayAnchor: DisplayAnchor?) -> Self {
         Self(
@@ -190,7 +207,7 @@ struct WindowState: Codable, Equatable, Sendable {
     }
 
     func isPositionVisible(on screens: [ScreenInfo]) -> Bool {
-        ScreenRestorationUtils.isVisible(frame, in: screens.map(\.frame))
+        ScreenRestorationUtils.isVisible(displayFrame, in: screens.map(\.frame))
     }
 
     func adjustedToVisibleArea(on screens: [ScreenInfo]) -> Self {
@@ -233,9 +250,7 @@ struct WindowState: Codable, Equatable, Sendable {
            let screen = screens.first(where: { $0.displayUUID == anchor.displayUUID }) {
             let newAnchor = DisplayAnchor(displayUUID: anchor.displayUUID, screenFrame: screen.frame)
             // 写像先が見えない（解像度が極端に変わった等）場合だけスクリーン内にクランプする
-            let origin = ScreenRestorationUtils.restoredOrigin(
-                of: frame, from: anchor.screenFrame, to: screen.frame, visibleIn: screens.map(\.frame)
-            )
+            let origin = restoredImageOrigin(from: anchor.screenFrame, to: screen, screens: screens)
             return RestoreResolution(
                 state: withPosition(originX: origin.x, originY: origin.y, displayAnchor: newAnchor),
                 wasAdjusted: false,

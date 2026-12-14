@@ -95,9 +95,12 @@ enum ScreenRestorationUtils {
         in screenFrames: [NSRect],
         threshold: CGFloat = AppConstants.screenIntersectionThreshold
     ) -> Bool {
-        screenFrames.contains { frame in
+        guard rect.size.width > 0, rect.size.height > 0 else { return false }
+        return screenFrames.contains { frame in
             let intersection = rect.intersection(frame)
-            return !intersection.isNull && intersection.width >= threshold && intersection.height >= threshold
+            return !intersection.isEmpty
+                && intersection.width >= min(threshold, rect.width)
+                && intersection.height >= min(threshold, rect.height)
         }
     }
 
