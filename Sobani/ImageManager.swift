@@ -393,9 +393,8 @@ extension ImageManager {
            let height = properties[kCGImagePropertyPixelHeight] as? Int,
            width > 0, height > 0 {
             let maxDimension = min(max(width, height), AppConstants.maxImagePixelDimension)
-            if let oriented = makeThumbnailImage(at: url, maxPixelSize: maxDimension) {
-                return oriented
-            }
+            // 反転や180度回転は縦横比では検出できないため、未補正の画像には戻さない。
+            return makeThumbnailImage(at: url, maxPixelSize: maxDimension)
         }
         return NSImage(contentsOf: url)
     }
