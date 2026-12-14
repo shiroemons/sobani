@@ -1,4 +1,5 @@
 import Cocoa
+import ServiceManagement
 import UniformTypeIdentifiers
 
 // MARK: - Status Bar Menu
@@ -315,8 +316,8 @@ extension AppDelegate {
             keyEquivalent: ""
         )
         loginItem.target = self
-        let login = LaunchAtLoginManager.shared
-        loginItem.state = login.isEnabled ? .on : (login.isRegistered ? .mixed : .off)
+        let loginStatus = LaunchAtLoginManager.shared.status
+        loginItem.state = loginStatus == .enabled ? .on : (loginStatus == .requiresApproval ? .mixed : .off)
         loginItem.image = menuIcon("play.circle")
         submenu.addItem(loginItem)
 

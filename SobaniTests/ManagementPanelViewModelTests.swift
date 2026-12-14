@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import SwiftUI
 import Testing
 @testable import Sobani
@@ -71,6 +72,25 @@ import Testing
         #expect(model.windowStates.map(\.windowId) == [2, 3, 1])
         #expect(model.windows.map(\.windowId) == delegate.zOrderedWindows.map(\.windowId))
         #expect(windows.allSatisfy { !$0.window.isVisible })
+    }
+
+    @Test(arguments: [SMAppService.Status.notRegistered, .enabled, .requiresApproval])
+    func displayingSettingsDoesNotChangeLoginOrLanguage(status: SMAppService.Status) throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Language.english.rawValue, forKey: AppConstants.appLanguageKey)
+        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
+        let service = MockLoginItemService(mockStatus: status)
+        let delegate = AppDelegate()
+        checkLayout(SettingsView(
+            viewModel: ManagementPanelViewModel(appDelegate: delegate),
+            loginManager: LaunchAtLoginManager(service: service),
+            languageManager: language
+        ))
+        #expect(!service.registerCalled)
+        #expect(!service.unregisterCalled)
+        #expect(language.currentLanguage == .english)
     }
 
     @Test func readOnlyTabContentCanBeLaidOutWithoutOpeningPanel() {

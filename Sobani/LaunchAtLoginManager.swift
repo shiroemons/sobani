@@ -10,6 +10,11 @@ protocol LoginItemService: Sendable {
 /// SMAppService.mainApp のデフォルト実装
 extension SMAppService: LoginItemService {}
 
+extension SMAppService.Status {
+    /// 承認待ちでも登録は存在するため、スイッチから解除できるようにする。
+    var isRegistered: Bool { self == .enabled || self == .requiresApproval }
+}
+
 @MainActor
 final class LaunchAtLoginManager {
     static let shared = LaunchAtLoginManager()
@@ -28,10 +33,7 @@ final class LaunchAtLoginManager {
         service.status
     }
 
-    /// 承認待ちでも登録は存在するため、スイッチから解除できるようにする。
-    var isRegistered: Bool {
-        status == .enabled || status == .requiresApproval
-    }
+    var isRegistered: Bool { status.isRegistered }
 
     /// ログイン時起動を指定の状態にする。すでにその状態なら何もしない。
     ///

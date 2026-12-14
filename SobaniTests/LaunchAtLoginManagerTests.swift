@@ -10,6 +10,7 @@ import Testing
         let service = MockLoginItemService(mockStatus: .requiresApproval)
         let manager = LaunchAtLoginManager(service: service)
         #expect(manager.isRegistered)
+        #expect(service.statusReadCount == 1)
         #expect(!manager.isEnabled)
         try manager.setEnabled(true)
         #expect(!service.registerCalled)
@@ -48,16 +49,6 @@ import Testing
     @Test func canCreateNewInstance() {
         let instance = LaunchAtLoginManager(service: SMAppService.mainApp)
         #expect(instance !== LaunchAtLoginManager.shared)
-    }
-
-    /// isEnabledとstatusの関係が一貫していることを検証（環境非依存）
-    @Test func isEnabledConsistentWithStatus() {
-        let manager = LaunchAtLoginManager.shared
-        if manager.status == .enabled {
-            #expect(manager.isEnabled == true)
-        } else {
-            #expect(manager.isEnabled == false)
-        }
     }
 
     // MARK: - DI Tests
@@ -116,6 +107,7 @@ final class MockLoginItemService: LoginItemService, @unchecked Sendable {
     private let shouldThrow: Bool
     var registerCalled = false
     var unregisterCalled = false
+    private(set) var statusReadCount = 0
 
     init(mockStatus: SMAppService.Status, shouldThrow: Bool = false) {
         self.mockStatus = mockStatus
@@ -123,7 +115,8 @@ final class MockLoginItemService: LoginItemService, @unchecked Sendable {
     }
 
     var status: SMAppService.Status {
-        mockStatus
+        statusReadCount += 1
+        return mockStatus
     }
 
     func register() throws {

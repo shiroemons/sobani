@@ -5,12 +5,13 @@ import SwiftUI
 struct SettingsView: View {
     let viewModel: ManagementPanelViewModel
     private let appVersion = AppConstants.appVersion
-    @State private var isLaunchAtLogin = LaunchAtLoginManager.shared.isRegistered
-    @State private var needsLoginApproval = LaunchAtLoginManager.shared.status == .requiresApproval
+    private let loginManager: LaunchAtLoginManager
+    private let languageManager: LanguageManager
+    @State private var loginStatus: SMAppService.Status
     @State private var isSnapEnabled = SnapSettings.isEnabled
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
-    @State private var currentLanguage = LanguageManager.shared.currentLanguage
+    @State private var currentLanguage: Language
     @State private var areHotkeysEnabled = HotkeySettings.shared.isEnabled
     @State private var hotkeyBindings: [AppDelegate.HotkeyBinding] = []
     @State private var hotkeyLabels: [AppDelegate.KeyboardAction: String] = [:]
@@ -18,6 +19,18 @@ struct SettingsView: View {
     @State private var hasDuplicateHotkeys = false
     @State private var hasNonDefaultHotkeys = false
     @State private var canCheckForUpdates = false
+
+    init(
+        viewModel: ManagementPanelViewModel,
+        loginManager: LaunchAtLoginManager = .shared,
+        languageManager: LanguageManager = .shared
+    ) {
+        self.viewModel = viewModel
+        self.loginManager = loginManager
+        self.languageManager = languageManager
+        _loginStatus = State(initialValue: loginManager.status)
+        _currentLanguage = State(initialValue: languageManager.currentLanguage)
+    }
 
     var body: some View {
         Form {
@@ -57,9 +70,7 @@ struct SettingsView: View {
     }
 
     private func syncSettingsFromStorage() {
-        let launchEnabled = LaunchAtLoginManager.shared.isRegistered
-        needsLoginApproval = LaunchAtLoginManager.shared.status == .requiresApproval
-        if isLaunchAtLogin != launchEnabled { isLaunchAtLogin = launchEnabled }
+        loginStatus = loginManager.status
         let snapEnabled = SnapSettings.isEnabled
         if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
         let savedGhostAlpha = GhostModeSettings.globalAlpha
@@ -68,7 +79,7 @@ struct SettingsView: View {
         }
         let savedTheme = AppThemeSettings.currentTheme
         if currentTheme != savedTheme { currentTheme = savedTheme }
-        let savedLanguage = LanguageManager.shared.currentLanguage
+        let savedLanguage = languageManager.currentLanguage
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
         let savedHotkeyEnabled = HotkeySettings.shared.isEnabled
         if areHotkeysEnabled != savedHotkeyEnabled { areHotkeysEnabled = savedHotkeyEnabled }
@@ -76,29 +87,28 @@ struct SettingsView: View {
 
     // MARK: - General
 
+    // システム側からの同期では再登録せず、ユーザーの切り替えだけを反映する。
+    private var launchAtLogin: Binding<Bool> {
+        Binding(get: { loginStatus.isRegistered }, set: { requested in
+            do {
+                try loginManager.setEnabled(requested)
+                if requested { loginManager.openSystemSettingsIfApprovalRequired() }
+            } catch {
+                if !loginManager.openSystemSettingsIfApprovalRequired() {
+                    AlertFactory.make(style: .warning, messageText: error.localizedDescription).runModal()
+                }
+            }
+            loginStatus = loginManager.status
+        })
+    }
+
     @ViewBuilder
     private var generalSection: some View {
         Section(L("management.general")) {
-            Toggle(L("management.launch_at_login"), isOn: $isLaunchAtLogin)
-                .onChange(of: isLaunchAtLogin) { _, requested in
-                    let manager = LaunchAtLoginManager.shared
-                    guard requested != manager.isRegistered else { return }
-                    do {
-                        try manager.setEnabled(requested)
-                        if requested {
-                            manager.openSystemSettingsIfApprovalRequired()
-                        }
-                    } catch {
-                        if !manager.openSystemSettingsIfApprovalRequired() {
-                            AlertFactory.make(style: .warning, messageText: error.localizedDescription).runModal()
-                        }
-                    }
-                    isLaunchAtLogin = manager.isRegistered
-                    needsLoginApproval = manager.status == .requiresApproval
-                }
-            if needsLoginApproval {
+            Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
+            if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
-                    LaunchAtLoginManager.shared.openSystemSettingsIfApprovalRequired()
+                    loginManager.openSystemSettingsIfApprovalRequired()
                 }
             }
 
@@ -142,8 +152,8 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: currentLanguage) {
-                guard currentLanguage != LanguageManager.shared.currentLanguage else { return }
-                LanguageManager.shared.currentLanguage = currentLanguage
+                guard currentLanguage != languageManager.currentLanguage else { return }
+                languageManager.currentLanguage = currentLanguage
             }
 
             Picker(L("management.theme"), selection: $currentTheme) {
