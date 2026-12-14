@@ -10,7 +10,9 @@ import Testing
 
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
-        #expect(SparkleManager.shared === SparkleManager.shared)
+        let shared = SparkleManager.shared
+        #expect(shared === SparkleManager.shared)
+        #expect(shared !== SparkleManager())
     }
 
     @Test func menuActionTargetsTheUpdaterAndCanBeDispatched() throws {

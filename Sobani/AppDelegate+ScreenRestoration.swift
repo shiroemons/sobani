@@ -265,8 +265,9 @@ extension AppDelegate {
                 displayID: savedDisplayID, displayUUID: savedDisplayUUID, screens: screens
             ) else {
                 restoredAll = false
+                let missingID = savedDisplayID ?? AppConstants.unknownDisplayID
                 Self.screenRestorationLogger.error(
-                    "restore #\(windowId, privacy: .public): screen not found (displayID=\(savedDisplayID ?? AppConstants.unknownDisplayID, privacy: .public))"
+                    "restore #\(windowId, privacy: .public): screen not found (displayID=\(missingID, privacy: .public))"
                 )
                 continue
             }
@@ -547,8 +548,9 @@ extension AppDelegate {
 
     private func logScreenLayout(_ screens: [ScreenInfo], label: String) {
         for screen in screens {
+            let id = screen.displayID
             Self.screenRestorationLogger.debug(
-                "  \(label, privacy: .public) screen displayID=\(screen.displayID, privacy: .public), frame=\(NSStringFromRect(screen.frame), privacy: .public)"
+                "  \(label, privacy: .public) screen displayID=\(id, privacy: .public), frame=\(NSStringFromRect(screen.frame), privacy: .public)"
             )
         }
     }

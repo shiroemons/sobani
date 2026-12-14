@@ -359,7 +359,8 @@ extension WindowStateManagerTests {
     /// windowIdフィールドなしの旧JSONでデフォルト0が設定されることを検証
     @Test func backwardCompatibilityWithoutWindowId() throws {
         let json = """
-        [{"imageName":"デフォルト","originX":100,"originY":200,"width":300,"height":400,"isFlippedHorizontally":false,"rotationAngle":0,"opacityLevel":1.0}]
+        [{"imageName":"デフォルト","originX":100,"originY":200,"width":300,"height":400,
+          "isFlippedHorizontally":false,"rotationAngle":0,"opacityLevel":1.0}]
         """
         let data = try #require(json.data(using: .utf8))
         let decoded = try JSONDecoder().decode([WindowState].self, from: data)

@@ -20,7 +20,9 @@ import Testing
 
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
-        #expect(LaunchAtLoginManager.shared === LaunchAtLoginManager.shared)
+        let shared = LaunchAtLoginManager.shared
+        #expect(shared === LaunchAtLoginManager.shared)
+        #expect(shared !== LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered)))
     }
 
     /// isEnabledがstatusの.enabled判定と一致することを検証
