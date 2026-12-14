@@ -28,6 +28,47 @@ import Testing
 
     // MARK: - Tests
 
+    @Test(arguments: [16, 640])
+    func cacheEvictsOldPreviewsByCountAndBitmapCost(size: Int) throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: size, height: size)
+        func preview(_ index: Int) -> NSImage? {
+            CroppedImageHelper.thumbnail(named: "image-\(index)", crop: .full, maxPixelSize: 640) { image }
+        }
+        let oldest = try #require(preview(0))
+        let count = size == 16 ? 100 : 16
+        for index in 1..<count {
+            try #require(preview(index) != nil)
+        }
+        let latest = try #require(preview(count))
+        #expect(preview(count) === latest)
+        let regenerated = try #require(preview(0))
+        #expect(regenerated !== oldest)
+        #expect(regenerated.size == oldest.size)
+    }
+
+    @Test func missingImageDropsCropWhileCustomDefaultRetainsItsOwnCrop() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 60)
+        let name = try #require(manager.registerImage(image, name: "custom"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        let states = ["missing.png", AppConstants.defaultImageName].map {
+            WindowState(
+                imageName: $0, originX: 0, originY: 0, width: 100, height: 100, isFlippedHorizontally: false,
+                cropRect: CropRect(x: 0, y: 0, width: 0.5, height: 1)
+            )
+        }
+        let builtIn = CroppedImageHelper.previews(for: states, in: manager)
+        #expect(builtIn.allSatisfy { $0.displayName == AppConstants.defaultImageName && $0.image != nil })
+        try #require(manager.setCustomDefault(from: url))
+        let custom = CroppedImageHelper.previews(for: states, in: manager)
+        #expect(custom.map { $0.image?.size } == [image.size, CGSize(width: 60, height: 60)])
+        try #require(manager.resetCustomDefault())
+        let restored = CroppedImageHelper.previews(for: states, in: manager)
+        #expect(restored.map { $0.image?.size } == builtIn.map { $0.image?.size })
+    }
+
     @Test func largeLayoutKeepsOnlySelectedPreviewAtDetailResolution() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)
