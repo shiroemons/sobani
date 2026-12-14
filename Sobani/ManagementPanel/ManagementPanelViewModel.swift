@@ -173,17 +173,19 @@ extension ManagementPanelViewModel {
     // パネルからの操作は、状態変更通知の間引きを待たずにすぐ再構築する（triggerRefresh）。
     // 一括操作で届く通知は間引かれるため、ウィンドウごとに再構築されることはない。
 
-    func toggleHidden(windowId: Int) {
+    func updateWindow(_ windowId: Int, change: (ImageWindow) -> Void) {
         guard let imageWindow = findImageWindow(by: windowId) else { return }
-        // 表示切り替えは AppDelegate に集約する（表示時に Z-order を再適用するため）
-        appDelegate?.setWindowsHidden(!imageWindow.isHidden, windows: [imageWindow])
+        change(imageWindow)
         triggerRefresh()
     }
 
+    func toggleHidden(windowId: Int) {
+        // 表示切り替えは AppDelegate に集約する（表示時に Z-order を再適用するため）
+        updateWindow(windowId) { appDelegate?.setWindowsHidden(!$0.isHidden, windows: [$0]) }
+    }
+
     func toggleGhostMode(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setGhostMode(!imageWindow.isGhostMode)
-        triggerRefresh()
+        updateWindow(windowId) { $0.toggleGhostMode() }
     }
 
     // MARK: - Bulk Operations
@@ -211,13 +213,15 @@ extension ManagementPanelViewModel {
     // MARK: - Detail View Operations
 
     func changeOpacity(windowId: Int, opacity: CGFloat) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.applyOpacity(opacity)
-        triggerRefresh()
+        updateWindow(windowId) { $0.applyOpacity(opacity) }
     }
 
     func changeBulkOpacity(opacity: CGFloat) {
-        targetWindows.forEach { $0.applyOpacity(opacity) }
+        guard let appDelegate else { return }
+        let selection = selectedWindowIds
+        for window in appDelegate.zOrderedWindows where selection.isEmpty || selection.contains(window.windowId) {
+            window.applyOpacity(opacity)
+        }
         triggerRefresh()
     }
 
@@ -233,9 +237,7 @@ extension ManagementPanelViewModel {
     func changePositionAndSize(
         windowId: Int, origin: CGPoint, size: CGSize, preferWidth: Bool = false
     ) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth)
-        triggerRefresh()
+        updateWindow(windowId) { $0.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth) }
     }
 
     /// ミニマップでのドラッグ中: 画像の原点だけ動かす（ミニマップの座標は windowStates と同じ画像基準）。
@@ -250,18 +252,7 @@ extension ManagementPanelViewModel {
     ///
     /// 通知しないと、起動時・スリープ復帰時の画面復元がドラッグ前の位置へ戻してしまう。
     func finishWindowDrag(windowId: Int, origin: CGPoint) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: imageWindow.imageView.frame.size)
-        triggerRefresh()
-    }
-
-    /// 選択がない場合は全ウィンドウを一括操作する。
-    private var targetWindows: [ImageWindow] {
-        guard let appDelegate else { return [] }
-        if selectedWindowIds.isEmpty {
-            return appDelegate.zOrderedWindows
-        }
-        return appDelegate.zOrderedWindows.filter { selectedWindowIds.contains($0.windowId) }
+        updateWindow(windowId) { $0.setPositionAndSize(origin: origin, size: $0.imageView.frame.size) }
     }
 
     func findImageWindow(by windowId: Int) -> ImageWindow? {

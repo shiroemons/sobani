@@ -113,14 +113,9 @@ struct WindowDetailView: View {
                 Toggle(L("management.ghost_custom_opacity"), isOn: Binding(
                     get: { window.customGhostAlpha != nil },
                     set: { enabled in
-                        if enabled {
-                            viewModel.setCustomGhostAlpha(
-                                windowId: window.windowId,
-                                alpha: window.effectiveGhostAlpha
-                            )
-                        } else {
-                            viewModel.clearCustomGhostAlpha(windowId: window.windowId)
-                        }
+                        viewModel.setCustomGhostAlpha(
+                            windowId: window.windowId, alpha: enabled ? window.effectiveGhostAlpha : nil
+                        )
                     }
                 ))
 

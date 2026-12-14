@@ -5,19 +5,15 @@ import AppKit
 extension ManagementPanelViewModel {
 
     func flipWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.toggleFlip()
-        triggerRefresh()
+        updateWindow(windowId) { $0.toggleFlip() }
     }
 
     func openCropEditor(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.enterCropMode()
+        findImageWindow(by: windowId)?.enterCropMode()
     }
 
     func openAdjustPanel(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.showAdjustmentPanel()
+        findImageWindow(by: windowId)?.showAdjustmentPanel()
     }
 
     // 一覧の構築時に全画像の透過マスクを作らず、詳細を表示した窓だけ判定する。
@@ -33,23 +29,13 @@ extension ManagementPanelViewModel {
     }
 
     func resetDisplay(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.resetDisplay()
-        triggerRefresh()
+        updateWindow(windowId) { $0.resetDisplay() }
     }
 
     // MARK: - Ghost Mode Custom Opacity
 
-    func setCustomGhostAlpha(windowId: Int, alpha: CGFloat) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setCustomGhostAlpha(alpha)
-        triggerRefresh()
-    }
-
-    func clearCustomGhostAlpha(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setCustomGhostAlpha(nil)
-        triggerRefresh()
+    func setCustomGhostAlpha(windowId: Int, alpha: CGFloat?) {
+        updateWindow(windowId) { $0.setCustomGhostAlpha(alpha) }
     }
 
     // MARK: - Image Addition
@@ -99,12 +85,15 @@ extension ManagementPanelViewModel {
 
     /// 指定ウィンドウを削除すると、すべてのウィンドウがなくなる（＝アプリが終了する）か。
     func deletionRemovesAllWindows(_ windowIds: Set<Int>) -> Bool {
-        Self.deletionRemovesAllWindows(
-            deleting: windowIds, existingIds: appDelegate?.zOrderedWindows.map(\.windowId) ?? []
+        guard let appDelegate else { return false }
+        return Self.deletionRemovesAllWindows(
+            deleting: windowIds, existingIds: appDelegate.zOrderedWindows.lazy.map(\.windowId)
         )
     }
 
-    nonisolated static func deletionRemovesAllWindows(deleting windowIds: Set<Int>, existingIds: [Int]) -> Bool {
+    nonisolated static func deletionRemovesAllWindows(
+        deleting windowIds: Set<Int>, existingIds: some Collection<Int>
+    ) -> Bool {
         !existingIds.isEmpty && existingIds.allSatisfy(windowIds.contains)
     }
 
@@ -131,9 +120,7 @@ extension ManagementPanelViewModel {
     }
 
     func centerWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.centerOnScreen()
-        triggerRefresh()
+        updateWindow(windowId) { $0.centerOnScreen() }
     }
 
     func moveWindows(from source: IndexSet, to destination: Int) {

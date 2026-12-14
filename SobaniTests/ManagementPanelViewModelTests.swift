@@ -386,6 +386,71 @@ import Testing
         #expect(!window.isRemovingBackground)
     }
 
+    @Test func individualAndBulkEditsKeepPanelAndSavedStateInSync() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 50)
+        let first = delegate.makeImageWindow(image: image, displayName: "a.png", windowId: 1)
+        let second = delegate.makeImageWindow(image: image, displayName: "b.png", windowId: 2)
+        delegate.zOrderedWindows = [first, second]
+        defer {
+            model.setPanelVisible(false)
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        model.setPanelVisible(true)
+        model.changeBulkOpacity(opacity: 0.6)
+        #expect(model.windows.map(\.opacityLevel) == [0.6, 0.6])
+        model.toggleGhostMode(windowId: 1)
+        model.setCustomGhostAlpha(windowId: 1, alpha: 0.3)
+        #expect(model.windows.map(\.isGhostMode) == [true, false])
+        #expect(model.windows.first?.effectiveGhostAlpha == 0.3)
+        let saved = try #require(model.captureCurrentWindowStates())
+        #expect(saved.map(\.windowId) == [2, 1])
+        #expect(saved.last?.customGhostAlpha == 0.3)
+        model.setCustomGhostAlpha(windowId: 1, alpha: nil)
+        #expect(model.windows.first?.customGhostAlpha == nil)
+        #expect(model.windows.first?.effectiveGhostAlpha == GhostModeSettings.globalAlpha)
+        model.ghostAllWindows()
+        #expect(model.windows.map(\.isGhostMode) == [true, true])
+        model.unghostAllWindows()
+        #expect(model.windows.map(\.isGhostMode) == [false, false])
+        model.toggleHidden(windowId: 2)
+        #expect(model.visibleWindowCount == 1)
+        #expect(!model.deletionRemovesAllWindows([1]))
+        #expect(model.deletionRemovesAllWindows([1, 2]))
+    }
+
+    @Test func dragAndCenterKeepImageCoordinatesAndIgnoreClosedWindow() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 50)
+        let window = delegate.makeImageWindow(image: image, displayName: "a.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        defer {
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        model.setPanelVisible(true)
+        let size = CGSize(width: 240, height: 120)
+        model.changePositionAndSize(windowId: 1, origin: .zero, size: size)
+        let origin = CGPoint(x: 123.5, y: 132.5)
+        model.moveWindowDuringDrag(windowId: 1, origin: origin)
+        #expect(window.imageFrameInScreen.origin == origin)
+        model.finishWindowDrag(windowId: 1, origin: origin)
+        #expect(model.windowStates.first?.frame == CGRect(origin: origin, size: size))
+        model.centerWindow(windowId: 1)
+        #expect(model.windowStates.first?.frame == window.imageFrameInScreen)
+        #expect(window.imageFrameInScreen.size == size)
+        let state = model.windowStates
+        model.resetDisplay(windowId: 99)
+        model.openCropEditor(windowId: 99)
+        model.openAdjustPanel(windowId: 99)
+        model.duplicateWindow(windowId: 99)
+        #expect(model.windowStates == state)
+        #expect(!window.isEditingCrop)
+        #expect(window.adjustmentPanelController == nil)
+    }
+
     @Test func windowInfoUsesToleranceOnlyForDisplay() {
         func info(x: CGFloat) -> ManagementPanelViewModel.WindowInfo {
             ManagementPanelViewModel.WindowInfo(
