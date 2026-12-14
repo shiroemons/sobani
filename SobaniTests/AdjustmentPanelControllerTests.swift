@@ -1,9 +1,20 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Sobani
 
 /// AdjustmentPanelController の静的ヘルパーメソッドと状態初期化を検証するテスト
 @Suite @MainActor struct AdjustmentPanelControllerTests {
+
+    @Test func positionInputReformatsEvenWhenWindowDoesNotMove() throws {
+        let controller = AdjustmentPanelController()
+        let screen = try #require(NSScreen.main)
+        controller.currentScreen = screen
+        let field = NSTextField(string: "100.2")
+        controller.xField = field
+        controller.xFieldChanged(field)
+        #expect(field.stringValue == "100")
+    }
 
     @Test func dialogsStayAboveFloatingTools() {
         let levels = [
