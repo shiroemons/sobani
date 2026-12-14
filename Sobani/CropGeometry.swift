@@ -219,13 +219,38 @@ enum CropGeometry {
         return rect.with(x: x, y: y, width: w, height: h)
     }
 
-    static func zoomRange(for rect: CropRect, maximum: CGFloat) -> ClosedRange<CGFloat> {
+    /// 表示用に縮小する前のピクセル数で判定する。1 辺の上限だけでは RGBA で約 4 GiB まで確保しうる。
+    static func outputDimensions(width: CGFloat, height: CGFloat) -> (width: Int, height: Int)? {
+        let limit: CGFloat = 32_768
+        guard let w = pixelExtent(width, limit: limit), let h = pixelExtent(height, limit: limit),
+              w * h <= AppConstants.maxImagePixelCount else { return nil }
+        return (w, h)
+    }
+
+    static func canRender(_ rect: CropRect, sourcePixels: CGSize, zoom: CGFloat = 1) -> Bool {
+        let size = effectiveSize(sourcePixels, quarterTurns: rect.quarterTurns)
+        return outputDimensions(width: rect.width / zoom * size.width, height: rect.height / zoom * size.height) != nil
+    }
+
+    static func zoomRange(for rect: CropRect, maximum: CGFloat, sourcePixels: CGSize) -> ClosedRange<CGFloat> {
         let short = min(rect.width, rect.height)
         let long = max(rect.width, rect.height)
         // 細長い画像では短辺だけを基準にすると、縮小時に長辺が保存可能範囲を超える。
         let lower = min(1, max(short, long / CropRect.maxExtent, AppConstants.normalizedTolerance))
         let upper = max(1, min(maximum, long * maximum, short / AppConstants.normalizedTolerance))
-        return lower...upper
+        guard !canRender(rect, sourcePixels: sourcePixels, zoom: lower) else { return lower...upper }
+        // 縦横をそれぞれ整数に切り上げるため、面積比の平方根だけでは境界を超えることがある。
+        var invalid = lower
+        var valid = upper
+        for _ in 0..<32 {
+            let middle = (invalid + valid) / 2
+            if canRender(rect, sourcePixels: sourcePixels, zoom: middle) {
+                valid = middle
+            } else {
+                invalid = middle
+            }
+        }
+        return valid...upper
     }
 
     // MARK: - Constrained Resize

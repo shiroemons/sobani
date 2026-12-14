@@ -91,10 +91,25 @@ import Testing
     @Test func thinCropCanZoomBothWaysWithinPersistenceLimits() {
         for width in [0.02, 1] {
             let rect = CropRect(x: 0, y: 0, width: width, height: width == 1 ? 0.02 : 1)
-            let range = CropGeometry.zoomRange(for: rect, maximum: 10)
+            let range = CropGeometry.zoomRange(for: rect, maximum: 10, sourcePixels: CGSize(width: 512, height: 512))
             #expect(range.lowerBound == 0.1)
             #expect(range.upperBound == 10)
         }
+    }
+
+    @Test func zoomOutRespectsRotatedPixelDimensionsAndRoundedArea() {
+        let rect = CropRect(x: 0, y: 0, width: 1, height: 0.1)
+        let pixels = CGSize(width: 2048, height: 4096)
+        #expect(CropGeometry.zoomRange(for: rect, maximum: 10, sourcePixels: pixels).lowerBound == 0.1)
+        let rotated = rect.with(quarterTurns: 1)
+        let limit = CropGeometry.zoomRange(for: rotated, maximum: 10, sourcePixels: pixels).lowerBound
+        #expect(abs(limit - 0.125) < 0.000001)
+        #expect(CropGeometry.canRender(rotated, sourcePixels: pixels, zoom: limit))
+
+        let large = CGSize(width: 8192, height: 8192)
+        let lower = CropGeometry.zoomRange(for: rect, maximum: 10, sourcePixels: large).lowerBound
+        #expect(CropGeometry.canRender(rect, sourcePixels: large, zoom: lower))
+        #expect(!CropGeometry.canRender(rect, sourcePixels: large, zoom: lower - 0.00001))
     }
 
     @Test func constrainCropRect_alreadyCorrectRatio() {

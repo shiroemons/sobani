@@ -74,7 +74,7 @@ extension CropEditorCanvasView {
         let lines = event.verticalScrollLines
         guard lines.isFinite else { return }
         let oldZoom = imageZoom
-        let range = CropGeometry.zoomRange(for: cropRect, maximum: Self.maxZoom)
+        let range = CropGeometry.zoomRange(for: cropRect, maximum: Self.maxZoom, sourcePixels: sourcePixels)
         let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
         let newZoom = min(max(scaledZoom, range.lowerBound), range.upperBound)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
@@ -189,10 +189,12 @@ extension CropEditorCanvasView {
                 bounds: normalizedResizeBounds(imageRect: imgRect)
             )
             let result = CropGeometry.constrainedResize(input: input)
-            cropRect = cropRect.with(
+            let candidate = cropRect.with(
                 x: result.originX, y: result.originY,
                 width: result.width, height: result.height
             )
+            guard canResize(to: candidate) else { return }
+            cropRect = candidate
 
             // ピクセルベースのcropFrameを計算（リフィット防止）
             activeDragCropFrame = NSRect(
@@ -211,17 +213,22 @@ extension CropEditorCanvasView {
                 start: dragStartCropFrame, handle: position,
                 delta: CGVector(dx: deltaX, dy: deltaY), minSize: minSize, limit: bounds
             )
-            activeDragCropFrame = newFrame
-
             let normalized = CropGeometry.viewRectToNormalizedCrop(
                 cropFrame: newFrame, imageRect: imgRect
             )
-            cropRect = cropRect.with(
+            let candidate = cropRect.with(
                 x: normalized.x, y: normalized.y,
                 width: normalized.width, height: normalized.height
             )
+            guard canResize(to: candidate) else { return }
+            activeDragCropFrame = newFrame
+            cropRect = candidate
         }
         onCropRectChanged?(cropRect)
+    }
+
+    private func canResize(to rect: CropRect) -> Bool {
+        max(rect.width, rect.height) <= CropRect.maxExtent && CropGeometry.canRender(rect, sourcePixels: sourcePixels)
     }
 
     /// アスペクト比固定リサイズで使える範囲（正規化座標）。画像内かつキャンバス内に収める
