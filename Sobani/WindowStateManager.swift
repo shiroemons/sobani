@@ -224,6 +224,17 @@ struct WindowState: Codable, Equatable, Sendable {
 
     // MARK: - Restore Resolution
 
+    /// 代替画像の可視判定には、削除された画像の回転やクロップを使わない。
+    func forDisplayedImage(named name: String) -> Self {
+        guard name != imageName else { return self }
+        return Self(
+            imageName: name, originX: originX, originY: originY, width: width, height: height,
+            isFlippedHorizontally: false, opacityLevel: opacityLevel, windowId: windowId,
+            isGhostMode: isGhostMode, customGhostAlpha: customGhostAlpha,
+            isHidden: isHidden, displayAnchor: displayAnchor
+        )
+    }
+
     enum AnchorResolution: Equatable, Sendable {
         /// アンカー情報なし（旧形式データ）。グローバル座標で復元した。
         case unanchored
@@ -438,7 +449,7 @@ extension ImageWindow {
     ) -> WindowState.RestoreResolution? {
         isApplyingState = true
         defer { isApplyingState = false }
-        let resolution = state.resolvedForRestore(on: screens)
+        let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
         if PositionLogSettings.isEnabled {
@@ -465,12 +476,10 @@ extension ImageWindow {
         )
         window.setFrame(frame, display: true)
 
-        // 登録解除後の代替画像には、元の画像に固有の加工を引き継がない。
-        let matchesImage = displayName == adjusted.imageName
-        imageView.isFlippedHorizontally = matchesImage && adjusted.isFlippedHorizontally
-        imageView.rotationAngle = matchesImage ? adjusted.rotationAngle : 0
+        imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
+        imageView.rotationAngle = adjusted.rotationAngle
         applyOpacity(adjusted.opacityLevel)
-        imageView.restoreCrop(matchesImage ? adjusted.cropRect : nil)
+        imageView.restoreCrop(adjusted.cropRect)
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
         if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
@@ -506,7 +515,7 @@ extension ImageWindow {
     /// - Returns: アンカーのディスプレイが見つかり位置を適用できた場合 true。
     @discardableResult
     func reapplyAnchoredPosition(of state: WindowState, screens: [ScreenInfo]) -> Bool {
-        let resolution = state.resolvedForRestore(on: screens)
+        let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         guard resolution.anchor == .matched else { return false }
         setImageOrigin(resolution.state.frame.origin)
         return true

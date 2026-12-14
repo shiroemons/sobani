@@ -143,6 +143,30 @@ final class AppDelegateImageResolutionTests {
         #expect(resolved.displayName == AppConstants.defaultImageName)
         #expect(resolved.image === imageManager.defaultImage())
     }
+
+    @Test func missingRotatedImageUsesVisibleDefaultInPreviewAndWindow() throws {
+        let state = WindowState(
+            imageName: UUID().uuidString, originX: -350, originY: 100, width: 100, height: 1000,
+            isFlippedHorizontally: true, rotationAngle: 90, opacityLevel: 0.5,
+            cropRect: CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        )
+        let screens = [ScreenInfo(frame: NSRect(x: 0, y: 0, width: 1600, height: 1200), displayID: 1, isMain: true)]
+        #expect(state.isPositionVisible(on: screens))
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        #expect(model.croppedPreviewImage(for: state) === ImageManager.shared.defaultImage())
+        let window = delegate.createImageWindow(from: state)
+        defer { window.dismiss() }
+        let result = try #require(window.restore(from: state, screens: screens))
+        let preview = state.forDisplayedImage(named: AppConstants.defaultImageName).resolvedForRestore(on: screens)
+        #expect(result == preview)
+        #expect(result.wasAdjusted)
+        #expect(window.imageFrameInScreen == preview.state.frame)
+        #expect(window.imageView.rotationAngle == 0)
+        #expect(!window.imageView.isFlippedHorizontally)
+        #expect(window.imageView.savedCrop == nil)
+        #expect(window.imageView.opacityLevel == 0.5)
+    }
 }
 
 @Suite("SliderMenuItemFactory Tests")

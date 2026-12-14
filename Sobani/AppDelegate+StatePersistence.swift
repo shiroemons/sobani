@@ -224,8 +224,9 @@ extension AppDelegate {
     ) {
         var context = LaunchRestorationContext()
         var summary: [WindowState.AnchorResolution: Int] = [:]
-        for (imageWindow, (state, optionalResolution)) in zip(windows, zip(savedStates, resolutions)) {
+        for (imageWindow, (saved, optionalResolution)) in zip(windows, zip(savedStates, resolutions)) {
             guard let resolution = optionalResolution else { continue }
+            let state = saved.forDisplayedImage(named: imageWindow.displayName)
             summary[resolution.anchor, default: 0] += 1
             if resolution.anchor == .matched {
                 context.states[imageWindow.windowId] = state

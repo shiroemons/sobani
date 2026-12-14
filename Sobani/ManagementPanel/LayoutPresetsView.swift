@@ -125,9 +125,6 @@ struct LayoutPresetsView: View {
             rebuildThumbnails()
             rebuildPresetImages(for: selectedPreset)
         }
-        .onChange(of: selectedPreset) { _, newPreset in
-            rebuildPresetImages(for: newPreset)
-        }
     }
 
     // MARK: - List Screen
@@ -211,7 +208,7 @@ struct LayoutPresetsView: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture {
-            selectedPreset = preset
+            selectPreset(preset)
             selectedPresetWindowIndex = nil
         }
         .hoverRowHighlight()
@@ -261,12 +258,15 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = preset.frontToBackStates.map { $0.resolvedForRestore(on: screens).state }
+        let states = preset.frontToBackStates.map { state in
+            let name = presetImages[state.imageName] == nil ? AppConstants.defaultImageName : state.imageName
+            return state.forDisplayedImage(named: name).resolvedForRestore(on: screens).state
+        }
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
                 Button {
-                    selectedPreset = nil
+                    selectPreset(nil)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
@@ -371,12 +371,17 @@ extension LayoutPresetsView {
             let candidates = newPresets.filter { $0.id == selected.id }
             let latest = candidates.first { $0.name == selected.name } ?? (!duplicated && candidates.count == 1 ? candidates.first : nil)
             if latest != selected {
-                selectedPreset = latest
+                selectPreset(latest)
             }
             if latest?.states != selected.states {
                 selectedPresetWindowIndex = nil
             }
         }
+    }
+
+    private func selectPreset(_ preset: LayoutPreset?) {
+        rebuildPresetImages(for: preset)
+        selectedPreset = preset
     }
 
     private func rebuildPresetImages(for preset: LayoutPreset?) {
@@ -385,9 +390,9 @@ extension LayoutPresetsView {
             return
         }
         presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
-            guard dict[state.imageName] == nil,
-                  let image = viewModel.previewImage(name: state.imageName) else { return }
-            dict[state.imageName] = image
+            guard dict[state.imageName] == nil else { return }
+            let resolved = AppDelegate.resolvedImage(named: state.imageName)
+            dict[resolved.displayName] = resolved.image
         }
     }
 
