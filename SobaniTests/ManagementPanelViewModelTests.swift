@@ -35,6 +35,36 @@ import Testing
 }
 
 @Suite @MainActor struct ManagementPanelHostingTests {
+    @Test func minimapReusesEachWindowsRenderedImageAcrossReordering() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let original = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 80)
+        let replacement = try DraggableImageViewImageReplacementTests.makeImage(width: 80, height: 120)
+        let first = delegate.makeImageWindow(image: original, displayName: "same.png", windowId: 1)
+        let second = delegate.makeImageWindow(image: replacement, displayName: "same.png", windowId: 2)
+        defer {
+            model.setPanelVisible(false)
+            first.dismiss()
+            second.dismiss()
+        }
+        try #require(first.imageView.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1)))
+        delegate.zOrderedWindows = [first, second]
+        model.setPanelVisible(true)
+        let view = WindowManagementView(viewModel: model)
+        let before = view.minimap
+        #expect(before.imageAt(0) === first.imageView.image)
+        #expect(before.imageAt(1) === replacement)
+        before.onWindowTapped?(1)
+        #expect(model.selectedWindowIds == [2])
+        delegate.zOrderedWindows = [second, first]
+        model.triggerRefresh()
+        let after = view.minimap
+        #expect(after.selectedIndices == [0])
+        #expect(after.imageAt(0) === replacement)
+        #expect(after.imageAt(1) === first.imageView.image)
+        #expect(before.imageAt(0) === first.imageView.image)
+    }
+
     private func checkLayout<Content: View>(_ content: Content) {
         let host = NSHostingController(rootView: content)
         let size = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
@@ -258,14 +288,13 @@ import Testing
         model.setPanelVisible(true)
         let first = try #require(model.windows.first?.windowId)
         model.selectedWindowIds = [first]
-        #expect(!model.windowImages.isEmpty)
+        #expect(model.windows.first?.thumbnail != nil)
         model.changeOpacity(windowId: first, opacity: 0.4)
         #expect(model.windows.first?.opacityLevel == 0.4)
         model.setPanelVisible(false)
         delegate.createNewWindow()
         model.changeOpacity(windowId: first, opacity: 0.8)
         #expect(model.windows.isEmpty)
-        #expect(model.windowImages.isEmpty)
         #expect(model.windowCountByImageName.isEmpty)
         model.setPanelVisible(true)
         #expect(model.windows.last?.opacityLevel == 0.8)

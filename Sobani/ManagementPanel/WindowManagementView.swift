@@ -5,7 +5,6 @@ struct WindowManagementView: View {
     @State private var isMinimapUnlocked = false
 
     var body: some View {
-        let states = viewModel.windowStates
         VStack(spacing: 0) {
             VStack(spacing: 4) {
                 HStack {
@@ -22,25 +21,7 @@ struct WindowManagementView: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
 
-                PresetMinimapView(
-                    states: states,
-                    images: viewModel.windowImages,
-                    // 複数選択時はすべて強調する
-                    selectedIndices: Set(states.indices.filter {
-                        viewModel.selectedWindowIds.contains(states[$0].windowId)
-                    }),
-                    onWindowTapped: { index in
-                        guard states.indices.contains(index) else { return }
-                        viewModel.selectedWindowIds = [states[index].windowId]
-                    },
-                    isDragEnabled: isMinimapUnlocked,
-                    onWindowDragChanged: { windowId, newOrigin in
-                        viewModel.moveWindowDuringDrag(windowId: windowId, origin: newOrigin)
-                    },
-                    onWindowDragEnded: { windowId, newOrigin in
-                        viewModel.finishWindowDrag(windowId: windowId, origin: newOrigin)
-                    }
-                )
+                minimap
             }
 
             Divider()
@@ -53,5 +34,27 @@ struct WindowManagementView: View {
                     .splitPanelFrame()
             }
         }
+    }
+
+    var minimap: PresetMinimapView {
+        // 同名でも差し替え前後で画像が異なるため、描画とタップには同じ順序の窓を使う。
+        let windows = viewModel.windows
+        let selection = viewModel.selectedWindowIds
+        return PresetMinimapView(
+            states: viewModel.windowStates,
+            imageAt: { windows[$0].thumbnail },
+            selectedIndices: Set(windows.indices.lazy.filter { selection.contains(windows[$0].windowId) }),
+            onWindowTapped: { index in
+                guard windows.indices.contains(index) else { return }
+                viewModel.selectedWindowIds = [windows[index].windowId]
+            },
+            isDragEnabled: isMinimapUnlocked,
+            onWindowDragChanged: { windowId, newOrigin in
+                viewModel.moveWindowDuringDrag(windowId: windowId, origin: newOrigin)
+            },
+            onWindowDragEnded: { windowId, newOrigin in
+                viewModel.finishWindowDrag(windowId: windowId, origin: newOrigin)
+            }
+        )
     }
 }

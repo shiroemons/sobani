@@ -14,7 +14,6 @@ final class ManagementPanelViewModel {
     private(set) var registeredImageNames: [String] = []
     private(set) var windowCountByImageName: [String: Int] = [:]
     var windowStates: [WindowState] { windows.map { $0.toWindowState() } }
-    private(set) var windowImages: [String: NSImage] = [:]
     var visibleWindowCount: Int { windows.lazy.filter { !$0.isHidden }.count }
     private(set) var languageRefreshId = UUID()
     @ObservationIgnored private var stateObserver: NSObjectProtocol?
@@ -91,7 +90,6 @@ final class ManagementPanelViewModel {
         guard isPanelVisible, let appDelegate else {
             // 非表示の間に閉じた窓や変更前の画像を、パネルが保持し続けないようにする。
             windows = []
-            windowImages = [:]
             windowCountByImageName = [:]
             return
         }
@@ -129,7 +127,7 @@ final class ManagementPanelViewModel {
         }
         if !newWindows.elementsEqual(windows, by: { $0.matchesForDisplay($1) }) {
             windows = newWindows
-            rebuildImageCaches()
+            updateImageCounts()
         }
         guard !selectedWindowIds.isEmpty else { return }
         let prunedSelection = selectedWindowIds.intersection(newWindows.lazy.map(\.windowId))
@@ -138,20 +136,13 @@ final class ManagementPanelViewModel {
         }
     }
 
-    private func rebuildImageCaches() {
+    private func updateImageCounts() {
         var counts: [String: Int] = [:]
-        var imageDict: [String: NSImage] = [:]
         for window in windows {
             counts[window.imageName, default: 0] += 1
-            if imageDict[window.imageName] == nil {
-                imageDict[window.imageName] = window.originalImage ?? window.thumbnail
-            }
         }
         if counts != windowCountByImageName {
             windowCountByImageName = counts
-        }
-        if imageDict != windowImages {
-            windowImages = imageDict
         }
     }
 

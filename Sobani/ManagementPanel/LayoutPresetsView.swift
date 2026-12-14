@@ -305,7 +305,7 @@ extension LayoutPresetsView {
             // Minimap
             PresetMinimapView(
                 states: states,
-                previews: previews,
+                imageAt: { [previews] in previews[$0].image },
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
                 onWindowTapped: { index in

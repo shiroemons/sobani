@@ -3,8 +3,7 @@ import SwiftUI
 struct PresetMinimapView: View {
     /// 一覧と同じ前面順。タップと選択は必ずこの配列の位置で対応づける。
     let states: [WindowState]
-    var images: [String: NSImage]?
-    var previews: [CroppedImageHelper.Preview]?
+    let imageAt: (Int) -> NSImage?
     /// 強調表示する `states` のインデックス。windowId は古いプリセットで重複（すべて 0）しうるため位置で指定する
     var selectedIndices: Set<Int> = []
     /// タップされたウィンドウの `states` のインデックス
@@ -104,7 +103,8 @@ struct PresetMinimapView: View {
     private func minimapContent(layout: MinimapLayout) -> some View {
         ZStack(alignment: .topLeading) {
             // Screens
-            ForEach(Array(layout.screens.enumerated()), id: \.offset) { _, screenRect in
+            ForEach(layout.screens.indices, id: \.self) { index in
+                let screenRect = layout.screens[index]
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(Color.secondary.opacity(0.5), lineWidth: 1)
                     .fill(Color.secondary.opacity(0.05))
@@ -113,7 +113,7 @@ struct PresetMinimapView: View {
             }
 
             // Windows（背面から描く）
-            ForEach(Array(states.indices.reversed()), id: \.self) { index in
+            ForEach(states.indices.reversed(), id: \.self) { index in
                 minimapWindowItem(index: index, layout: layout)
             }
         }
@@ -128,7 +128,7 @@ struct PresetMinimapView: View {
         let displayOffset = activeDrag?.offset ?? .zero
         let width = max(windowRect.width, Self.minWindowSize)
         let height = max(windowRect.height, Self.minWindowSize)
-        minimapWindow(state: state, preview: previews?[index].image, isSelected: selectedIndices.contains(index))
+        minimapWindow(state: state, displayImage: imageAt(index), isSelected: selectedIndices.contains(index))
             .frame(width: width, height: height)
             .rotationEffect(.degrees(Double(state.rotationAngle)))
             .offset(
@@ -163,13 +163,7 @@ struct PresetMinimapView: View {
     }
 
     @ViewBuilder
-    private func minimapWindow(state: WindowState, preview: NSImage?, isSelected: Bool) -> some View {
-        let originalImage: NSImage? = images?[state.imageName]
-        let displayImage = preview ?? originalImage.map {
-            CroppedImageHelper.croppedImage(
-                from: $0, cropRect: state.cropRect, imageName: state.imageName)
-        }
-
+    private func minimapWindow(state: WindowState, displayImage: NSImage?, isSelected: Bool) -> some View {
         let opacity = GeometryUtils.effectiveOpacity(
             state.opacityLevel, isGhost: state.isGhostMode,
             ghostAlpha: state.customGhostAlpha ?? GhostModeSettings.globalAlpha
