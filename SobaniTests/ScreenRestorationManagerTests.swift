@@ -245,6 +245,26 @@ import Testing
         #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
     }
 
+    @Test func onlyExpiredUnambiguousWindowsUseFallbackAtLaunch() throws {
+        let start = Date()
+        let first = makeState(windowId: 1, originX: 2300)
+        let second = makeState(windowId: 2, originX: 2400)
+        let duplicate = makeState(windowId: 3, originX: 2500)
+        manager.currentDate = { start }
+        manager.addPending(windowId: 1, originalState: first, displayID: 42)
+        manager.addPending(windowId: 3, originalState: duplicate, displayID: 42)
+        manager.currentDate = { start.addingTimeInterval(100) }
+        manager.addPending(windowId: 2, originalState: second, displayID: 42)
+        let fallback = makeState(windowId: 1, originX: 350)
+        manager.recordFallbackOrigins([fallback, makeState(windowId: 2), makeState(windowId: 3)])
+        try #require(manager.savePending())
+
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        let states = ioManager.loadPending(matching: [second, duplicate, first, duplicate], screens: Self.singleScreen)
+        #expect(states == [second, duplicate, fallback, duplicate])
+        #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
+    }
+
     /// 保留ファイルのURLがpending_restorations.jsonであることを検証
     @Test func pendingFileURL() {
         let url = ioManager.pendingFileURL
