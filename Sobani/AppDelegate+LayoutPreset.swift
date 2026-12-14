@@ -88,11 +88,8 @@ extension AppDelegate {
         beginLaunchRestoration(windows: windows, savedStates: states, resolutions: resolutions, screens: screens)
     }
 
-    func buildLayoutMenuItem() -> NSMenuItem {
-        let layoutItem = NSMenuItem(title: L("layout.title"), action: nil, keyEquivalent: "")
-        layoutItem.tag = MenuItemTag.layoutSubmenu.rawValue
-        layoutItem.image = menuIcon("square.grid.2x2")
-        let submenu = NSMenu()
+    func updateLayoutMenu(_ submenu: NSMenu, presets: [LayoutPreset]) {
+        submenu.removeAllItems()
         submenu.autoenablesItems = false
 
         let saveItem = NSMenuItem(
@@ -116,7 +113,6 @@ extension AppDelegate {
         createItem.image = menuIcon("plus.square")
         submenu.addItem(createItem)
 
-        let presets = LayoutPresetManager.shared.loadPresets()
         if !presets.isEmpty {
             submenu.addItem(NSMenuItem.separator())
 
@@ -160,9 +156,6 @@ extension AppDelegate {
             deleteItem.image = menuIcon("trash")
             submenu.addItem(deleteItem)
         }
-
-        layoutItem.submenu = submenu
-        return layoutItem
     }
 
     @objc func saveLayoutFromMenu() {

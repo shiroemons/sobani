@@ -152,19 +152,7 @@ extension AppDelegate {
         return selectItem
     }
 
-    func updateWindowSubmenu(
-        _ menu: NSMenu,
-        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
-    ) {
-        // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
-        guard let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) else { return }
-        if parent.tag == MenuItemTag.addNewWindowSubmenu.rawValue {
-            return updateNewWindowMenu(menu, imageNames: imageNames)
-        }
-        guard let windowId = parent.representedObject as? Int else { return }
-        guard parent.tag == MenuItemTag.changeImageSubmenu.rawValue else {
-            return updateWindowActions(menu, windowID: windowId)
-        }
+    func updateChangeImageMenu(_ menu: NSMenu, windowId: Int, imageNames: () -> [String]) {
         menu.removeAllItems()
         guard let imageWindow = imageWindow(forWindowId: windowId), !imageWindow.isHidden else { return }
         menu.addItem(makeChangeImageSelectItem(windowId: windowId))

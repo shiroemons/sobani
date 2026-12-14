@@ -24,10 +24,39 @@ extension AppDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu === statusItem?.menu else {
-            updateWindowSubmenu(menu)
-            return
+        if menu === statusItem?.menu {
+            updateStatusMenu(menu)
+        } else {
+            updateStatusSubmenu(menu)
         }
+    }
+
+    func updateStatusSubmenu(
+        _ menu: NSMenu,
+        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
+    ) {
+        // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
+        guard let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) else { return }
+        switch MenuItemTag(rawValue: parent.tag) {
+        case .addNewWindowSubmenu:
+            updateNewWindowMenu(menu, imageNames: imageNames)
+        case .showCount:
+            updateImageWindowsSubmenu(menu)
+        case .layoutSubmenu:
+            updateLayoutMenu(menu, presets: LayoutPresetManager.shared.loadPresets())
+        case .settingsSubmenu:
+            updateSettingsMenu(menu, language: LanguageManager.shared.currentLanguage)
+        default:
+            guard let windowID = parent.representedObject as? Int else { return }
+            if parent.tag == MenuItemTag.changeImageSubmenu.rawValue {
+                updateChangeImageMenu(menu, windowId: windowID, imageNames: imageNames)
+            } else {
+                updateWindowActions(menu, windowID: windowID)
+            }
+        }
+    }
+
+    func updateStatusMenu(_ menu: NSMenu) {
         menu.removeAllItems()
 
         let aboutItem = NSMenuItem(
@@ -60,7 +89,8 @@ extension AppDelegate {
         let countItem = NSMenuItem(title: countTitle, action: nil, keyEquivalent: "")
         countItem.tag = MenuItemTag.showCount.rawValue
         if !zOrderedWindows.isEmpty {
-            countItem.submenu = buildImageWindowsSubmenu()
+            countItem.submenu = NSMenu()
+            countItem.submenu?.delegate = self
         } else {
             countItem.isEnabled = false
         }
@@ -201,11 +231,9 @@ extension AppDelegate {
         )
     }
 
-    func buildImageWindowsSubmenu() -> NSMenu {
-        let submenu = NSMenu()
+    func updateImageWindowsSubmenu(_ submenu: NSMenu) {
+        submenu.removeAllItems()
         submenu.autoenablesItems = false
-        submenu.delegate = self
-        let orderedWindows = zOrderedWindows
 
         let font = NSFont.menuFont(ofSize: 0)
 
@@ -213,7 +241,7 @@ extension AppDelegate {
             imageWindow: ImageWindow,
             info: (leftText: String, rightText: String)
         )
-        let windowInfoList: [WindowInfo] = orderedWindows.enumerated().map { index, imageWindow in
+        let windowInfoList: [WindowInfo] = zOrderedWindows.enumerated().map { index, imageWindow in
             let screen = imageWindow.window.screen
                 ?? NSScreen.screen(containing: imageWindow.window.frame)
             let rawName = screen?.localizedName ?? ""
@@ -262,14 +290,12 @@ extension AppDelegate {
             item.submenu?.delegate = self
             submenu.addItem(item)
         }
-        return submenu
     }
 
-    func buildLanguageMenuItem() -> NSMenuItem {
+    private func buildLanguageMenuItem(currentLanguage: Language) -> NSMenuItem {
         let languageItem = NSMenuItem(title: L("language.title"), action: nil, keyEquivalent: "")
         languageItem.image = menuIcon("globe")
         let languageSubmenu = NSMenu()
-        let currentLanguage = LanguageManager.shared.currentLanguage
         for language in Language.allCases {
             let item = NSMenuItem(
                 title: language.displayName,
@@ -306,11 +332,8 @@ extension AppDelegate {
         return themeItem
     }
 
-    func buildSettingsMenuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: L("menu.settings"), action: nil, keyEquivalent: "")
-        item.tag = MenuItemTag.settingsSubmenu.rawValue
-        item.image = menuIcon("gearshape")
-        let submenu = NSMenu()
+    func updateSettingsMenu(_ submenu: NSMenu, language: Language) {
+        submenu.removeAllItems()
 
         let loginItem = NSMenuItem(
             title: L("menu.launch_at_login"),
@@ -360,11 +383,8 @@ extension AppDelegate {
 
         submenu.addItem(NSMenuItem.separator())
 
-        submenu.addItem(buildLanguageMenuItem())
+        submenu.addItem(buildLanguageMenuItem(currentLanguage: language))
         submenu.addItem(buildThemeMenuItem())
-
-        item.submenu = submenu
-        return item
     }
 
     @objc func perWindowOpacitySliderChanged(_ sender: NSSlider) {

@@ -362,6 +362,82 @@ struct MenuStateUtilsTests {
 }
 
 @Suite @MainActor struct StatusBarMenuTests {
+    @Test func statusMenuDefersSubmenusAndRefreshesWindowList() throws {
+        let delegate = AppDelegate()
+        let root = NSMenu()
+        root.autoenablesItems = false
+        delegate.updateStatusMenu(root)
+        let empty = try #require(root.item(withMenuTag: .showCount))
+        #expect(!empty.isEnabled && !empty.hasSubmenu)
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let first = delegate.makeImageWindow(image: image, displayName: "a", windowId: 1)
+        let second = delegate.makeImageWindow(image: image, displayName: "b", windowId: 2)
+        defer {
+            first.dismiss()
+            second.dismiss()
+            delegate.teardownStatePersistenceObservers()
+        }
+        first.setHidden(true)
+        delegate.zOrderedWindows = [first, second]
+        delegate.updateStatusMenu(root)
+        for tag in [MenuItemTag.showCount, .layoutSubmenu, .settingsSubmenu] {
+            let submenu = try #require(root.item(withMenuTag: tag)?.submenu)
+            #expect(submenu.delegate === delegate)
+            #expect(submenu.items.isEmpty)
+        }
+        let list = try #require(root.item(withMenuTag: .showCount)?.submenu)
+        list.delegate?.menuNeedsUpdate?(list)
+        #expect(list.items.compactMap { $0.representedObject as? Int } == [1, 2])
+        #expect(list.items.first?.image != nil)
+        delegate.zOrderedWindows = [second]
+        list.delegate?.menuNeedsUpdate?(list)
+        #expect(list.items.compactMap { $0.representedObject as? Int } == [2])
+        #expect(root.item(withMenuTag: .settingsSubmenu)?.submenu?.items.isEmpty == true)
+        #expect(root.item(withMenuTag: .layoutSubmenu)?.submenu?.items.isEmpty == true)
+    }
+
+    @Test func layoutMenuRefreshesTargetsAndEnabledState() throws {
+        let delegate = AppDelegate()
+        let menu = NSMenu()
+        let empty = LayoutPreset(name: "空", createdAt: Date(), states: [])
+        let state = WindowState(
+            imageName: "a", originX: 0, originY: 0, width: 100, height: 100, isFlippedHorizontally: false
+        )
+        let saved = LayoutPreset(name: "作業用", createdAt: Date(), states: [state])
+        delegate.updateLayoutMenu(menu, presets: [empty, saved])
+        menu.update()
+        #expect(menu.item(withMenuTag: .saveLayout)?.isEnabled == false)
+        #expect(menu.item(withMenuTag: .updateLayout)?.isEnabled == false)
+        let items = menu.items.filter { $0.representedObject is LayoutPreset }
+        #expect(items.map(\.isEnabled) == [false, true])
+        let window = ImageWindow(image: NSImage(size: state.frame.size))
+        defer { window.dismiss() }
+        delegate.zOrderedWindows = [window]
+        delegate.updateLayoutMenu(menu, presets: [saved])
+        #expect(menu.item(withMenuTag: .saveLayout)?.isEnabled == true)
+        #expect(menu.item(withMenuTag: .updateLayout)?.isEnabled == true)
+        for tag in [MenuItemTag.updateLayout, .renameLayout, .deleteLayout] {
+            let submenu = try #require(menu.item(withMenuTag: tag)?.submenu)
+            #expect(submenu.items.compactMap { $0.representedObject as? LayoutPreset } == [saved])
+        }
+        delegate.updateLayoutMenu(menu, presets: [])
+        #expect(menu.items.map(\.tag) == [MenuItemTag.saveLayout.rawValue, MenuItemTag.createLayout.rawValue])
+    }
+
+    @Test func settingsMenuRefreshesLanguageWithoutDuplicatingSliders() throws {
+        let delegate = AppDelegate()
+        let menu = NSMenu()
+        for language in Language.allCases {
+            delegate.updateSettingsMenu(menu, language: language)
+            let sliders = menu.items.filter { $0.tag == MenuItemTag.ghostModeAlphaSlider.rawValue }
+            #expect(sliders.count == 1)
+            #expect(sliders.first?.view != nil)
+            let choices = menu.items.flatMap { $0.submenu?.items ?? [] }
+                .filter { $0.action == #selector(AppDelegate.changeLanguage(_:)) && $0.state == .on }
+            #expect(choices.compactMap { $0.representedObject as? String } == [language.rawValue])
+        }
+    }
+
     @Test func summarySeparatesHiddenGhostsFromVisibleBadges() {
         var summary = MenuStateUtils.WindowSummary()
         #expect(!summary.allHidden)
@@ -401,14 +477,14 @@ struct MenuStateUtilsTests {
         #expect(submenu.items.count == 1)
         #expect(submenu.items.allSatisfy { $0.representedObject == nil })
 
-        delegate.updateWindowSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
+        delegate.updateStatusSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
         let images = submenu.items.filter { $0.representedObject is String }
         #expect(images.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
         #expect(images.map(\.tag) == [73, 73])
         #expect(images.map(\.state) == [.on, .off])
 
         window.setHidden(true)
-        delegate.updateWindowSubmenu(submenu, imageNames: {
+        delegate.updateStatusSubmenu(submenu, imageNames: {
             Issue.record("非表示ウィンドウの登録画像を評価しました")
             return []
         })
@@ -426,14 +502,14 @@ struct MenuStateUtilsTests {
             #selector(AppDelegate.addNewWindowWithNewImageFromMenu), #selector(AppDelegate.addNewWindowFromMenu)
         ])
 
-        delegate.updateWindowSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
+        delegate.updateStatusSubmenu(submenu, imageNames: { ["first.png", "second.png"] })
         let imageItems = submenu.items.filter { $0.representedObject is String }
         #expect(imageItems.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
         #expect(imageItems.allSatisfy { $0.action == #selector(AppDelegate.addNewWindowWithImageFromMenu(_:)) })
 
-        delegate.updateWindowSubmenu(submenu, imageNames: { ["third.png"] })
+        delegate.updateStatusSubmenu(submenu, imageNames: { ["third.png"] })
         #expect(submenu.items.compactMap { $0.representedObject as? String } == ["third.png"])
-        delegate.updateWindowSubmenu(submenu, imageNames: { [] })
+        delegate.updateStatusSubmenu(submenu, imageNames: { [] })
         #expect(submenu.items.map(\.action) == fixedActions)
     }
 
@@ -447,7 +523,8 @@ struct MenuStateUtilsTests {
         delegate.zOrderedWindows = [first, second]
         delegate.lastHighlightedWindow = second
 
-        let list = delegate.buildImageWindowsSubmenu()
+        let list = NSMenu()
+        delegate.updateImageWindowsSubmenu(list)
         let menu = try #require(list.items.last?.submenu)
         #expect(list.items.allSatisfy { $0.submenu?.numberOfItems == 0 })
         menu.delegate?.menuNeedsUpdate?(menu)
@@ -478,13 +555,14 @@ struct MenuStateUtilsTests {
             second.dismiss()
         }
         delegate.zOrderedWindows = [first, second]
-        let list = delegate.buildImageWindowsSubmenu()
+        let list = NSMenu()
+        delegate.updateImageWindowsSubmenu(list)
         let actions = try #require(list.items.last?.submenu)
         actions.delegate?.menuNeedsUpdate?(actions)
         let move = #selector(AppDelegate.moveWindowForwardByWindowId(_:))
         #expect(actions.items.first { $0.action == move }?.isEnabled == true)
         let change = try #require(actions.items.first { $0.hasSubmenu }?.submenu)
-        delegate.updateWindowSubmenu(change, imageNames: { ["b.png"] })
+        delegate.updateStatusSubmenu(change, imageNames: { ["b.png"] })
         #expect(change.items.last?.representedObject as? String == "b.png")
         first.setHidden(true)
         actions.delegate?.menuNeedsUpdate?(actions)

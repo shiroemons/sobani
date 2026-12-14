@@ -20,6 +20,15 @@ extension NSMenu {
 // MARK: - Status Bar Menu Builder Helpers
 
 extension AppDelegate {
+    private func submenuItem(title: String, tag: MenuItemTag, icon: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.tag = tag.rawValue
+        item.image = menuIcon(icon)
+        item.submenu = NSMenu()
+        item.submenu?.delegate = self
+        return item
+    }
+
     func buildWindowControlMenuItems(into menu: NSMenu, summary: MenuStateUtils.WindowSummary) {
         let toggleTitle = summary.allHidden ? L("window.show_all") : L("window.hide_all")
         let toggleItem = NSMenuItem(
@@ -44,7 +53,7 @@ extension AppDelegate {
         bringFrontItem.image = menuIcon("square.3.layers.3d.top.filled")
         menu.addItem(bringFrontItem)
 
-        menu.addItem(buildLayoutMenuItem())
+        menu.addItem(submenuItem(title: L("layout.title"), tag: .layoutSubmenu, icon: "square.grid.2x2"))
 
         menu.addItem(NSMenuItem.separator())
 
@@ -61,7 +70,7 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildSettingsMenuItem())
+        menu.addItem(submenuItem(title: L("menu.settings"), tag: .settingsSubmenu, icon: "gearshape"))
 
         let managementItem = NSMenuItem(
             title: L("management.title"),
