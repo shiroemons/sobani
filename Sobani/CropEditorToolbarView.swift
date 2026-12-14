@@ -332,9 +332,9 @@ final class CropEditorToolbarView: NSView {
 
 // MARK: - Layout
 
-private extension CropEditorToolbarView {
+extension CropEditorToolbarView {
 
-    func layoutCorrectionMode() {
+    private func layoutCorrectionMode() {
         // 上段: モードボタン（上端から16pt）
         let buttonY = bounds.height - Self.modeButtonSize - Self.toolbarTopMargin
         // 下段: ルーラー（モードボタンから16pt下）
@@ -367,7 +367,7 @@ private extension CropEditorToolbarView {
         shapeSelectorView?.isHidden = true
     }
 
-    func layoutAspectRatioMode() {
+    private func layoutAspectRatioMode() {
         // モードボタン・ルーラーを隠す
         for buttonView in modeButtonViews {
             buttonView.isHidden = true
@@ -392,9 +392,9 @@ private extension CropEditorToolbarView {
 
 // MARK: - Button Management
 
-private extension CropEditorToolbarView {
+extension CropEditorToolbarView {
 
-    func updateModeButtonViews() {
+    private func updateModeButtonViews() {
         let modes = StraightenMode.allCases
         for (index, buttonView) in modeButtonViews.enumerated() {
             guard index < modes.count else { continue }

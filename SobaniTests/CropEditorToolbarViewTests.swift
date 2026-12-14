@@ -1,9 +1,48 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
 @Suite("CropEditorToolbarView Tests")
 struct CropEditorToolbarViewTests {
+
+    @MainActor @Test(arguments: [true, false])
+    func sliderAndCanvasScrollAreSeparateUndoSteps(sliderFirst: Bool) throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        let editor = CropEditorPanelController()
+        editor.show(image: image, near: window)
+        defer { editor.close() }
+        let canvas = try #require(editor.canvasView)
+        let toolbar = try #require(editor.toolbarView)
+        toolbar.setMode(.correction)
+        let slider = try #require(toolbar.subviews.compactMap { $0 as? StraightenSliderView }.first)
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 5, wheel2: 0, wheel3: 0))
+        let event = try #require(NSEvent(cgEvent: scroll))
+        let first: NSView = sliderFirst ? slider : canvas
+        let second: NSView = sliderFirst ? canvas : slider
+        first.scrollWheel(with: event)
+        let firstEdit = editor.currentCropRect
+        second.scrollWheel(with: event)
+        let combined = editor.currentCropRect
+        #expect(!firstEdit.isEffectivelyEqual(to: .full))
+        #expect(!combined.isEffectivelyEqual(to: firstEdit))
+        editor.undoTapped()
+        #expect(editor.currentCropRect.isEffectivelyEqual(to: firstEdit))
+        editor.undoTapped()
+        #expect(editor.currentCropRect.isEffectivelyEqual(to: .full))
+        editor.redoTapped()
+        editor.redoTapped()
+        #expect(editor.currentCropRect.isEffectivelyEqual(to: combined))
+    }
+
+    @MainActor @Test func smallestSavedCropKeepsBothOffsets() throws {
+        let canvas = CropEditorCanvasView(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 10_000, height: 100))
+        let crop = CropRect(x: 0.1, y: 0.15, width: 0.0001, height: 0.5)
+        canvas.initializeFromCropRect(crop)
+        #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: crop))
+    }
 
     // MARK: - resolveModeSwitchAngle Tests
 

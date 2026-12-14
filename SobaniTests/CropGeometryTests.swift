@@ -88,6 +88,16 @@ import Testing
         #expect(result.width == 0.5)
     }
 
+    @Test func fourSquareRotationsKeepTransparentMargin() {
+        let original = CropRect(x: -0.25, y: 0, width: 1, height: 1, aspectRatioPreset: "1:1")
+        var crop = original
+        for _ in 0..<4 {
+            crop = CropGeometry.cropRectAfterQuarterTurn(cropRect: crop, turns: 1)
+            crop = CropGeometry.constrainCropRect(crop, toAspectRatio: 1, within: CGSize(width: 64, height: 64))
+        }
+        #expect(crop == original)
+    }
+
     @Test func thinCropCanZoomBothWaysWithinPersistenceLimits() {
         for width in [0.02, 1] {
             let rect = CropRect(x: 0, y: 0, width: width, height: width == 1 ? 0.02 : 1)

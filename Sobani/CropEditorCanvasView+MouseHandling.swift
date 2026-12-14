@@ -5,6 +5,7 @@ import Cocoa
 extension CropEditorCanvasView {
 
     override func mouseDown(with event: NSEvent) {
+        onInteractionBegan?()
         // 直前のスクロールズームを先に履歴へ確定させ、操作順を保つ
         scrollEndDebouncer.flush()
 
@@ -78,6 +79,7 @@ extension CropEditorCanvasView {
         let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
         let newZoom = min(max(scaledZoom, range.lowerBound), range.upperBound)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
+        onInteractionBegan?()
 
         // クロップ枠の中心を基準に拡大縮小する（画像中心はクロップ枠中心 + オフセット）
         let factor = newZoom / oldZoom
@@ -159,32 +161,15 @@ extension CropEditorCanvasView {
 
         if let normalizedRatio = resolveLockedAspectRatio() {
             // アスペクト比固定リサイズ（正規化座標ベース）
-            let normalizedDX = deltaX / dragStartCropFrame.width * start.width
-            let normalizedDY = deltaY / dragStartCropFrame.height * start.height
-            var newW = start.width
-            var newH = start.height
-
-            switch position {
-            case .topLeft, .left, .bottomLeft:
-                newW = start.width - normalizedDX
-            case .topRight, .right, .bottomRight:
-                newW = start.width + normalizedDX
-            case .top, .bottom:
-                break
-            }
-            switch position {
-            case .bottomLeft, .bottom, .bottomRight:
-                newH = start.height - normalizedDY
-            case .topLeft, .top, .topRight:
-                newH = start.height + normalizedDY
-            case .left, .right:
-                break
-            }
+            let sizeDelta = position.sizeDelta(for: CGVector(
+                dx: deltaX / dragStartCropFrame.width * start.width,
+                dy: deltaY / dragStartCropFrame.height * start.height
+            ))
 
             // 長辺が最小サイズになるまで、短辺も同じ比率で縮められるようにする。
             let minSize = min(start.width, start.height, AppConstants.cropMinProportion * min(normalizedRatio, 1 / normalizedRatio))
             let input = CropGeometry.ConstrainedResizeInput(
-                start: start, newWidth: newW, newHeight: newH,
+                start: start, newWidth: start.width + sizeDelta.width, newHeight: start.height + sizeDelta.height,
                 handle: position, normalizedRatio: normalizedRatio, minSize: minSize,
                 bounds: normalizedResizeBounds(imageRect: imgRect)
             )

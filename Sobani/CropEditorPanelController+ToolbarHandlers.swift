@@ -84,12 +84,8 @@ extension CropEditorPanelController {
               let ratio = preset.ratio(forImageSize: imageSize) else {
             return rect
         }
-        let constrained = CropGeometry.constrainCropRect(
+        return CropGeometry.constrainCropRect(
             rect, toAspectRatio: ratio, within: imageSize
-        )
-        return rect.with(
-            x: constrained.x, y: constrained.y,
-            width: constrained.width, height: constrained.height
         )
     }
 }

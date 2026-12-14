@@ -29,7 +29,7 @@ final class StraightenSliderView: NSView {
 
     // Inertia
     private var inertiaVelocity: CGFloat = 0
-    nonisolated(unsafe) private var inertiaTimer: Timer?
+    private var inertiaTimer: Timer?
     private var lastDragTime: TimeInterval = 0
     private var lastDragAngle: CGFloat = 0
     /// ドラッグを止めてからこの時間以上経って離した場合は慣性を付けない（止めた後の古い速度を使わない）
@@ -40,7 +40,7 @@ final class StraightenSliderView: NSView {
 
     // Fade trail
     private var fadingTicks: [Int: TimeInterval] = [:]
-    nonisolated(unsafe) private var fadeTimer: Timer?
+    private var fadeTimer: Timer?
     private var suppressesFadeTrail = false
     private static let tickLabelFont = NSFont.monospacedDigitSystemFont(
         ofSize: tickLabelFontSize, weight: .regular
@@ -251,7 +251,7 @@ final class StraightenSliderView: NSView {
 
     // MARK: - Lifecycle
 
-    deinit {
+    isolated deinit {
         inertiaTimer?.invalidate()
         fadeTimer?.invalidate()
     }

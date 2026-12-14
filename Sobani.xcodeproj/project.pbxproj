@@ -74,6 +74,9 @@
 		F0CETB0002000000000001 /* CropEditorPanelController+TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */; };
 		F0CETH0002000000000001 /* CropEditorPanelController+ToolbarHandlers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CETH0001000000000001 /* CropEditorPanelController+ToolbarHandlers.swift */; };
 		F0CG000002000000000001 /* CropGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CG000001000000000001 /* CropGeometry.swift */; };
+		BC0102000000000000000011 /* CropGeometry+Resizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000011 /* CropGeometry+Resizing.swift */; };
+		BC0102000000000000000012 /* CropGeometry+Shape.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000012 /* CropGeometry+Shape.swift */; };
+		BC0102000000000000000013 /* CropImageSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000013 /* CropImageSource.swift */; };
 		F0CI000002000000000001 /* CropImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CI000001000000000001 /* CropImageProcessor.swift */; };
 		F0CI000004000000000001 /* CropImageProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CI000003000000000001 /* CropImageProcessorTests.swift */; };
 		F0CG000004000000000001 /* CropGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CG000003000000000001 /* CropGeometryTests.swift */; };
@@ -239,6 +242,9 @@
 		F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropEditorPanelController+TopBar.swift"; sourceTree = "<group>"; };
 		F0CETH0001000000000001 /* CropEditorPanelController+ToolbarHandlers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropEditorPanelController+ToolbarHandlers.swift"; sourceTree = "<group>"; };
 		F0CG000001000000000001 /* CropGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometry.swift; sourceTree = "<group>"; };
+		BC0101000000000000000011 /* CropGeometry+Resizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropGeometry+Resizing.swift"; sourceTree = "<group>"; };
+		BC0101000000000000000012 /* CropGeometry+Shape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropGeometry+Shape.swift"; sourceTree = "<group>"; };
+		BC0101000000000000000013 /* CropImageSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropImageSource.swift; sourceTree = "<group>"; };
 		F0CG000003000000000001 /* CropGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometryTests.swift; sourceTree = "<group>"; };
 		F0CETV0003000000000001 /* CropEditorToolbarViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropEditorToolbarViewTests.swift; sourceTree = "<group>"; };
 		F0CI000001000000000001 /* CropImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropImageProcessor.swift; sourceTree = "<group>"; };
@@ -440,6 +446,9 @@
 				C0F10001AAAA000000000006 /* CropRect.swift */,
 				F0AR000001000000000001 /* AspectRatioPreset.swift */,
 				F0CG000001000000000001 /* CropGeometry.swift */,
+				BC0101000000000000000011 /* CropGeometry+Resizing.swift */,
+				BC0101000000000000000012 /* CropGeometry+Shape.swift */,
+				BC0101000000000000000013 /* CropImageSource.swift */,
 				F0CI000001000000000001 /* CropImageProcessor.swift */,
 				F0CE000001000000000001 /* CropEditorPanelController.swift */,
 				F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */,
@@ -704,6 +713,9 @@
 				C0F10002AAAA000000000006 /* CropRect.swift in Sources */,
 				F0AR000002000000000001 /* AspectRatioPreset.swift in Sources */,
 				F0CG000002000000000001 /* CropGeometry.swift in Sources */,
+				BC0102000000000000000011 /* CropGeometry+Resizing.swift in Sources */,
+				BC0102000000000000000012 /* CropGeometry+Shape.swift in Sources */,
+				BC0102000000000000000013 /* CropImageSource.swift in Sources */,
 				F0CI000002000000000001 /* CropImageProcessor.swift in Sources */,
 				F0CE000002000000000001 /* CropEditorPanelController.swift in Sources */,
 				F0CETB0002000000000001 /* CropEditorPanelController+TopBar.swift in Sources */,

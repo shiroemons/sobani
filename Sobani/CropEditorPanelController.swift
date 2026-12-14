@@ -67,7 +67,7 @@ final class CropEditorPanelController: NSObject {
     var topBarView: NSView?
     var originalImage: NSImage?
     var currentCropRect: CropRect
-    nonisolated(unsafe) private var keyMonitor: Any?
+    private var keyMonitor: Any?
 
     var revertButton: NSButton?
     var doneButton: NSButton?
@@ -94,7 +94,7 @@ final class CropEditorPanelController: NSObject {
         super.init()
     }
 
-    deinit {
+    isolated deinit {
         // close() を経ずに解放されてもキー監視が残らないようにする
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
@@ -199,6 +199,9 @@ final class CropEditorPanelController: NSObject {
         )
         canvas.setImage(image)
         canvas.initializeFromCropRect(currentCropRect)
+        canvas.onInteractionBegan = { [weak self] in
+            self?.toolbarView?.commitPendingSliderInteraction()
+        }
         canvas.onCropRectChanged = { [weak self] newRect in
             guard let self else { return }
             self.currentCropRect = newRect
@@ -206,11 +209,7 @@ final class CropEditorPanelController: NSObject {
             self.updateRevertButtonVisibility()
         }
         canvas.onDragEnded = { [weak self] in
-            guard let self else { return }
-            self.toolbarView?.updateShapeAspectOrientation(
-                self.currentAspectOrientation(self.currentCropRect)
-            )
-            self.recordCurrentState()
+            self?.recordCurrentState()
         }
         contentView.addSubview(canvas)
         canvasView = canvas

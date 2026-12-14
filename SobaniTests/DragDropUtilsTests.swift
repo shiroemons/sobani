@@ -1,9 +1,15 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
 /// サポート対象の画像フォーマット判定を検証するテスト
 @Suite @MainActor struct DragDropUtilsTests {
+    @Test func emptyPasteboardHasNoDropImage() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        #expect(DragDropUtils.firstImageURL(from: pasteboard) == nil)
+    }
+
     // MARK: - isSupportedImageURL Parameterized Tests
 
     /// サポート対象の各拡張子がtrueを返すことを検証

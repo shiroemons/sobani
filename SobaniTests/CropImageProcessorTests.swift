@@ -443,6 +443,30 @@ extension CropImageProcessorTests {
         #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop) == nil)
     }
 
+    @Test(arguments: [false, true])
+    func fractionalOriginKeepsSameOutputDimensions(flipped: Bool) throws {
+        let image = try #require(makeTestImage(width: 100, height: 100))
+        let crop = CropRect(x: 0.105, y: 0.215, width: 0.5, height: 0.5, isFlippedInCrop: flipped)
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: crop))
+        #expect(result.width == 50)
+        #expect(result.height == 50)
+    }
+
+    @Test func thinThumbnailRetainsBothEnds() throws {
+        let context = try #require(CropImageProcessor.makeBitmapContext(width: 8192, height: 2))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8192, height: 2))
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 1024, y: 0, width: 6144, height: 2))
+        let image = try #require(context.makeImage())
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: .full, maxOutputPixelSize: 2048))
+        #expect(result.width == 2048)
+        #expect(result.height == 1)
+        for column in [0, result.width - 1] {
+            #expect(try #require(pixelRGBA(of: result, atX: column, y: 0)).red > 200)
+        }
+    }
+
     /// 0.55 × 100 = 55.000000000000007 でも 1px 余分な透明の縁が付かない（変換あり・なしの両方）
     @Test(arguments: [false, true])
     func cropRect_floatingPointNoise_doesNotAddPixel(isFlipped: Bool) throws {

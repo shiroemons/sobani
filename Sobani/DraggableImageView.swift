@@ -243,6 +243,15 @@ final class DraggableImageView: NSImageView {
     @discardableResult
     func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
         guard let original = source ?? originalImage ?? image else { return false }
+        if crop.isEffectivelyEqual(to: .full) {
+            if source != nil {
+                replaceImage(original)
+                aspectRatio = original.size.height > 0 ? original.size.width / original.size.height : 1
+            } else {
+                resetCrop()
+            }
+            return true
+        }
         guard let cgImage = Self.extractCGImage(from: original) else {
             logger.error("Failed to get CGImage from original image for crop")
             return false
@@ -278,7 +287,7 @@ final class DraggableImageView: NSImageView {
 
     @discardableResult
     func setOriginalImage(_ newImage: NSImage) -> Bool {
-        if let cropRect { return applyCrop(cropRect, source: newImage) }
+        if let savedCrop { return applyCrop(savedCrop, source: newImage) }
         replaceImage(newImage)
         return true
     }
@@ -358,70 +367,8 @@ final class DraggableImageView: NSImageView {
 // MARK: - CGImage Extraction
 
 extension DraggableImageView {
-    /// NSImage から CGImage を安全に取得する（EXIF 回転・非正方 DPI も表示向きへ正規化）
-    /// cgImage(forProposedRect:) が nil、または向き・縦横比が NSImage.size と一致しない場合は
-    /// NSBitmapImageRep に描画して正規化する
-    nonisolated static func extractCGImage(from nsImage: NSImage) -> CGImage? {
-        let imageSize = nsImage.size
-        // 高速パス: 埋め込みCGImageがNSImageの表示向き・縦横比と一致し、EXIF回転がない場合のみ直接取得
-        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-           !needsOrientationNormalization(nsImage: nsImage, cgImage: cgImage) {
-            return cgImage
-        }
-
-        // 低速パス: NSBitmapImageRep に描画して向きと DPI を正規化（Retina対応）
-        let pixelSize = normalizedPixelSize(for: nsImage, imageSize: imageSize)
-        guard pixelSize.width > 0, pixelSize.height > 0 else { return nil }
-
-        guard let bitmapRep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: pixelSize.width, pixelsHigh: pixelSize.height,
-            bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0) else {
-            return nil
-        }
-
-        guard let context = NSGraphicsContext(bitmapImageRep: bitmapRep) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        nsImage.draw(
-            in: NSRect(x: 0, y: 0, width: pixelSize.width, height: pixelSize.height),
-            from: .zero, operation: .copy, fraction: 1.0)
-        NSGraphicsContext.restoreGraphicsState()
-
-        return bitmapRep.cgImage
-    }
-
-    private nonisolated static func needsOrientationNormalization(
-        nsImage: NSImage, cgImage: CGImage
-    ) -> Bool {
-        let imageSize = nsImage.size
-        guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
-            return false
-        }
-        let imageRatio = imageSize.width / imageSize.height
-        let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
-        return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01
-    }
-
-    private nonisolated static func normalizedPixelSize(
-        for nsImage: NSImage, imageSize: NSSize
-    ) -> (width: Int, height: Int) {
-        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
-           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-            let maxPixel = max(rep.pixelsWide, rep.pixelsHigh)
-            if imageSize.width > 0, imageSize.height > 0 {
-                let scale = CGFloat(maxPixel) / max(imageSize.width, imageSize.height)
-                return (
-                    width: max(1, Int((imageSize.width * scale).rounded())),
-                    height: max(1, Int((imageSize.height * scale).rounded()))
-                )
-            }
-            return (width: rep.pixelsWide, height: rep.pixelsHigh)
-        }
-        return (width: Int(imageSize.width), height: Int(imageSize.height))
+    nonisolated static func extractCGImage(from image: NSImage) -> CGImage? {
+        CropImageSource.extractCGImage(from: image)
     }
 }
 
@@ -486,7 +433,7 @@ extension DraggableImageView {
     /// CGImageAlphaInfo が透明情報を持つかどうかを判定
     nonisolated static func isAlphaInfoTransparent(_ alphaInfo: CGImageAlphaInfo) -> Bool {
         switch alphaInfo {
-        case .first, .last, .premultipliedFirst, .premultipliedLast: return true
+        case .first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly: return true
         default: return false
         }
     }
@@ -559,7 +506,8 @@ extension DraggableImageView {
     func ensureAlphaMask() -> AlphaMask? {
         if alphaMaskBuildAttempted { return cachedAlphaMask }
         alphaMaskBuildAttempted = true
-        guard let img = image, let cgImage = Self.extractCGImage(from: img) else { return nil }
+        guard let image, let cgImage = Self.extractCGImage(from: image),
+              Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return nil }
         cachedAlphaMask = Self.buildAlphaMask(from: cgImage)
         return cachedAlphaMask
     }
@@ -576,11 +524,13 @@ extension DraggableImageView {
     }
 
     private func computeSourceImageHasAlpha() -> Bool {
-        guard let source = originalImage ?? image,
+        if originalImage == nil {
+            return ensureAlphaMask()?.containsTransparency ?? false
+        }
+        guard let source = originalImage,
               let cgImage = Self.extractCGImage(from: source),
               Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return false }
-        let mask = originalImage == nil ? ensureAlphaMask() : Self.buildAlphaMask(from: cgImage)
-        return mask?.bytes.contains { $0 < UInt8.max } ?? false
+        return Self.buildAlphaMask(from: cgImage)?.containsTransparency ?? false
     }
 }
 
@@ -612,7 +562,7 @@ extension DraggableImageView {
             imageSize: imageSize,
             mask: mask
         ) else { return nil }
-        return mask.bytes[idx] >= AppConstants.hitTestAlphaThreshold ? self : nil
+        return mask.isHit(at: idx) ? self : nil
     }
 }
 
@@ -620,8 +570,7 @@ extension DraggableImageView {
 
 extension DraggableImageView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let urls = DragDropUtils.extractImageURLs(from: sender)
-        guard !urls.isEmpty else { return [] }
+        guard DragDropUtils.firstImageURL(from: sender.draggingPasteboard) != nil else { return [] }
         onDragEntered?()
         return .copy
     }
@@ -632,8 +581,7 @@ extension DraggableImageView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         onDragExited?()
-        let urls = DragDropUtils.extractImageURLs(from: sender)
-        guard let url = urls.first else { return false }
+        guard let url = DragDropUtils.firstImageURL(from: sender.draggingPasteboard) else { return false }
         let isOption = NSEvent.modifierFlags.contains(.option)
         onDropImage?(url, isOption)
         return true
@@ -650,6 +598,37 @@ extension DraggableImageView {
 struct AlphaMask {
     let width: Int
     let height: Int
-    /// row-major, top-down (CGImage座標系)
-    let bytes: [UInt8]
+    let containsTransparency: Bool
+    private let hits: Storage
+
+    private enum Storage {
+        case uniform(Bool)
+        case bits([UInt8])
+    }
+
+    init(width: Int, height: Int, bytes: [UInt8]) {
+        self.width = width
+        self.height = height
+        containsTransparency = bytes.contains { $0 < .max }
+        let threshold = AppConstants.hitTestAlphaThreshold
+        // 全領域が同じ応答なら配列は不要。混在時もヒットテストは各画素 1 ビットで足りる。
+        if !containsTransparency || !bytes.contains(where: { $0 < threshold }) {
+            hits = .uniform(true)
+        } else if !bytes.contains(where: { $0 >= threshold }) {
+            hits = .uniform(false)
+        } else {
+            var bits = [UInt8](repeating: 0, count: (bytes.count + 7) / 8)
+            for (index, alpha) in bytes.enumerated() where alpha >= threshold {
+                bits[index / 8] |= 1 << (index % 8)
+            }
+            hits = .bits(bits)
+        }
+    }
+
+    func isHit(at index: Int) -> Bool {
+        switch hits {
+        case .uniform(let hit): return hit
+        case .bits(let bits): return bits[index / 8] & (1 << (index % 8)) != 0
+        }
+    }
 }

@@ -3,18 +3,18 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum DragDropUtils {
-    static func extractImageURLs(from draggingInfo: NSDraggingInfo) -> [URL] {
+    static func firstImageURL(from pasteboard: NSPasteboard) -> URL? {
         // NSURL はドラッグ&ドロップ API に必要
         // swiftlint:disable legacy_objc_type
-        guard let items = draggingInfo.draggingPasteboard.readObjects(
+        guard let items = pasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [
                 .urlReadingFileURLsOnly: true,
                 .urlReadingContentsConformToTypes: [UTType.image.identifier]
             ]
-        ) as? [URL] else { return [] }
+        ) as? [URL] else { return nil }
         // swiftlint:enable legacy_objc_type
-        return filterSupportedImages(items)
+        return items.first(where: isSupportedImageURL)
     }
 
     nonisolated static func filterSupportedImages(_ urls: [URL]) -> [URL] {

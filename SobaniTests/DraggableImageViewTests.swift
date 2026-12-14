@@ -502,6 +502,9 @@ struct DraggableImageViewHitTestTests {
         #expect(idx == 12)
     }
 
+}
+
+extension DraggableImageViewHitTestTests {
     // MARK: - buildAlphaMask Tests
 
     private func makeCGImage(width: Int, height: Int, fill: CGColor?) -> CGImage? {
@@ -521,28 +524,30 @@ struct DraggableImageViewHitTestTests {
         return ctx.makeImage()
     }
 
-    @Test("全不透明 CGImage → 全バイト 255")
+    @Test("全不透明画像では全画素がヒットする")
     func buildAlphaMaskFullOpaque() throws {
         let cgImage = try #require(makeCGImage(width: 4, height: 4, fill: CGColor(red: 1, green: 0, blue: 0, alpha: 1)))
         let mask = try #require(DraggableImageView.buildAlphaMask(from: cgImage))
         #expect(mask.width == 4)
         #expect(mask.height == 4)
-        #expect(mask.bytes.allSatisfy { $0 == 255 })
+        #expect(!mask.containsTransparency)
+        #expect((0..<16).allSatisfy { mask.isHit(at: $0) })
     }
 
-    @Test("全透明 CGImage → 全バイト 0")
+    @Test("全透明画像では全画素をクリックできない")
     func buildAlphaMaskFullTransparent() throws {
         let cgImage = try #require(makeCGImage(width: 4, height: 4, fill: nil))
         let mask = try #require(DraggableImageView.buildAlphaMask(from: cgImage))
-        #expect(mask.bytes.allSatisfy { $0 == 0 })
+        #expect(mask.containsTransparency)
+        #expect((0..<16).allSatisfy { !mask.isHit(at: $0) })
     }
 
-    @Test("半透明 → 中間値")
+    @Test("半透明画素は背景除去対象外でもクリックできる")
     func buildAlphaMaskSemiTransparent() throws {
         let image = try #require(makeCGImage(width: 4, height: 4, fill: CGColor(red: 1, green: 0, blue: 0, alpha: 0.5)))
         let mask = try #require(DraggableImageView.buildAlphaMask(from: image))
-        // 半透明なので全バイトが 0 でも 255 でもない
-        #expect(mask.bytes.allSatisfy { $0 > 0 && $0 < 255 })
+        #expect(mask.containsTransparency)
+        #expect((0..<16).allSatisfy { mask.isHit(at: $0) })
     }
 
     @Test("長辺が上限以下ならマスクは元のサイズ")
@@ -569,7 +574,7 @@ struct DraggableImageViewHitTestTests {
         let mask = try #require(DraggableImageView.buildAlphaMask(from: cgImage, maxDimension: 8))
         #expect(mask.width == 8)
         #expect(mask.height == 2)
-        #expect(mask.bytes.allSatisfy { $0 == 255 })
+        #expect(!mask.containsTransparency)
         // 画像座標の右下端は縮小後のマスクでも最後のピクセルを指す
         let index = try #require(DraggableImageView.alphaMaskPixelIndex(
             imagePoint: CGPoint(x: 63.5, y: 15.5), imageSize: CGSize(width: 64, height: 16), mask: mask
@@ -583,10 +588,19 @@ struct DraggableImageViewHitTestTests {
         let mask = try #require(DraggableImageView.buildAlphaMask(from: cgImage))
         #expect(mask.width == 8)
         #expect(mask.height == 6)
-        #expect(mask.bytes.count == 8 * 6)
+        #expect(mask.isHit(at: 8 * 6 - 1))
     }
 
     // MARK: - Integration Scenario
+
+    @Test func thresholdIsPreservedAcrossPackedByteBoundaries() {
+        let threshold = AppConstants.hitTestAlphaThreshold
+        let bytes: [UInt8] = [0, 255, 0, 255, 0, 255, 0, threshold - 1, threshold, 255, 0]
+        let mask = AlphaMask(width: bytes.count, height: 1, bytes: bytes)
+        for (index, alpha) in bytes.enumerated() {
+            #expect(mask.isHit(at: index) == (alpha >= threshold))
+        }
+    }
 
     @Test("中心ピクセルはヒット、角の透過ピクセルは miss")
     func integrationHitTestCenterHitCornerMiss() throws {
@@ -615,7 +629,7 @@ struct DraggableImageViewHitTestTests {
             imageSize: imageSize,
             mask: mask
         ))
-        #expect(mask.bytes[centerIdx] >= AppConstants.hitTestAlphaThreshold)
+        #expect(mask.isHit(at: centerIdx))
 
         // 左上角 (2, 98) → imagePoint ≈ (0, 0) → マスク内で透明
         let cornerPoint = DraggableImageView.imagePointFromViewPoint(
@@ -631,7 +645,7 @@ struct DraggableImageViewHitTestTests {
             imageSize: imageSize,
             mask: mask
         ))
-        #expect(mask.bytes[cornerIdx] < AppConstants.hitTestAlphaThreshold)
+        #expect(!mask.isHit(at: cornerIdx))
     }
 
     // MARK: - isAlphaInfoTransparent Tests
@@ -735,7 +749,7 @@ struct DraggableImageViewImageReplacementTests {
 
         // 表示画像（円形）には透過がある
         let mask = try #require(view.ensureAlphaMask())
-        #expect(mask.bytes.contains { $0 < UInt8.max })
+        #expect(mask.containsTransparency)
         #expect(!view.sourceImageHasAlpha())
     }
 
@@ -778,6 +792,9 @@ struct DraggableImageViewImageReplacementTests {
         #expect(window.imageView.cropRect == nil)
         #expect(window.imageView.aspectRatio == 64)
         #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == crop)
+        #expect(!window.imageView.setOriginalImage(try Self.makeImage(width: 4096, height: 64)))
+        #expect(window.imageView.image === source)
+        #expect(window.imageView.savedCrop == crop)
         window.resetCrop()
         #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == nil)
     }
@@ -791,11 +808,23 @@ struct DraggableImageViewImageReplacementTests {
         #expect(view.originalImage == nil)
         #expect(view.cropRect == nil)
         #expect(view.applyCrop(.full))
+        #expect(view.image === source)
+        #expect(view.savedCrop == nil)
+        let valid = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        #expect(view.applyCrop(valid))
         let displayed = view.image
         #expect(!view.applyCrop(invalid))
         #expect(view.image === displayed)
         #expect(view.originalImage === source)
-        #expect(view.cropRect == .full)
+        #expect(view.cropRect == valid)
+    }
+
+    @Test func nonSquareDPICorrectionRespectsAreaLimit() throws {
+        let size = try #require(CropImageSource.normalizedPixelSize(
+            displaySize: CGSize(width: 256, height: 256), pixelDimension: 16_384))
+        #expect(size.width == size.height)
+        #expect(size.width * size.height <= AppConstants.maxImagePixelCount)
+        #expect(size.width > 10_000)
     }
 
     @Test("releaseAlphaMaskCache 後に再評価しても透過クリックスルーが維持される")

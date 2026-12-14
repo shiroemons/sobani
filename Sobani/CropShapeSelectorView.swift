@@ -87,38 +87,24 @@ final class CropShapeSelectorView: NSView {
 
     private func createShapeButtons() {
         for (index, shape) in CropShape.allCases.enumerated() {
-            let button = NSButton(frame: .zero)
-            button.isBordered = false
+            let button = makeSelectorButton(action: #selector(shapeButtonTapped(_:)))
             button.tag = index
-            button.wantsLayer = true
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.imagePosition = .imageOnly
             button.image = SFSymbolUtils.icon(
                 symbolName(for: shape), pointSize: AppConstants.menuIconPointSize, weight: .medium
             )
             button.toolTip = L(Self.shapeTooltipKeys[shape, default: ""])
-            button.target = self
-            button.action = #selector(shapeButtonTapped(_:))
-            button.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-
-            NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: AppConstants.shapeButtonSize),
-                button.heightAnchor.constraint(equalToConstant: AppConstants.shapeButtonSize)
-            ])
-
-            stackView.addArrangedSubview(button)
             shapeButtons.append(button)
         }
     }
 
-    private func createLinkButton() {
+    private func makeSelectorButton(action: Selector) -> NSButton {
         let button = NSButton(frame: .zero)
         button.isBordered = false
         button.wantsLayer = true
         button.translatesAutoresizingMaskIntoConstraints = false
         button.imagePosition = .imageOnly
         button.target = self
-        button.action = #selector(linkButtonTapped)
+        button.action = action
         button.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
         NSLayoutConstraint.activate([
@@ -127,7 +113,11 @@ final class CropShapeSelectorView: NSView {
         ])
 
         stackView.addArrangedSubview(button)
-        linkButton = button
+        return button
+    }
+
+    private func createLinkButton() {
+        linkButton = makeSelectorButton(action: #selector(linkButtonTapped))
     }
 
     // MARK: - Actions
@@ -191,9 +181,7 @@ final class CropShapeSelectorView: NSView {
             return "oval.portrait"
         case (.roundedRectangle, .square):
             return "square"
-        case (.roundedRectangle, .landscape):
-            return "rectangle.roundedtop"
-        case (.roundedRectangle, .portrait):
+        case (.roundedRectangle, .landscape), (.roundedRectangle, .portrait):
             return "rectangle.roundedtop"
         }
     }

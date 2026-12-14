@@ -45,6 +45,7 @@ final class CropEditorCanvasView: NSView {
         }
     }
     var onCropRectChanged: ((CropRect) -> Void)?
+    var onInteractionBegan: (() -> Void)?
     var onDragEnded: (() -> Void)?
     private(set) var displayImage: NSImage?
     private(set) var sourcePixels: CGSize = .zero
@@ -83,7 +84,7 @@ final class CropEditorCanvasView: NSView {
 
     /// 編集対象の画像を設定する。大きな画像は表示用に縮小したコピーを使う（座標計算はポイントサイズ基準のまま）
     func setImage(_ image: NSImage) {
-        let source = DraggableImageView.extractCGImage(from: image)
+        let source = CropImageSource.extractCGImage(from: image)
         sourcePixels = source.map { CGSize(width: $0.width, height: $0.height) } ?? image.size
         displayImage = Self.makeDisplayImage(from: image, source: source)
         needsDisplay = true
@@ -230,8 +231,7 @@ final class CropEditorCanvasView: NSView {
     func recalculateImageOffset() {
         let cropFrame = calculateCropFrameRect()
         guard cropFrame.width > 0, cropFrame.height > 0,
-              cropRect.width > AppConstants.normalizedTolerance,
-              cropRect.height > AppConstants.normalizedTolerance else {
+              cropRect.width > 0, cropRect.height > 0 else {
             imageOffset = .zero
             return
         }

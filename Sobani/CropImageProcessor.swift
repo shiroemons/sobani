@@ -66,25 +66,16 @@ enum CropImageProcessor {
         let outputRect = CGRect(x: 0, y: 0, width: outputWidth, height: outputHeight)
         context.clear(outputRect)
         context.interpolationQuality = .high
+        // 論理的な枠全体を整数画素へ写し、短辺が 1px でも長辺の両端を残す。
+        context.scaleBy(x: CGFloat(outputWidth) / cropSize.width, y: CGFloat(outputHeight) / cropSize.height)
         if cropRect.shape != .rectangle {
             context.addPath(
-                CropGeometry.shapePath(cropRect.shape, in: outputRect, radii: cropRect.cornerRadii)
+                CropGeometry.shapePath(cropRect.shape, in: CGRect(origin: .zero, size: cropSize), radii: cropRect.cornerRadii)
             )
             context.clip()
         }
 
-        // 切り上げによる出力サイズとの微小な端数差を等方スケールで埋め、
-        // 縦横比歪み・回転時のシアーおよび右端・上端の 1px 透明フチを防ぐ
-        let uniformScale = max(
-            CGFloat(outputWidth) / cropSize.width,
-            CGFloat(outputHeight) / cropSize.height
-        )
-        let extraX = (cropSize.width * uniformScale - CGFloat(outputWidth)) / 2
-        let extraY = (cropSize.height * uniformScale - CGFloat(outputHeight)) / 2
-        let baseRect = CropGeometry.outputImageRect(
-            for: cropRect, effectiveSize: effectiveSize, scale: uniformScale
-        )
-        let imageRect = baseRect.offsetBy(dx: -extraX, dy: -extraY)
+        let imageRect = CropGeometry.outputImageRect(for: cropRect, effectiveSize: effectiveSize)
         context.concatenate(
             CropGeometry.imageTransform(for: cropRect, sourceSize: sourceSize, imageRect: imageRect)
         )
@@ -123,7 +114,10 @@ enum CropImageProcessor {
         let cropY = CropGeometry.snappedToPixel(cropRect.y * imageHeight)
         let cropW = CropGeometry.snappedToPixel(cropRect.width * imageWidth)
         let cropH = CropGeometry.snappedToPixel(cropRect.height * imageHeight)
-        guard cropX >= 0, cropY >= 0,
+        // CoreGraphics は小数境界を外側へ広げるため、無補間の経路は整数画素だけに使う。
+        guard cropX.rounded() == cropX, cropY.rounded() == cropY,
+              cropW.rounded() == cropW, cropH.rounded() == cropH,
+              cropX >= 0, cropY >= 0,
               CropGeometry.snappedToPixel(cropX + cropW) <= imageWidth,
               CropGeometry.snappedToPixel(cropY + cropH) <= imageHeight else {
             return nil
