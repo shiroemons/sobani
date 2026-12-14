@@ -113,6 +113,7 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
         isInstallingUpdate = false
+        restoreBackgroundPolicy()
         logger.error(
             "Sparkle: アップデートチェックが中断されました - \(error.localizedDescription, privacy: .public)"
         )

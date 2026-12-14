@@ -72,5 +72,9 @@ import Testing
         manager.updater(updater, willInstallUpdate: SUAppcastItem.empty())
 
         #expect(manager.isInstallingUpdate)
+
+        manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
+        #expect(!manager.isInstallingUpdate)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "SUAllowsAutomaticUpdates") as? Bool == false)
     }
 }
