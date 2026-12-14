@@ -134,27 +134,11 @@ extension AppDelegate {
 
             submenu.addItem(NSMenuItem.separator())
 
-            let updateItem = buildLayoutPresetSubmenu(
-                title: L("layout.update"), tag: .updateLayout,
-                action: #selector(updateLayoutFromMenu(_:)), presets: presets
-            )
+            let updateItem = submenuItem(title: L("layout.update"), tag: .updateLayout, icon: "arrow.triangle.2.circlepath")
             updateItem.isEnabled = !zOrderedWindows.isEmpty
-            updateItem.image = menuIcon("arrow.triangle.2.circlepath")
             submenu.addItem(updateItem)
-
-            let renameItem = buildLayoutPresetSubmenu(
-                title: L("layout.rename"), tag: .renameLayout,
-                action: #selector(renameLayoutFromMenu(_:)), presets: presets
-            )
-            renameItem.image = menuIcon("pencil")
-            submenu.addItem(renameItem)
-
-            let deleteItem = buildLayoutPresetSubmenu(
-                title: L("layout.delete"), tag: .deleteLayout,
-                action: #selector(deleteLayoutFromMenu(_:)), presets: presets
-            )
-            deleteItem.image = menuIcon("trash")
-            submenu.addItem(deleteItem)
+            submenu.addItem(submenuItem(title: L("layout.rename"), tag: .renameLayout, icon: "pencil"))
+            submenu.addItem(submenuItem(title: L("layout.delete"), tag: .deleteLayout, icon: "trash"))
         }
     }
 
@@ -275,20 +259,16 @@ extension AppDelegate {
         }
     }
 
-    private func buildLayoutPresetSubmenu(
-        title: String, tag: MenuItemTag, action: Selector, presets: [LayoutPreset]
-    ) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        menuItem.tag = tag.rawValue
-        let sub = NSMenu()
-        for preset in presets {
-            let item = NSMenuItem(title: preset.name, action: action, keyEquivalent: "")
+    func updateLayoutActionMenu(_ menu: NSMenu, action: Selector) {
+        menu.removeAllItems()
+        // 親と同じ一覧を使い、表示中の外部変更は操作の実行時に照合する。
+        guard let layouts = menu.supermenu else { return }
+        for source in layouts.items where source.representedObject is LayoutPreset {
+            let item = NSMenuItem(title: source.title, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = preset
-            sub.addItem(item)
+            item.representedObject = source.representedObject
+            menu.addItem(item)
         }
-        menuItem.submenu = sub
-        return menuItem
     }
 
     /// レイアウト名を入力させるアラートを表示し、有効な名前を返す。

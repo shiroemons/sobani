@@ -416,8 +416,17 @@ struct MenuStateUtilsTests {
         delegate.updateLayoutMenu(menu, presets: [saved])
         #expect(menu.item(withMenuTag: .saveLayout)?.isEnabled == true)
         #expect(menu.item(withMenuTag: .updateLayout)?.isEnabled == true)
-        for tag in [MenuItemTag.updateLayout, .renameLayout, .deleteLayout] {
+        let actions: [MenuItemTag: Selector] = [
+            .updateLayout: #selector(AppDelegate.updateLayoutFromMenu(_:)),
+            .renameLayout: #selector(AppDelegate.renameLayoutFromMenu(_:)),
+            .deleteLayout: #selector(AppDelegate.deleteLayoutFromMenu(_:))
+        ]
+        for (tag, action) in actions {
             let submenu = try #require(menu.item(withMenuTag: tag)?.submenu)
+            #expect(submenu.items.isEmpty)
+            submenu.delegate?.menuNeedsUpdate?(submenu)
+            submenu.delegate?.menuNeedsUpdate?(submenu)
+            #expect(submenu.items.map(\.action) == [action])
             #expect(submenu.items.compactMap { $0.representedObject as? LayoutPreset } == [saved])
         }
         delegate.updateLayoutMenu(menu, presets: [])

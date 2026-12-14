@@ -20,7 +20,7 @@ extension NSMenu {
 // MARK: - Status Bar Menu Builder Helpers
 
 extension AppDelegate {
-    private func submenuItem(title: String, tag: MenuItemTag, icon: String) -> NSMenuItem {
+    func submenuItem(title: String, tag: MenuItemTag, icon: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.tag = tag.rawValue
         item.image = menuIcon(icon)

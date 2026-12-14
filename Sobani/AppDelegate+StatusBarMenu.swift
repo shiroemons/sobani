@@ -37,7 +37,20 @@ extension AppDelegate {
     ) {
         // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
         guard let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) else { return }
-        switch MenuItemTag(rawValue: parent.tag) {
+        let tag = MenuItemTag(rawValue: parent.tag)
+        if let windowID = parent.representedObject as? Int {
+            if tag == .changeImageSubmenu {
+                updateChangeImageMenu(menu, windowId: windowID, imageNames: imageNames)
+            } else {
+                updateWindowActions(menu, windowID: windowID)
+            }
+            return
+        }
+        updateGeneralSubmenu(menu, tag: tag, imageNames: imageNames)
+    }
+
+    private func updateGeneralSubmenu(_ menu: NSMenu, tag: MenuItemTag?, imageNames: () -> [String]) {
+        switch tag {
         case .addNewWindowSubmenu:
             updateNewWindowMenu(menu, imageNames: imageNames)
         case .showCount:
@@ -46,13 +59,14 @@ extension AppDelegate {
             updateLayoutMenu(menu, presets: LayoutPresetManager.shared.loadPresets())
         case .settingsSubmenu:
             updateSettingsMenu(menu, language: LanguageManager.shared.currentLanguage)
+        case .updateLayout:
+            updateLayoutActionMenu(menu, action: #selector(updateLayoutFromMenu(_:)))
+        case .renameLayout:
+            updateLayoutActionMenu(menu, action: #selector(renameLayoutFromMenu(_:)))
+        case .deleteLayout:
+            updateLayoutActionMenu(menu, action: #selector(deleteLayoutFromMenu(_:)))
         default:
-            guard let windowID = parent.representedObject as? Int else { return }
-            if parent.tag == MenuItemTag.changeImageSubmenu.rawValue {
-                updateChangeImageMenu(menu, windowId: windowID, imageNames: imageNames)
-            } else {
-                updateWindowActions(menu, windowID: windowID)
-            }
+            break
         }
     }
 
