@@ -384,8 +384,20 @@ import os.log
 
 // MARK: - Debouncer
 
-/// Debouncer の予約・即時実行・破棄の挙動を検証するテスト（Timer の発火は待たない）
+/// メニュー操作中も予約を実行し、取り消しや即時実行で重複しないことを検証する。
 @Suite @MainActor struct DebouncerTests {
+    @Test func firesWhileTrackingEvents() {
+        let debouncer = Debouncer(delay: 0)
+        var calls = 0
+        debouncer.schedule { calls += 1 }
+        let deadline = Date().addingTimeInterval(0.2)
+        while calls == 0 && Date() < deadline {
+            RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.005))
+        }
+        #expect(calls == 1)
+        #expect(!debouncer.isPending)
+    }
+
     @Test func flushRunsOnlyTheLatestActionOnce() {
         let debouncer = Debouncer(delay: 60)
         var calls: [Int] = []

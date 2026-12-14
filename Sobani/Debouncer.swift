@@ -25,11 +25,13 @@ final class Debouncer {
             timer.fireDate = Date().addingTimeInterval(interval)
             return
         }
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { @Sendable [weak self] _ in
+        let timer = Timer(timeInterval: interval, repeats: false) { @Sendable [weak self] _ in
             MainActor.assumeIsolated {
                 self?.flush()
             }
         }
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     /// 実行待ちの処理があれば今すぐ実行する
