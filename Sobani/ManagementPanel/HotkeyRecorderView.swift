@@ -112,21 +112,16 @@ final class KeyCaptureView: NSView {
 
 /// SwiftUIからキーキャプチャViewを使うためのブリッジ
 struct HotkeyRecorderRepresentable: NSViewRepresentable {
-    let isRecording: Bool
     let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
     let onCancel: () -> Void
 
     func makeNSView(context: Context) -> KeyCaptureView {
-        let view = KeyCaptureView()
-        view.onKeyCapture = onCapture
-        view.onCancel = onCancel
-        return view
+        KeyCaptureView()
     }
 
     func updateNSView(_ nsView: KeyCaptureView, context: Context) {
         nsView.onKeyCapture = onCapture
         nsView.onCancel = onCancel
-        guard isRecording else { return }
         guard nsView.window?.firstResponder !== nsView else { return }
         nsView.window?.makeFirstResponder(nsView)
     }
@@ -151,8 +146,9 @@ struct HotkeyRecorderButton: View {
                     Text(L("management.hotkey_press_key"))
                         .foregroundStyle(.secondary)
                     HotkeyRecorderRepresentable(
-                        isRecording: isRecording,
                         onCapture: { code, mods in
+                            // SwiftUI が録音ビューを取り外すまでに次のキーが届くことがある。
+                            guard isRecording else { return }
                             isRecording = false
                             onCapture(code, mods)
                         },
