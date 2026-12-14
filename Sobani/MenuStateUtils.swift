@@ -15,7 +15,7 @@ enum MenuStateUtils {
         angles: [CGFloat],
         tolerance: CGFloat = AppConstants.floatingPointTolerance
     ) -> Bool {
-        angles.contains { abs($0) > tolerance }
+        angles.contains { isRotationResetEnabled(angle: $0, tolerance: tolerance) }
     }
 
     /// いずれかの不透明度がデフォルト（完全に不透明）から tolerance を超えて異なるか判定（一括不透明度リセット有効判定）
@@ -31,7 +31,8 @@ enum MenuStateUtils {
         angle: CGFloat,
         tolerance: CGFloat = AppConstants.floatingPointTolerance
     ) -> Bool {
-        abs(angle) > tolerance
+        let normalized = GeometryUtils.normalizeAngle(angle)
+        return min(normalized, 360 - normalized) > tolerance
     }
 
     /// 個別ウィンドウ不透明度リセット有効判定

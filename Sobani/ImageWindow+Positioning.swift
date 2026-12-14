@@ -44,6 +44,11 @@ extension ImageWindow {
         guard origin.x.isFinite, origin.y.isFinite,
               size.width.isFinite, size.height.isFinite else { return }
         let oldSize = imageView.frame.size
+        if size == oldSize {
+            setImageOrigin(origin)
+            notifyStateDidChange(.position)
+            return
+        }
         let targetHeight: CGFloat
         if preferWidth && imageView.aspectRatio > 0 {
             targetHeight = size.width / imageView.aspectRatio

@@ -76,49 +76,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if HotkeySettings.isEnabled {
             setupHotkeyMonitors()
         }
-        screenRestorationManager.loadPending()
-
-        let savedStates = WindowStateManager.shared.loadStates()
+        let storedStates = loadInitialStates()
+        let savedStates = screenRestorationManager.loadPending(matching: storedStates)
         statesAtLaunch = savedStates
-        lastPersistedStates = savedStates
-        logStates(event: "states.load", savedStates)
+        lastPersistedStates = storedStates
 
         if savedStates.isEmpty {
+            logStates(event: "states.load", [])
             // デフォルト画像が読めなくても、監視の登録やオンボーディングは続ける（早期 return しない）
             if let image = ImageManager.shared.defaultImage() {
                 let imageWindow = makeImageWindow(
                     image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId()
                 )
                 imageWindow.window.center()
+                imageWindow.window.orderFront(nil)
                 zOrderedWindows.append(imageWindow)
             } else {
                 logger.error("Failed to load default image")
             }
         } else {
-            var loadedWindows: [ImageWindow] = []
-            var resolutions: [WindowState.RestoreResolution?] = []
-            let screens = ScreenInfo.current()
-            for state in savedStates {
-                let imageWindow = createImageWindow(from: state)
-                resolutions.append(imageWindow.restore(from: state, screens: screens))
-                loadedWindows.append(imageWindow)
-            }
-
-            // Legacy states (windowId == 0) get new IDs assigned
+            var states = savedStates
             let migrationResult = Self.migrateWindowIds(
-                existingIds: loadedWindows.map(\.windowId),
+                existingIds: states.map(\.windowId),
                 legacyId: 0
             )
             for assignment in migrationResult.assignments {
-                loadedWindows[assignment.oldIndex].windowId = assignment.newId
+                states[assignment.oldIndex].windowId = assignment.newId
             }
             nextWindowId = migrationResult.nextId
+            logStates(event: "states.load", states)
 
-            beginLaunchRestoration(
-                windows: loadedWindows, savedStates: savedStates, resolutions: resolutions, screens: screens
-            )
-
-            zOrderedWindows = loadedWindows.reversed()
+            restoreWindows(states)
         }
 
         NSApp.activate()
@@ -168,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setWindowsHidden(_ hidden: Bool, windows: [ImageWindow]? = nil) {
         let targets = windows ?? zOrderedWindows
         isBatchingVisibilityChanges = true
-        for imageWindow in targets where imageWindow.isHidden != hidden {
+        for imageWindow in targets.reversed() where imageWindow.isHidden != hidden {
             imageWindow.setHidden(hidden)
         }
         isBatchingVisibilityChanges = false
@@ -220,9 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// windowNumber から ImageWindow を検索
-    func imageWindow(forWindowNumber number: Int) -> ImageWindow? {
-        return zOrderedWindows.first { $0.window.windowNumber == number }
+    func imageWindow(forWindowId id: Int) -> ImageWindow? {
+        zOrderedWindows.first { $0.windowId == id }
     }
 
     func notifyWindowListDidChange(_ trigger: AppConstants.SnapshotTrigger) {
@@ -235,14 +222,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func moveWindowToFront(_ imageWindow: ImageWindow) {
         // クリックのたびに呼ばれるため、すでに最前面なら並べ替えと通知（保存・スナップショット・パネル再構築）を省く
-        guard zOrderedWindows.first !== imageWindow else { return }
+        guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
+        if zOrderedWindows.first === imageWindow {
+            if !imageWindow.isHidden { imageWindow.window.orderFront(nil) }
+            return
+        }
         zOrderedWindows = ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows)
         applyZOrderToWindows()
         notifyWindowListDidChange(.zorder)
     }
 
     func moveWindowForward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
         guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()
@@ -250,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func moveWindowBackward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows)
+        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
         guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()
@@ -313,9 +304,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ///
     /// - Parameter imageName: 表示する画像名。`nil` または読み込めない名前の場合はデフォルト画像を使用する。
     func createNewWindow(imageName: String? = nil) {
-        if areWindowsHidden {
-            setWindowsHidden(false)
-        }
         let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName)
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
@@ -366,9 +354,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if shouldSkipSave {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
             persistDebouncer.cancel()
-            WindowStateManager.shared.saveStates(statesAtLaunch)
-        } else {
-            let count = persistNow(includingPending: true)
+            if WindowStateManager.shared.saveStates(statesAtLaunch) {
+                screenRestorationManager.savePending(restoringInitial: true)
+            }
+        } else if let count = persistNow() {
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
         CarbonHotkeyManager.shared.teardown()
@@ -422,7 +411,7 @@ extension AppDelegate: ImageWindowDelegate {
 extension AppDelegate {
     @objc func toggleLaunchAtLogin() {
         let manager = LaunchAtLoginManager.shared
-        let desired = !manager.isEnabled
+        let desired = !manager.isRegistered
         do {
             try manager.setEnabled(desired)
             if desired {

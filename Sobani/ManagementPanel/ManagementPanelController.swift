@@ -74,8 +74,7 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         panel.contentViewController = hosting
         panel.delegate = self
         panel.isFloatingPanel = true
-        let panelLevel = NSWindow.Level.floating.rawValue + AppConstants.managementPanelLevelOffset
-        panel.level = NSWindow.Level(rawValue: panelLevel)
+        panel.level = SobaniWindowLevel.management
         panel.configureForFloating()
         panel.isMovableByWindowBackground = true
         panel.center()

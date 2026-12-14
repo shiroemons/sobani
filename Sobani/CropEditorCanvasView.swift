@@ -47,6 +47,7 @@ final class CropEditorCanvasView: NSView {
     var onCropRectChanged: ((CropRect) -> Void)?
     var onDragEnded: (() -> Void)?
     private(set) var displayImage: NSImage?
+    private(set) var sourcePixels: CGSize = .zero
 
     var imageOffset: CGPoint = .zero
     var imageZoom: CGFloat = 1.0
@@ -82,12 +83,14 @@ final class CropEditorCanvasView: NSView {
 
     /// 編集対象の画像を設定する。大きな画像は表示用に縮小したコピーを使う（座標計算はポイントサイズ基準のまま）
     func setImage(_ image: NSImage) {
-        displayImage = Self.makeDisplayImage(from: image)
+        let source = DraggableImageView.extractCGImage(from: image)
+        sourcePixels = source.map { CGSize(width: $0.width, height: $0.height) } ?? image.size
+        displayImage = Self.makeDisplayImage(from: image, source: source)
         needsDisplay = true
     }
 
-    private static func makeDisplayImage(from image: NSImage) -> NSImage {
-        guard let cgImage = DraggableImageView.extractCGImage(from: image),
+    private static func makeDisplayImage(from image: NSImage, source: CGImage?) -> NSImage {
+        guard let cgImage = source,
               CGFloat(max(cgImage.width, cgImage.height)) > displayImageMaxPixelSize,
               let downsampled = CropImageProcessor.applyFullCrop(
                 to: cgImage, cropRect: .full, maxOutputPixelSize: displayImageMaxPixelSize

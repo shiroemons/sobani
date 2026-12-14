@@ -210,11 +210,47 @@ enum CropGeometry {
             h = w / normalizedRatio
         }
 
-        // 範囲内に収める
-        let x = min(max(rect.x.isFinite ? rect.x : 0, 0), max(0, 1 - w))
-        let y = min(max(rect.y.isFinite ? rect.y : 0, 0), max(0, 1 - h))
+        // 回転で幅と高さが入れ替わっても、切り取りの中心を維持する。
+        let centerX = rect.x + rect.width / 2
+        let centerY = rect.y + rect.height / 2
+        let x = min(max((centerX.isFinite ? centerX : 0.5) - w / 2, 0), 1 - w)
+        let y = min(max((centerY.isFinite ? centerY : 0.5) - h / 2, 0), 1 - h)
 
         return rect.with(x: x, y: y, width: w, height: h)
+    }
+
+    /// 表示用に縮小する前のピクセル数で判定する。1 辺の上限だけでは RGBA で約 4 GiB まで確保しうる。
+    static func outputDimensions(width: CGFloat, height: CGFloat) -> (width: Int, height: Int)? {
+        let limit: CGFloat = 32_768
+        guard let w = pixelExtent(width, limit: limit), let h = pixelExtent(height, limit: limit),
+              w * h <= AppConstants.maxImagePixelCount else { return nil }
+        return (w, h)
+    }
+
+    static func canRender(_ rect: CropRect, sourcePixels: CGSize, zoom: CGFloat = 1) -> Bool {
+        let size = effectiveSize(sourcePixels, quarterTurns: rect.quarterTurns)
+        return outputDimensions(width: rect.width / zoom * size.width, height: rect.height / zoom * size.height) != nil
+    }
+
+    static func zoomRange(for rect: CropRect, maximum: CGFloat, sourcePixels: CGSize) -> ClosedRange<CGFloat> {
+        let short = min(rect.width, rect.height)
+        let long = max(rect.width, rect.height)
+        // 細長い画像では短辺だけを基準にすると、縮小時に長辺が保存可能範囲を超える。
+        let lower = min(1, max(short, long / CropRect.maxExtent, AppConstants.normalizedTolerance))
+        let upper = max(1, min(maximum, long * maximum, short / AppConstants.normalizedTolerance))
+        guard !canRender(rect, sourcePixels: sourcePixels, zoom: lower) else { return lower...upper }
+        // 縦横をそれぞれ整数に切り上げるため、面積比の平方根だけでは境界を超えることがある。
+        var invalid = lower
+        var valid = upper
+        for _ in 0..<32 {
+            let middle = (invalid + valid) / 2
+            if canRender(rect, sourcePixels: sourcePixels, zoom: middle) {
+                valid = middle
+            } else {
+                invalid = middle
+            }
+        }
+        return valid...upper
     }
 
     // MARK: - Constrained Resize

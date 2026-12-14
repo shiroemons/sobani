@@ -15,6 +15,16 @@ struct ZOrderUtilsTests {
 
     // MARK: - moveToFront Tests
 
+    @Test func singleStepSkipsHiddenWindows() {
+        let windows = [Element(1), Element(2), Element(3)]
+        let forward = ZOrderUtils.moveForward(windows[2], in: windows) { $0.identifier != 2 }
+        #expect(ids(forward) == [3, 2, 1])
+        let back = ZOrderUtils.moveBackward(windows[2], in: forward) { $0.identifier != 2 }
+        #expect(ids(back) == [1, 2, 3])
+        let unchanged = ZOrderUtils.moveForward(windows[2], in: windows) { _ in false }
+        #expect(ids(unchanged) == [1, 2, 3])
+    }
+
     @Test("先頭への移動: 中間要素")
     func moveToFrontMiddle() {
         let elemA = Element(1), elemB = Element(2), elemC = Element(3)

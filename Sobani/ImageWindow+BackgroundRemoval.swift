@@ -11,10 +11,9 @@ extension ImageWindow {
     }
 
     func removeBackground(completion: (@MainActor @Sendable () -> Void)?) {
-        guard !isRemovingBackground else { return }
+        guard !isRemovingBackground, !isEditingCrop else { return }
         // クロップ済みの表示画像ではなく元画像を処理する（クロップは結果に再適用する）
         guard let sourceImage = imageView.originalImage ?? imageView.image else { return }
-        closeCropEditor()
         isRemovingBackground = true
         let token = UUID()
         backgroundRemovalToken = token
@@ -57,7 +56,6 @@ extension ImageWindow {
     ///
     /// PNG へのエンコードは処理キューで済んでいるため、ここではファイルの書き込みと画像の差し替えだけを行う。
     private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult) {
-        closeCropEditor()
         // URL(fileURLWithPath:) は相対名をカレントディレクトリ基準で解決するため、文字列だけで分割する
         let baseName = PathSanitizer.splitExtension(PathSanitizer.lastPathComponent(of: displayName)).base
         // 同名ファイルがあると自動リネームされるため、戻り値の名前を使う
@@ -66,12 +64,19 @@ extension ImageWindow {
             showBackgroundRemovalError(L("background_removal.error.save_failed"))
             return
         }
+        guard imageView.setOriginalImage(removal.image) else {
+            if !ImageManager.shared.removeRegisteredImage(named: savedName) {
+                Self.backgroundRemovalLogger.error("Failed to roll back background removal registration")
+            }
+            showBackgroundRemovalError(L("crop.apply_failed"))
+            return
+        }
         displayName = savedName
-        imageView.setOriginalImage(removal.image)
         notifyStateDidChange(.image)
     }
 
     private func showBackgroundRemovalError(_ message: String) {
+        NSApp.activate()
         AlertFactory.make(
             style: .warning,
             messageText: L("background_removal.error.title"),

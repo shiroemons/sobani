@@ -67,7 +67,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             defer: false
         )
         newPanel.title = L("onboarding.title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.hidesOnDeactivate = false
         newPanel.delegate = self
         newPanel.isReleasedWhenClosed = false
@@ -164,13 +164,13 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let y: CGFloat = Self.pageIndicatorY
 
         for (step, frame) in frames.enumerated() {
-            let dot = NSView(
+            let dot = NSBox(
                 frame: NSRect(x: frame.origin.x, y: y, width: frame.width, height: frame.height))
-            dot.wantsLayer = true
-            dot.layer?.cornerRadius = Self.dotSize / 2
-            dot.layer?.backgroundColor = step == currentStep
-                ? NSColor.controlAccentColor.cgColor
-                : NSColor.separatorColor.cgColor
+            dot.boxType = .custom
+            dot.borderWidth = 0
+            dot.titlePosition = .noTitle
+            dot.cornerRadius = Self.dotSize / 2
+            dot.fillColor = step == currentStep ? .controlAccentColor : .separatorColor
             container.addSubview(dot)
         }
     }
@@ -375,13 +375,14 @@ extension OnboardingWindowController {
         // Simulated menu bar icon display
         let bgWidth = Self.step1IconBackgroundWidth
         let bgHeight = Self.step1IconBackgroundHeight
-        let iconBackground = NSView(frame: NSRect(
+        let iconBackground = NSBox(frame: NSRect(
             x: (width - bgWidth) / 2, y: Self.step1IconBackgroundY,
             width: bgWidth, height: bgHeight))
-        iconBackground.wantsLayer = true
-        iconBackground.layer?.cornerRadius = Self.step1IconBackgroundCornerRadius
-        iconBackground.layer?.backgroundColor =
-            NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+        iconBackground.boxType = .custom
+        iconBackground.borderWidth = 0
+        iconBackground.titlePosition = .noTitle
+        iconBackground.cornerRadius = Self.step1IconBackgroundCornerRadius
+        iconBackground.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.15)
         container.addSubview(iconBackground)
 
         let statusSize = Self.step1StatusIconSize
@@ -415,7 +416,7 @@ extension OnboardingWindowController {
             "hand.draw", "scroll", "contextualmenu.and.cursorarrow", "eye", "face.dashed"]
         let labels = [
             L("onboarding.step2.dragLabel"), L("onboarding.step2.scrollLabel"),
-            L("onboarding.step2.rightClickLabel"), L("onboarding.step2.hotkeyLabel"),
+            L("onboarding.step2.rightClickLabel"), Self.step3HotkeyRows(actions: [.toggleVisibility]).first?.key ?? "",
             L("onboarding.step2.ghostLabel")
         ]
         let descriptions = [

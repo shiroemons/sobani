@@ -3,6 +3,23 @@ import Cocoa
 // MARK: - ImageWindow + Other Submenu
 
 extension ImageWindow {
+    @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        let count = delegate?.allImageWindows.filter { $0.displayName == name }.count ?? 0
+        NSApp.activate()
+        let alert = AlertFactory.confirmation(
+            messageText: L("registered_images.delete_confirm_title"),
+            informativeText: AlertFactory.imageDeletionMessage(name: name, windowCount: count),
+            okTitle: L("registered_images.delete")
+        )
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard ImageManager.shared.removeRegisteredImage(named: name) else {
+            AlertFactory.showImageDeletionError()
+            return
+        }
+        delegate?.imageWindowDidDeleteImage(named: name)
+    }
+
     func populateOtherSubmenu(_ otherSubmenu: NSMenu, names: [String]) {
         otherSubmenu.removeAllItems()
 
@@ -42,6 +59,7 @@ extension ImageWindow {
         )
         cropItem.tag = MenuItemTag.cropImage.rawValue
         cropItem.target = self
+        cropItem.isEnabled = !isRemovingBackground
         cropItem.image = SFSymbolUtils.icon("crop")
         otherSubmenu.addItem(cropItem)
 
@@ -50,7 +68,7 @@ extension ImageWindow {
         )
         resetCropItem.tag = MenuItemTag.resetCrop.rawValue
         resetCropItem.target = self
-        resetCropItem.isEnabled = imageView.cropRect != nil
+        resetCropItem.isEnabled = imageView.savedCrop != nil
         resetCropItem.image = SFSymbolUtils.icon("crop")
         otherSubmenu.addItem(resetCropItem)
 

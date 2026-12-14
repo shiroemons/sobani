@@ -7,6 +7,50 @@ import Testing
 @Suite @MainActor struct DisplayAnchorRestorationTests {
     private static let tol = AppConstants.floatingPointTolerance
 
+    @Test func movingOneWindowDuringLaunchProtectsItOnDisconnect() throws {
+        let delegate = AppDelegate()
+        var state = Self.makeState(windowId: 1, originX: -900, originY: 100)
+        state.displayAnchor = Self.portraitAnchor
+        var other = state
+        other.windowId = 2
+        delegate.restoreWindows([state, other], screens: Self.normalScreens)
+        defer {
+            delegate.cancelWakeRestoration()
+            delegate.cancelLaunchRestoration()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let moved = try #require(delegate.imageWindow(forWindowId: 1))
+        moved.setImageOrigin(NSPoint(x: -700, y: 100))
+        delegate.releaseAutomaticRestoration(windowId: 1)
+        delegate.updateScreenSnapshot(screens: Self.normalScreens)
+        moved.setImageOrigin(NSPoint(x: 100, y: 100))
+        delegate.processScreenChange(screens: [Self.normalScreens[0]])
+        #expect(delegate.wakeContext.states[1]?.originX == -700)
+        #expect(delegate.wakeContext.states[1]?.displayAnchor == Self.portraitAnchor)
+        #expect(delegate.wakeContext.states[2] == nil)
+        #expect(delegate.launchContext.states[2] == other)
+    }
+
+    @Test func layoutQueuesMissingScreenUsingNewIDAndKeepsHiddenState() throws {
+        let delegate = AppDelegate()
+        let screen = Self.normalScreens[1]
+        var state = Self.largePortraitState(anchor: DisplayAnchor(displayUUID: Self.portraitUUID, screenFrame: screen.frame))
+        state.isHidden = true
+        state.windowId = 145
+        delegate.applyLayout(LayoutPreset(name: "External", createdAt: Date(), states: [state]))
+        defer { delegate.cancelLaunchRestoration() }
+        let window = try #require(delegate.zOrderedWindows.first)
+        #expect(!window.window.isVisible)
+        #expect(window.windowId != state.windowId)
+        let pending = try #require(delegate.screenRestorationManager.pendingRestorations.first)
+        #expect(pending.windowId == window.windowId)
+        #expect(pending.originalState.windowId == window.windowId)
+        #expect(delegate.persistableWindowStates().first?.displayAnchor == state.displayAnchor)
+    }
+
+}
+
+extension DisplayAnchorRestorationTests {
     // 実ログ（position_log.jsonl / window_states.json）の構成を再現
     private static let mainUUID = "MAIN-32M2V"
     private static let portraitUUID = "PORTRAIT-EV2785"

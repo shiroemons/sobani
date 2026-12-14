@@ -10,8 +10,6 @@ enum CropImageProcessor {
 
     private static let logger = Logger(category: "CropImageProcessor")
 
-    /// 出力画像 1 辺の上限（ピクセル）。壊れた CropRect で巨大なメモリを確保しないようにする
-    private static let maxOutputPixelDimension: CGFloat = 32_768
     private static let bitsPerComponent = 8
 
     /// CropRectの全変換を適用して切り出した画像を返す
@@ -42,19 +40,12 @@ enum CropImageProcessor {
             GeometryUtils.downscaleFactor(for: cropSize, maxDimension: $0)
         } ?? 1
 
-        guard let outputWidth = CropGeometry.pixelExtent(
-                cropSize.width * scale, limit: maxOutputPixelDimension),
-              let outputHeight = CropGeometry.pixelExtent(
-                cropSize.height * scale, limit: maxOutputPixelDimension) else {
+        guard let (outputWidth, outputHeight) = CropGeometry.outputDimensions(
+            width: cropSize.width * scale, height: cropSize.height * scale
+        ) else {
             logger.error(
-                "Invalid crop output size for rect=(\(cropRect.x), \(cropRect.y), \(cropRect.width), \(cropRect.height))"
+                "Invalid crop output size: \(cropSize.width * scale)x\(cropSize.height * scale)"
             )
-            return nil
-        }
-
-        // 1 辺の上限だけでは 32768² RGBA（約 4GiB）まで確保しうるため、登録画像と同じ総ピクセル数の上限も課す
-        guard outputWidth * outputHeight <= AppConstants.maxImagePixelCount else {
-            logger.error("Crop output exceeds the pixel count limit: \(outputWidth)x\(outputHeight)")
             return nil
         }
 

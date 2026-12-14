@@ -1,6 +1,20 @@
 import Cocoa
 import os.log
 
+extension NSEvent {
+    nonisolated static func scrollPoints(_ delta: CGFloat, isPrecise: Bool) -> CGFloat {
+        isPrecise ? delta : delta * AppConstants.scrollPointsPerLine
+    }
+
+    var verticalScrollPoints: CGFloat {
+        Self.scrollPoints(scrollingDeltaY, isPrecise: hasPreciseScrollingDeltas)
+    }
+
+    var verticalScrollLines: CGFloat {
+        verticalScrollPoints / AppConstants.scrollPointsPerLine
+    }
+}
+
 // MARK: - Draggable Image View
 
 @MainActor
@@ -44,9 +58,10 @@ final class DraggableImageView: NSImageView {
     var onSizeChanged: (() -> Void)?
     var onPositionChanged: (() -> Void)?
     var onDoubleClick: (() -> Void)?
-    var cropRect: CropRect? {
-        didSet { applyCrop() }
-    }
+    private(set) var cropRect: CropRect?
+    // 復元時に描画できなかった範囲は、実表示には使わず再保存と再編集のために残す。
+    private var unrenderedCrop: CropRect?
+    var savedCrop: CropRect? { cropRect ?? unrenderedCrop }
     private(set) var originalImage: NSImage? {
         didSet { cachedSourceHasAlpha = nil }
     }
@@ -73,14 +88,19 @@ final class DraggableImageView: NSImageView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 {
+        let moveAll = event.modifierFlags.contains(.option)
+        if moveAll {
+            imageWindowDelegate?.applyZOrderToWindows()
+        } else {
+            onMouseDown?()
+        }
+        if event.clickCount >= 2 {
             isDraggingAll = false
             dragStartOrigins = []
-            onDoubleClick?()
+            if event.clickCount == 2 { onDoubleClick?() }
             return
         }
-        onMouseDown?()
-        isDraggingAll = event.modifierFlags.contains(.option)
+        isDraggingAll = moveAll
         isSnapEnabled = SnapSettings.isEnabled
 
         if isDraggingAll {
@@ -156,16 +176,13 @@ final class DraggableImageView: NSImageView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let rawDelta = event.scrollingDeltaY
-        guard rawDelta.isFinite, !GeometryUtils.isApproximatelyZero(rawDelta) else { return }
+        let points = event.verticalScrollPoints
+        guard points.isFinite, !GeometryUtils.isApproximatelyZero(points) else { return }
         if let handler = scrollRotationHandler {
-            let adjustedDelta = event.hasPreciseScrollingDeltas
-                ? rawDelta
-                : rawDelta * AppConstants.scrollPointsPerLine
-            handler(adjustedDelta)
+            handler(points)
             return
         }
-        let scaleFactor = Self.scaleFactor(fromScrollDelta: rawDelta, isPrecise: event.hasPreciseScrollingDeltas)
+        let scaleFactor = Self.scaleFactor(fromScrollDelta: points)
         if event.modifierFlags.contains(.option) {
             for imageWindow in visibleImageWindows {
                 resizeWindow(
@@ -214,31 +231,30 @@ final class DraggableImageView: NSImageView {
 
     // MARK: - Crop Support
 
-    private func applyCrop() {
-        guard let crop = cropRect, let original = originalImage ?? image else {
-            // cropRect が nil なら元画像と元の縦横比に戻す
-            if let original = originalImage {
-                image = original
-                originalImage = nil
-                if original.size.height > 0 {
-                    aspectRatio = original.size.width / original.size.height
-                }
-                onSizeChanged?()
-            }
-            return
+    func restoreCrop(_ crop: CropRect?) {
+        resetCrop()
+        guard let crop, !applyCrop(crop) else { return }
+        unrenderedCrop = crop
+        if let size = image?.size, size.width > 0, size.height > 0 {
+            aspectRatio = size.width / size.height
         }
-        // Save original if not already saved
-        if originalImage == nil {
-            originalImage = image
-        }
+    }
+
+    @discardableResult
+    func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
+        guard let original = source ?? originalImage ?? image else { return false }
         guard let cgImage = Self.extractCGImage(from: original) else {
             logger.error("Failed to get CGImage from original image for crop")
-            return
+            return false
         }
         guard let croppedCG = CropImageProcessor.applyFullCrop(to: cgImage, cropRect: crop) else {
             logger.error("CropImageProcessor.applyFullCrop returned nil")
-            return
+            return false
         }
+        // 描画に成功するまでは、直前のクロップと元画像を一緒に保つ。
+        originalImage = original
+        unrenderedCrop = nil
+        cropRect = crop
         let croppedImage = NSImage(
             cgImage: croppedCG,
             size: NSSize(width: croppedCG.width, height: croppedCG.height))
@@ -247,31 +263,33 @@ final class DraggableImageView: NSImageView {
             aspectRatio = CGFloat(croppedCG.width) / CGFloat(croppedCG.height)
         }
         needsDisplay = true
-        onSizeChanged?()
+        return true
     }
 
     /// 表示する画像そのものを差し替える（画像変更・ドロップ・デフォルトに戻す等）。
     ///
     /// 旧画像に対するクロップ範囲と元画像は新しい画像とは無関係なので破棄する。
-    /// `originalImage` を先に消すことで、`cropRect = nil` で旧画像が復元されないようにする。
     func replaceImage(_ newImage: NSImage) {
+        unrenderedCrop = nil
         originalImage = nil
         cropRect = nil
         image = newImage
     }
 
-    func setOriginalImage(_ newImage: NSImage) {
-        if cropRect != nil {
-            originalImage = newImage
-            applyCrop()
-        } else {
-            originalImage = nil
-            image = newImage
-        }
+    @discardableResult
+    func setOriginalImage(_ newImage: NSImage) -> Bool {
+        if let cropRect { return applyCrop(cropRect, source: newImage) }
+        replaceImage(newImage)
+        return true
     }
 
     func resetCrop() {
-        cropRect = nil
+        unrenderedCrop = nil
+        guard let originalImage else { return }
+        replaceImage(originalImage)
+        if originalImage.size.height > 0 {
+            aspectRatio = originalImage.size.width / originalImage.size.height
+        }
     }
 
     // MARK: - Testable Static Methods
@@ -284,10 +302,9 @@ final class DraggableImageView: NSImageView {
     /// スクロールデルタからスケールファクターを計算する。
     ///
     /// 指数関数にすることで +δ と −δ の拡大縮小が打ち消し合い（往復しても大きさがずれない）、
-    /// 大きな負のデルタでも倍率が 0 以下にならない。非精密スクロールのデルタは行単位のため点に換算する。
-    nonisolated static func scaleFactor(fromScrollDelta delta: CGFloat, isPrecise: Bool = true) -> CGFloat {
-        let points = isPrecise ? delta : delta * AppConstants.scrollPointsPerLine
-        return exp(points * AppConstants.scrollScaleSensitivity)
+    /// 大きな負のデルタでも倍率が負にならない。
+    nonisolated static func scaleFactor(fromScrollDelta points: CGFloat) -> CGFloat {
+        exp(points * AppConstants.scrollScaleSensitivity)
     }
 
     /// リサイズ時のウィンドウフレームと画像ビューフレームを計算する（画像の中心を固定）
@@ -458,10 +475,11 @@ extension DraggableImageView {
               imagePoint.x >= 0, imagePoint.y >= 0,
               imageSize.width.isFinite, imageSize.height.isFinite,
               imageSize.width > 0, imageSize.height > 0 else { return nil }
-        let pixelX = Int(imagePoint.x * CGFloat(mask.width) / imageSize.width)
-        let pixelY = Int(imagePoint.y * CGFloat(mask.height) / imageSize.height)
-        guard pixelX >= 0, pixelX < mask.width,
-              pixelY >= 0, pixelY < mask.height else { return nil }
+        // Y 軸を反転するため、表示矩形の下端はちょうど imageSize.height になる。
+        guard imagePoint.x < imageSize.width, imagePoint.y <= imageSize.height,
+              mask.width > 0, mask.height > 0 else { return nil }
+        let pixelX = min(Int(imagePoint.x / imageSize.width * CGFloat(mask.width)), mask.width - 1)
+        let pixelY = min(Int(imagePoint.y / imageSize.height * CGFloat(mask.height)), mask.height - 1)
         return pixelY * mask.width + pixelX
     }
 

@@ -8,16 +8,30 @@ struct WakeRestorationContext: Sendable {
     var windowOrigins: [Int: NSPoint] = [:]
     var isActive: Bool = false
     var retryCount: Int = 0
+    var isRestoring: Bool { isActive || !states.isEmpty }
 
     mutating func clear() {
         self = Self()
+    }
+
+    @MainActor mutating func capture(_ window: ImageWindow, screens: [ScreenInfo]) {
+        let frame = window.window.frame
+        guard let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.map(\.frame)) else { return }
+        let screen = screens[index]
+        states[window.windowId] = WindowStateManager.captureState(from: window, screens: screens)
+        windowOrigins[window.windowId] = frame.origin
+        displayIDs[window.windowId] = screen.displayID
+        screenFrames[screen.displayID] = screen.frame
     }
 
     /// ユーザーが動かしたウィンドウを復元対象から外す（以後のリトライでユーザーの操作を戻さない）
     mutating func release(windowId: Int) {
         states[windowId] = nil
         windowOrigins[windowId] = nil
-        displayIDs[windowId] = nil
+        if let id = displayIDs.removeValue(forKey: windowId), !displayIDs.values.contains(id) {
+            screenFrames[id] = nil
+        }
+        if states.isEmpty { clear() }
     }
 }
 

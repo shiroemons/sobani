@@ -5,10 +5,11 @@ struct LayoutPresetsView: View {
     @State private var presets: [LayoutPreset] = []
     @State private var selectedPreset: LayoutPreset?
     @State private var selectedPresetWindowIndex: Int?
+    @State private var screens = ScreenInfo.current()
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     /// プリセットごとのサムネイル（ウィンドウ順）。描画のたびにクロップ画像を作らないよう事前に計算する
-    @State private var presetThumbnails: [UUID: [NSImage?]] = [:]
+    @State private var presetThumbnails: [String: [NSImage?]] = [:]
     @State private var presetToDelete: LayoutPreset?
     @State private var isShowingDeleteConfirmation = false
     @State private var activeToast: ToastType?
@@ -112,16 +113,17 @@ struct LayoutPresetsView: View {
         .onDisappear {
             toastTimerTask?.cancel()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = ScreenInfo.current()
+        }
         // この画面・メニューなど、すべての経路からの保存・更新・削除・リネーム・復元をここで反映する
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
             refreshPresets()
         }
-        .onChange(of: viewModel.registeredImageNames) {
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { _ in
+            CroppedImageHelper.invalidateCache()
             rebuildThumbnails()
             rebuildPresetImages(for: selectedPreset)
-        }
-        .onChange(of: selectedPreset) { _, newPreset in
-            rebuildPresetImages(for: newPreset)
         }
     }
 
@@ -157,7 +159,7 @@ struct LayoutPresetsView: View {
                 )
             } else {
                 List {
-                    ForEach(presets) { preset in
+                    ForEach(presets, id: \.name) { preset in
                         presetRow(for: preset)
                     }
                 }
@@ -206,7 +208,7 @@ struct LayoutPresetsView: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture {
-            selectedPreset = preset
+            selectPreset(preset)
             selectedPresetWindowIndex = nil
         }
         .hoverRowHighlight()
@@ -232,7 +234,7 @@ struct LayoutPresetsView: View {
     // MARK: - Shared Components
 
     private func thumbnails(for preset: LayoutPreset) -> [NSImage?] {
-        presetThumbnails[preset.id] ?? []
+        presetThumbnails[preset.name] ?? []
     }
 
     private func thumbnail(for preset: LayoutPreset, at index: Int) -> NSImage? {
@@ -256,11 +258,15 @@ struct LayoutPresetsView: View {
 extension LayoutPresetsView {
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
+        let states = preset.frontToBackStates.map { state in
+            let name = presetImages[state.imageName] == nil ? AppConstants.defaultImageName : state.imageName
+            return state.forDisplayedImage(named: name).resolvedForRestore(on: screens).state
+        }
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
                 Button {
-                    selectedPreset = nil
+                    selectPreset(nil)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
@@ -281,7 +287,7 @@ extension LayoutPresetsView {
 
             // Minimap
             PresetMinimapView(
-                states: preset.states,
+                states: states,
                 images: presetImages,
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
@@ -294,11 +300,11 @@ extension LayoutPresetsView {
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(preset: preset)
+                presetWindowList(preset: preset, states: states)
                     .splitPanelFrame()
                 PresetDetailView(
                     viewModel: viewModel,
-                    preset: preset,
+                    states: states,
                     selectedIndex: selectedPresetWindowIndex
                 )
                 .splitPanelFrame()
@@ -307,9 +313,9 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(preset: LayoutPreset) -> some View {
+    private func presetWindowList(preset: LayoutPreset, states: [WindowState]) -> some View {
         List(selection: $selectedPresetWindowIndex) {
-            ForEach(Array(preset.states.enumerated()), id: \.offset) { index, state in
+            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
                 HStack(spacing: 8) {
                     RoundedThumbnail(image: thumbnail(for: preset, at: index), iconFont: .caption2)
 
@@ -352,6 +358,7 @@ extension LayoutPresetsView {
     }
 
     private func refreshPresets() {
+        let presetsBeforeRefresh = presets
         let newPresets = viewModel.loadPresets()
         if newPresets != presets || presetThumbnails.isEmpty {
             presets = newPresets
@@ -359,16 +366,22 @@ extension LayoutPresetsView {
         }
         // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
         if let selected = selectedPreset {
-            let latest = newPresets.first { $0.id == selected.id }
+            // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
+            let duplicated = presetsBeforeRefresh.filter { $0.id == selected.id }.count > 1
+            let candidates = newPresets.filter { $0.id == selected.id }
+            let latest = candidates.first { $0.name == selected.name } ?? (!duplicated && candidates.count == 1 ? candidates.first : nil)
             if latest != selected {
-                selectedPreset = latest
+                selectPreset(latest)
             }
-            if let latest, let idx = selectedPresetWindowIndex, !latest.states.indices.contains(idx) {
-                selectedPresetWindowIndex = nil
-            } else if latest == nil {
+            if latest?.states != selected.states {
                 selectedPresetWindowIndex = nil
             }
         }
+    }
+
+    private func selectPreset(_ preset: LayoutPreset?) {
+        rebuildPresetImages(for: preset)
+        selectedPreset = preset
     }
 
     private func rebuildPresetImages(for preset: LayoutPreset?) {
@@ -377,17 +390,17 @@ extension LayoutPresetsView {
             return
         }
         presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
-            guard dict[state.imageName] == nil,
-                  let image = viewModel.previewImage(name: state.imageName) else { return }
-            dict[state.imageName] = image
+            guard dict[state.imageName] == nil else { return }
+            let resolved = AppDelegate.resolvedImage(named: state.imageName)
+            dict[resolved.displayName] = resolved.image
         }
     }
 
     private func rebuildThumbnails() {
-        // 古いファイルの削除に失敗したリネームなどで同じ ID のプリセットが並ぶことがあるため、重複キーは先勝ちにする
+        // 旧版で ID が重複したレイアウトも一覧と同じ名前で識別する。
         presetThumbnails = Dictionary(
             presets.map { preset in
-                (preset.id, preset.states.map { viewModel.croppedPreviewImage(for: $0) })
+                (preset.name, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
             },
             uniquingKeysWith: { first, _ in first }
         )
@@ -395,7 +408,9 @@ extension LayoutPresetsView {
 
     private func savePreset(name: String) {
         guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        viewModel.savePreset(name: name, states: states)
+        if !viewModel.savePreset(name: name, states: states) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     private func applyPreset(_ preset: LayoutPreset) {
@@ -406,13 +421,19 @@ extension LayoutPresetsView {
 
     private func updatePreset(_ preset: LayoutPreset) {
         guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        guard viewModel.updatePreset(preset, states: states) else { return }
+        guard AlertFactory.confirmLayoutUpdate(preset.name) else { return }
+        guard viewModel.updatePreset(preset, states: states) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 
     private func renamePreset(_ preset: LayoutPreset, to newName: String) {
         guard newName != preset.name else { return }
-        viewModel.renamePreset(from: preset.name, to: newName)
+        if !viewModel.renamePreset(from: preset.name, to: newName) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     private func confirmDeletePreset(_ preset: LayoutPreset) {
@@ -422,14 +443,19 @@ extension LayoutPresetsView {
 
     private func performDeletePreset(_ preset: LayoutPreset) {
         // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        viewModel.deletePreset(named: preset.name)
+        guard viewModel.deletePreset(named: preset.name) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         showToast(.deleted(preset))
     }
 
     private func restoreDeletedPreset() {
         guard case .deleted(let preset) = activeToast else { return }
         toastTimerTask?.cancel()
-        viewModel.restorePreset(preset)
+        if !viewModel.restorePreset(preset) {
+            AlertFactory.showLayoutError()
+        }
         withAnimation {
             activeToast = nil
         }

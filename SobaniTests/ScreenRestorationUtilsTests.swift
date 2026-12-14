@@ -335,6 +335,10 @@ struct ScreenRestorationUtilsTests {
         "isVisible: 縦横ともしきい値以上重なるスクリーンがあれば可視",
         arguments: [
             (NSRect(x: 100, y: 100, width: 200, height: 200), true),
+            (NSRect(x: 100, y: 100, width: 1, height: 200), true),
+            (NSRect(x: 100, y: 100, width: 200, height: 20), true),
+            (NSRect(x: -1, y: 100, width: 20, height: 200), false),
+            (NSRect(x: 100, y: 100, width: 0, height: 200), false),
             (NSRect(x: 1870, y: 100, width: 200, height: 200), true),   // ちょうど 50px
             (NSRect(x: 1871, y: 100, width: 200, height: 200), false),  // 49px
             (NSRect(x: 100, y: 1031, width: 200, height: 200), false),  // 上へ 49px

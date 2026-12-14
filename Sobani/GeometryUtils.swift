@@ -1,0 +1,84 @@
+import Cocoa
+
+struct ScreenInfo: Sendable {
+    let frame: NSRect
+    let displayID: CGDirectDisplayID
+    let isMain: Bool
+    /// 再起動をまたいでも変わらないディスプレイ識別子（`displayID` は再起動で変わる）。
+    let displayUUID: String?
+
+    init(frame: NSRect, displayID: CGDirectDisplayID, isMain: Bool, displayUUID: String? = nil) {
+        self.frame = frame
+        self.displayID = displayID
+        self.isMain = isMain
+        self.displayUUID = displayUUID
+    }
+
+    @MainActor
+    static func current() -> [Self] {
+        NSScreen.screens.map { screen in
+            Self(
+                frame: screen.frame,
+                displayID: screen.displayID ?? AppConstants.unknownDisplayID,
+                isMain: screen == NSScreen.main,
+                displayUUID: screen.displayUUID
+            )
+        }
+    }
+
+    static func mainFrame(from screens: [Self]) -> NSRect {
+        screens.first(where: { $0.isMain })?.frame
+            ?? screens.first?.frame
+            ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+    }
+}
+
+enum GeometryUtils {
+    /// 回転後のバウンディングボックスサイズを計算
+    static func rotatedBoundingBox(width: CGFloat, height: CGFloat, angleDegrees: CGFloat) -> NSSize {
+        let radians = normalizeAngle(angleDegrees) * .pi / 180
+        let bbWidth = abs(width * cos(radians)) + abs(height * sin(radians))
+        let bbHeight = abs(width * sin(radians)) + abs(height * cos(radians))
+        return NSSize(width: bbWidth, height: bbHeight)
+    }
+
+    /// 角度を 0..<360 の範囲に正規化
+    static func normalizeAngle(_ angle: CGFloat) -> CGFloat {
+        guard angle.isFinite else { return 0 }
+        var result = angle.truncatingRemainder(dividingBy: 360)
+        if result < 0 { result += 360 }
+        return result == 0 || result == 360 ? 0 : result
+    }
+
+    /// 値が実質的にゼロかどうかを判定
+    static func isApproximatelyZero(_ value: CGFloat) -> Bool {
+        abs(value) < AppConstants.floatingPointTolerance
+    }
+
+    /// 2つの値が実質的に等しいかどうかを判定
+    static func isApproximatelyEqual(_ lhs: CGFloat, _ rhs: CGFloat) -> Bool {
+        abs(lhs - rhs) < AppConstants.floatingPointTolerance
+    }
+
+    /// `size` の矩形を `container` の中央に置いたときの原点（container の原点オフセットも考慮する）
+    static func centeredOrigin(size: NSSize, in container: NSRect) -> NSPoint {
+        NSPoint(
+            x: container.midX - size.width / 2,
+            y: container.midY - size.height / 2
+        )
+    }
+
+    /// 長辺を `maxDimension` 以下に収めるための縮小率（すでに収まっていれば 1、拡大はしない）
+    static func downscaleFactor(for size: CGSize, maxDimension: CGFloat) -> CGFloat {
+        let longestSide = max(size.width, size.height)
+        guard longestSide > maxDimension, maxDimension > 0 else { return 1 }
+        return maxDimension / longestSide
+    }
+}
+
+extension NSScreen {
+    /// Returns the main screen frame, or a fallback rect when no screen is available.
+    static var mainFrameOrFallback: NSRect {
+        main?.frame ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+    }
+}

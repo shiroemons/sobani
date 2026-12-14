@@ -71,20 +71,12 @@ extension CropEditorCanvasView {
 
     override func scrollWheel(with event: NSEvent) {
         guard case .idle = dragState else { return }
-        let lines = event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY / AppConstants.scrollPointsPerLine
-            : event.scrollingDeltaY
+        let lines = event.verticalScrollLines
         guard lines.isFinite else { return }
         let oldZoom = imageZoom
-        // 既にズームインされた cropRect からは画像全体表示（1.0 / baseScale）まで縮小でき、
-        // 実効ズームが maxZoom を超えないよう乗算式で均一に拡縮する
-        let baseScale = 1 / max(min(cropRect.width, cropRect.height), AppConstants.normalizedTolerance)
-        let allowedMinZoom = Swift.min(
-            Self.minZoom, Swift.max(Self.minZoom / baseScale, AppConstants.normalizedTolerance)
-        )
-        let allowedMaxZoom = Swift.max(Self.minZoom, Self.maxZoom / Swift.max(baseScale, 1))
+        let range = CropGeometry.zoomRange(for: cropRect, maximum: Self.maxZoom, sourcePixels: sourcePixels)
         let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
-        let newZoom = Swift.min(Swift.max(scaledZoom, allowedMinZoom), allowedMaxZoom)
+        let newZoom = min(max(scaledZoom, range.lowerBound), range.upperBound)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
 
         // クロップ枠の中心を基準に拡大縮小する（画像中心はクロップ枠中心 + オフセット）
@@ -189,18 +181,20 @@ extension CropEditorCanvasView {
                 break
             }
 
-            // 既に最小サイズより小さい（ズームで切り出した）クロップは、その大きさを下限にする
-            let minSize = Swift.min(AppConstants.cropMinProportion, start.width, start.height)
+            // 長辺が最小サイズになるまで、短辺も同じ比率で縮められるようにする。
+            let minSize = min(start.width, start.height, AppConstants.cropMinProportion * min(normalizedRatio, 1 / normalizedRatio))
             let input = CropGeometry.ConstrainedResizeInput(
                 start: start, newWidth: newW, newHeight: newH,
                 handle: position, normalizedRatio: normalizedRatio, minSize: minSize,
                 bounds: normalizedResizeBounds(imageRect: imgRect)
             )
             let result = CropGeometry.constrainedResize(input: input)
-            cropRect = cropRect.with(
+            let candidate = cropRect.with(
                 x: result.originX, y: result.originY,
                 width: result.width, height: result.height
             )
+            guard canResize(to: candidate) else { return }
+            cropRect = candidate
 
             // ピクセルベースのcropFrameを計算（リフィット防止）
             activeDragCropFrame = NSRect(
@@ -219,17 +213,22 @@ extension CropEditorCanvasView {
                 start: dragStartCropFrame, handle: position,
                 delta: CGVector(dx: deltaX, dy: deltaY), minSize: minSize, limit: bounds
             )
-            activeDragCropFrame = newFrame
-
             let normalized = CropGeometry.viewRectToNormalizedCrop(
                 cropFrame: newFrame, imageRect: imgRect
             )
-            cropRect = cropRect.with(
+            let candidate = cropRect.with(
                 x: normalized.x, y: normalized.y,
                 width: normalized.width, height: normalized.height
             )
+            guard canResize(to: candidate) else { return }
+            activeDragCropFrame = newFrame
+            cropRect = candidate
         }
         onCropRectChanged?(cropRect)
+    }
+
+    private func canResize(to rect: CropRect) -> Bool {
+        max(rect.width, rect.height) <= CropRect.maxExtent && CropGeometry.canRender(rect, sourcePixels: sourcePixels)
     }
 
     /// アスペクト比固定リサイズで使える範囲（正規化座標）。画像内かつキャンバス内に収める

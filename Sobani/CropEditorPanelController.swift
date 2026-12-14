@@ -5,7 +5,7 @@ import os.log
 
 @MainActor
 protocol CropEditorPanelDelegate: AnyObject {
-    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect)
+    func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool
     func cropEditorDidCancel(_ editor: CropEditorPanelController)
 }
 
@@ -120,7 +120,7 @@ final class CropEditorPanelController: NSObject {
             defer: false
         )
         newPanel.title = L("crop_editor.title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.titlebarAppearsTransparent = true
         newPanel.backgroundColor = Self.toolbarBackgroundNSColor()
         newPanel.configureForFloating()
@@ -173,7 +173,7 @@ final class CropEditorPanelController: NSObject {
         newPanel.contentView = contentView
 
         // Position near the target window
-        let panelOrigin = NSPanel.auxiliaryPanelOrigin(near: window, panelSize: panelRect.size, gap: Self.panelGap)
+        let panelOrigin = NSPanel.auxiliaryPanelOrigin(near: window, panelSize: newPanel.frame.size, gap: Self.panelGap)
         newPanel.setFrameOrigin(panelOrigin)
         newPanel.makeKeyAndOrderFront(nil)
         panel = newPanel
@@ -258,7 +258,10 @@ final class CropEditorPanelController: NSObject {
         commitPendingInteractions()
         let finalRect = canvasView?.computeFinalCropRect() ?? currentCropRect
         currentCropRect = finalRect
-        delegate?.cropEditorDidConfirm(self, cropRect: finalRect)
+        guard delegate?.cropEditorDidConfirm(self, cropRect: finalRect) == true else {
+            AlertFactory.make(style: .warning, messageText: L("crop.apply_failed")).runModal()
+            return
+        }
         close()
     }
 

@@ -75,14 +75,17 @@ extension AppDelegate {
     }
 
     @objc func handleScreenChange() {
+        processScreenChange(screens: ScreenInfo.current())
+    }
+
+    func processScreenChange(screens: [ScreenInfo]) {
         lastScreenChangeAt = Date()
         let isLaunch = launchContext.isActive
-        let screens = ScreenInfo.current()
         // handleWillSleep が位置を保存済みだが handleDidWake がまだ発火していない場合、
         // スリープ復帰中のスクリーン変更として扱う（通知センター間のレース条件対策）。
-        // 起動直後はアンカー復元で追従するため wake モードにはしない
-        if !wakeContext.isActive && !isLaunch {
+        if !wakeContext.isActive {
             if !wakeContext.states.isEmpty {
+                screenRestorationManager.resumeExpiry()
                 wakeContext.isActive = true
                 wakeContext.retryCount = 0
                 Self.screenRestorationLogger.info(
@@ -113,7 +116,7 @@ extension AppDelegate {
             "screenChange: isWake=\(isWake, privacy: .public), isLaunch=\(isLaunch, privacy: .public), screens=\(screens.count, privacy: .public)"
         )
         logScreenLayout(screens, label: "screenChange")
-        if PositionLogger.shared.isEnabled {
+        if PositionLogSettings.isEnabled {
             PositionLogger.shared.log(
                 event: "screen.change",
                 screens: PositionLogger.shared.currentScreenSnapshots(),
@@ -153,7 +156,7 @@ extension AppDelegate {
         // スリープしている時間はペンディングの期限に含めない（復帰時に resumeExpiry）
         screenRestorationManager.suspendExpiry()
 
-        if wakeContext.isActive {
+        if !wakeContext.states.isEmpty {
             // 復元の途中で再びスリープした。現在位置は macOS が退避させたままの可能性があるため
             // 取り直さず、意図した位置（既存の context）を保ったまま次の復帰を待つ
             wakeContext.isActive = false
@@ -243,7 +246,13 @@ extension AppDelegate {
     private func finishWakeRestoration(screens: [ScreenInfo]) {
         moveUnrestoredToPendingQueue(screens: screens)
         wakeContext.clear()
-        attemptPendingRestorations()
+        // 画面切断時にスナップショットからの復元が優先された間の構成変更も反映する。
+        attemptLaunchRestoration()
+        if launchContext.isActive, launchRestoreTimer?.isValid != true {
+            endLaunchRestoration()
+        } else {
+            attemptPendingRestorations()
+        }
     }
 
     /// 全ウィンドウをスリープ前のディスプレイ基準の相対位置で復元。全ウィンドウ復元できたら true を返す。
@@ -253,7 +262,7 @@ extension AppDelegate {
     private func restoreAllPreSleepWindows(screens: [ScreenInfo]) -> Bool {
         // 注意: wakeContext.states から個別に除去しない。macOS はモニタ復帰時に
         // 全ウィンドウを再配置するため、リトライ毎に全ウィンドウを再復元する必要がある。
-        let logScreens = PositionLogger.shared.isEnabled ? PositionLogger.shared.currentScreenSnapshots() : nil
+        let logScreens = PositionLogSettings.isEnabled ? PositionLogger.shared.currentScreenSnapshots() : nil
         let screenFrames = screens.map(\.frame)
         var restoredAll = true
 
@@ -288,7 +297,7 @@ extension AppDelegate {
                 screen=\(NSStringFromRect(screen.frame), privacy: .public), winSize=\(NSStringFromSize(windowSize), privacy: .public)
                 """)
             imageWindow.window.setFrameOrigin(restored)
-            if PositionLogger.shared.isEnabled {
+            if PositionLogSettings.isEnabled {
                 PositionLogger.shared.log(
                     event: "wake.restore",
                     screens: logScreens,
@@ -322,16 +331,10 @@ extension AppDelegate {
 
             // WindowState の原点は画像基準のため、回転中のウィンドウはウィンドウ原点へ変換して配置する
             imageWindow.setImageOrigin(adjusted.frame.origin)
-            if PositionLogger.shared.isEnabled {
+            if PositionLogSettings.isEnabled {
                 PositionLogger.shared.log(
                     event: "pending.add",
-                    windows: [PositionLogger.WindowSnapshot(
-                        windowId: windowId,
-                        originX: adjusted.originX, originY: adjusted.originY,
-                        width: adjusted.width, height: adjusted.height,
-                        imageWidth: adjusted.width, imageHeight: adjusted.height,
-                        displayID: savedDisplayID
-                    )],
+                    windows: [PositionLogger.shared.windowSnapshot(from: adjusted, displayID: savedDisplayID)],
                     context: [
                         "originalOrigin": "\(savedState.originX),\(savedState.originY)",
                         "adjustedOrigin": "\(adjusted.originX),\(adjusted.originY)",
@@ -362,18 +365,20 @@ extension AppDelegate {
     /// Phase 0（画面外ウィンドウの退避）と Phase 2（ペンディングキューからの復元）を行い、
     /// 結果の配置でスナップショットを更新する（古いスナップショットで wake モードが再開されないように）。
     func attemptPendingRestorations() {
+        guard !wakeContext.isRestoring else { return }
         let screens = ScreenInfo.current()
         moveInvisibleWindowsToPending(screens: screens)
 
         // フェーズ2: モニター再接続後の復元（ペンディングキュー）
         restorePendingWindows(screens: screens)
         updateScreenSnapshot()
+        schedulePersist()
     }
 
     /// フェーズ0: スリープなしのモニター切断対応
     /// wakeContext.states が空（スリープ復帰でない）かつ画面外ウィンドウがある場合に対応
     private func moveInvisibleWindowsToPending(screens: [ScreenInfo]) {
-        let logScreensPhase0 = PositionLogger.shared.isEnabled ? PositionLogger.shared.currentScreenSnapshots() : nil
+        let logScreensPhase0 = PositionLogSettings.isEnabled ? PositionLogger.shared.currentScreenSnapshots() : nil
         for imageWindow in zOrderedWindows {
             // 既にペンディング中のウィンドウは、意図した位置（originalState）を退避先で上書きしない
             guard !screenRestorationManager.isPending(windowId: imageWindow.windowId) else { continue }
@@ -381,14 +386,14 @@ extension AppDelegate {
             guard !currentState.isPositionVisible(on: screens) else { continue }
             // 意図した位置は直近の安定時スナップショット（切断前のディスプレイのアンカー付き）を優先する。
             // ない場合、今の位置は現在のスクリーン構成に属さないため、アンカーなしで位置ベースに復元する
-            if let snapshotState = screenSnapshot.states[imageWindow.windowId] {
+            if let snapshotState = screenSnapshot.states[imageWindow.windowId] ?? launchContext.states[imageWindow.windowId] {
                 currentState = currentState.preservingPosition(of: snapshotState)
             } else {
                 currentState.displayAnchor = nil
             }
             let adjusted = currentState.adjustedToVisibleArea(on: screens)
             imageWindow.setImageOrigin(adjusted.frame.origin)
-            if PositionLogger.shared.isEnabled {
+            if PositionLogSettings.isEnabled {
                 PositionLogger.shared.log(
                     event: "pending.phase0",
                     screens: logScreensPhase0,
@@ -417,7 +422,7 @@ extension AppDelegate {
             }
             // アンカー（ディスプレイ UUID）があればディスプレイ基準の相対位置で復元する
             if imageWindow.reapplyAnchoredPosition(of: entry.originalState, screens: screens) {
-                if PositionLogger.shared.isEnabled {
+                if PositionLogSettings.isEnabled {
                     PositionLogger.shared.log(
                         event: "pending.phase2.anchor",
                         windows: [PositionLogger.shared.windowSnapshot(from: imageWindow)],
@@ -431,14 +436,12 @@ extension AppDelegate {
                 continue
             }
             // 対象モニタが見つかったら、切断前のスクリーン基準の相対位置で復元する（見えない場合だけクランプ）。
-            // originalState は画像基準のため、原点・サイズとも画像基準で計算してから配置する
             if let screen = findPendingTargetScreen(for: entry, screens: screens) {
-                let restored = ScreenRestorationUtils.restoredOrigin(
-                    of: entry.originalState.frame,
-                    from: entry.preSleepScreenFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+                let restored = entry.originalState.restoredImageOrigin(
+                    from: entry.preSleepScreenFrame, to: screen, screens: screens
                 )
                 imageWindow.setImageOrigin(restored)
-                if PositionLogger.shared.isEnabled {
+                if PositionLogSettings.isEnabled {
                     PositionLogger.shared.log(
                         event: "pending.phase2",
                         windows: [PositionLogger.shared.windowSnapshot(from: imageWindow)],
@@ -467,10 +470,14 @@ extension AppDelegate {
     @objc private func handleWindowStateChange(_ notification: Notification) {
         if let raw = notification.userInfo?[AppConstants.notificationTriggerKey] as? String,
            let trigger = AppConstants.SnapshotTrigger(rawValue: raw) {
+            guard trigger != .editing else { return }
             pendingSnapshotTriggers.insert(trigger)
             if Self.userGeometryTriggers.contains(trigger), let imageWindow = notification.object as? ImageWindow {
-                wakeContext.release(windowId: imageWindow.windowId)
-                releaseLaunchRestoration(windowId: imageWindow.windowId)
+                releaseAutomaticRestoration(windowId: imageWindow.windowId)
+                // 間引き中に切断されても、ユーザーが最後に置いた位置を使えるようにする。
+                if !wakeContext.isRestoring {
+                    screenSnapshot.capture(imageWindow, screens: ScreenInfo.current())
+                }
             }
         }
         schedulePersist()
@@ -479,17 +486,27 @@ extension AppDelegate {
         }
     }
 
+    func releaseAutomaticRestoration(windowId: Int) {
+        wakeContext.release(windowId: windowId)
+        screenSnapshot.release(windowId: windowId)
+        screenRestorationManager.removePending(windowId: windowId)
+        releaseLaunchRestoration(windowId: windowId)
+        if !wakeContext.isRestoring, launchContext.isActive, launchRestoreTimer?.isValid == false {
+            endLaunchRestoration()
+        }
+    }
+
     /// 現在のウィンドウ位置をスナップショットに保存する。
     /// ディスプレイ切断時（willSleep なし）の復元に使用される。
-    func updateScreenSnapshot() {
-        // 復元中はスナップショットを更新しない（macOS が一時的に移動した位置を保存しないため）
-        guard !wakeContext.isActive, !launchContext.isActive else {
+    func updateScreenSnapshot(screens: [ScreenInfo] = ScreenInfo.current()) {
+        guard !wakeContext.isRestoring else {
             pendingSnapshotTriggers.removeAll()
             return
         }
         let triggers = pendingSnapshotTriggers.map(\.rawValue).sorted()
         pendingSnapshotTriggers.removeAll()
-        screenSnapshot = captureWindowStates(screens: ScreenInfo.current())
+        // 起動復元に追従中のウィンドウだけは、macOS の一時的な退避位置で上書きしない。
+        screenSnapshot = captureWindowStates(screens: screens, excludingLaunch: true)
         logPositionEvent(
             "snapshot.update",
             context: triggers.isEmpty ? nil : ["triggers": triggers.joined(separator: ",")]
@@ -502,20 +519,11 @@ extension AppDelegate {
     ///
     /// - ペンディング中のウィンドウは退避先にいるため含めない（意図した位置はペンディングキューが持つ）
     /// - どのスクリーンとも重ならないウィンドウは、ディスプレイ基準で復元しようがないため含めない
-    private func captureWindowStates(screens: [ScreenInfo]) -> WakeRestorationContext {
+    private func captureWindowStates(screens: [ScreenInfo], excludingLaunch: Bool = false) -> WakeRestorationContext {
         var ctx = WakeRestorationContext()
-        let screenFrames = screens.map(\.frame)
         for imageWindow in zOrderedWindows where !screenRestorationManager.isPending(windowId: imageWindow.windowId) {
-            let frame = imageWindow.window.frame
-            guard let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screenFrames) else {
-                continue
-            }
-            let screen = screens[index]
-            let windowId = imageWindow.windowId
-            ctx.states[windowId] = WindowStateManager.captureState(from: imageWindow, screens: screens)
-            ctx.windowOrigins[windowId] = frame.origin
-            ctx.displayIDs[windowId] = screen.displayID
-            ctx.screenFrames[screen.displayID] = screen.frame
+            if excludingLaunch, launchContext.states[imageWindow.windowId] != nil { continue }
+            ctx.capture(imageWindow, screens: screens)
         }
         return ctx
     }
@@ -525,6 +533,7 @@ extension AppDelegate {
         screenChangeDebounceTimer?.invalidate()
         screenChangeDebounceTimer = nil
         wakeContext.clear()
+        screenSnapshot.clear()
     }
 
     /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致
@@ -548,7 +557,7 @@ extension AppDelegate {
         let search = ScreenRestorationUtils.PendingScreenSearch(
             displayID: entry.displayID,
             savedScreenFrame: entry.preSleepScreenFrame,
-            originalRect: entry.originalState.frame,
+            originalRect: entry.originalState.displayFrame,
             unknownDisplayID: AppConstants.unknownDisplayID
         )
         return ScreenRestorationUtils.findTargetScreenForPending(
@@ -563,7 +572,7 @@ extension AppDelegate {
     /// 位置ログ（有効時のみ）に、現在のスクリーン構成と全ウィンドウの位置を記録する。
     /// `context` はログが有効なときだけ評価される。
     private func logPositionEvent(_ event: String, context: @autoclosure () -> [String: String]? = nil) {
-        guard PositionLogger.shared.isEnabled else { return }
+        guard PositionLogSettings.isEnabled else { return }
         PositionLogger.shared.log(
             event: event,
             screens: PositionLogger.shared.currentScreenSnapshots(),
@@ -591,7 +600,7 @@ extension AppDelegate {
 
     /// スリープ前の位置から macOS が動かしたウィンドウを位置ログに記録する（ログ有効時のみ）
     private func logWakeDrift() {
-        guard PositionLogger.shared.isEnabled else { return }
+        guard PositionLogSettings.isEnabled else { return }
         for imageWindow in zOrderedWindows {
             guard let preSleepOrigin = wakeContext.windowOrigins[imageWindow.windowId] else { continue }
             let currentOrigin = imageWindow.window.frame.origin

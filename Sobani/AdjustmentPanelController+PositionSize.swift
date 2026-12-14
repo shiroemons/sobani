@@ -140,7 +140,8 @@ extension AdjustmentPanelController {
     }
 
     @objc func monitorPopupChanged(_ sender: NSPopUpButton) {
-        guard let screen = sender.selectedItem?.representedObject as? NSScreen else { return }
+        guard let screen = sender.selectedItem?.representedObject as? NSScreen,
+              NSScreen.screens.contains(screen) else { return }
         currentScreen = screen
         updateResolutionLabel()
         updatePositionFields()
@@ -163,6 +164,7 @@ extension AdjustmentPanelController {
         let global = Self.monitorRelativeToGlobal(relative, screenOrigin: screen.frame.origin)
         currentPosition = global
         delegate?.adjustmentPanel(self, didChangePosition: global)
+        updatePositionFields()
     }
 
     @objc func xFieldChanged(_ sender: NSTextField) {

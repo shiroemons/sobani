@@ -176,6 +176,63 @@ import Testing
 
     // MARK: - Persistence
 
+    @Test func expiredWhileClosedDoesNotQueueMissingDisplayAgain() {
+        let start = Date()
+        manager.currentDate = { start }
+        var original = makeState(originX: 2500)
+        original.displayAnchor = DisplayAnchor(displayUUID: "external", screenFrame: Self.singleScreen[0].frame)
+        manager.addPending(windowId: 1, originalState: original, displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        manager.savePending()
+
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        let screens = Self.singleScreen
+        let states = ioManager.loadPending(matching: [original], screens: screens)
+        #expect(states == [makeState(originX: 350)])
+        let delegate = AppDelegate()
+        delegate.restoreWindows(states, screens: screens)
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+        #expect(!delegate.screenRestorationManager.hasPending)
+        #expect(!delegate.launchContext.isActive)
+    }
+
+    @Test func resumingPendingDoesNotRestartExpiry() {
+        let start = Date()
+        manager.currentDate = { start }
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.savePending()
+        ioManager.currentDate = { start.addingTimeInterval(200) }
+        ioManager.loadPending()
+        ioManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        ioManager.savePending()
+        #expect(!ioManager.hasPending)
+        manager.loadPending()
+        #expect(!manager.hasPending)
+    }
+
+    @Test func manualMoveCancelsPendingAndWakeRestoration() {
+        let delegate = AppDelegate()
+        delegate.screenRestorationManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        delegate.wakeContext.states[1] = makeState()
+        delegate.screenSnapshot.states[1] = makeState()
+        #expect(delegate.wakeContext.isRestoring)
+        delegate.wakeContext.isActive = true
+        delegate.releaseAutomaticRestoration(windowId: 1)
+        #expect(!delegate.wakeContext.isRestoring)
+        #expect(delegate.screenSnapshot.states[1] == nil)
+        #expect(!delegate.screenRestorationManager.hasPending)
+    }
+
+    @Test func launchIgnoresStaleQueueAfterInterruptedSave() {
+        for id in 1...3 {
+            manager.addPending(windowId: id, originalState: makeState(windowId: id), displayID: 42)
+        }
+        manager.savePending()
+        ioManager.loadPending(matching: [makeState(windowId: 1, originX: 999), makeState(windowId: 2)])
+        #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
+    }
+
     /// 保留ファイルのURLがpending_restorations.jsonであることを検証
     @Test func pendingFileURL() {
         let url = ioManager.pendingFileURL

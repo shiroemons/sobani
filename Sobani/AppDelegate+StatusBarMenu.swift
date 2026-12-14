@@ -45,12 +45,12 @@ extension AppDelegate {
         // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
         let hiddenCount = areWindowsHidden ? 0 : zOrderedWindows.filter(\.isHidden).count
         let countTitle = MenuStateUtils.formatWindowCountText(
-            count: zOrderedWindows.count,
+            count: zOrderedWindows.count - hiddenCount,
             isHidden: areWindowsHidden,
             showingFormat: L("status.showing_count"),
             hiddenFormat: L("status.hidden_window_count"),
             badges: [
-                StatusBadge(value: ghostCount, format: L("status.ghost_count")),
+                StatusBadge(value: zOrderedWindows.filter { !$0.isHidden && $0.isGhostMode }.count, format: L("status.ghost_count")),
                 StatusBadge(value: hiddenCount, format: L("status.hidden_count"))
             ]
         )
@@ -240,7 +240,7 @@ extension AppDelegate {
             } else if imageWindow.isGhostMode {
                 item.image = ghostIcon
             }
-            item.representedObject = imageWindow
+            item.representedObject = imageWindow.windowId
             item.submenu = buildWindowActionsSubmenu(
                 for: imageWindow,
                 orderedWindows: orderedWindows,
@@ -304,7 +304,8 @@ extension AppDelegate {
             keyEquivalent: ""
         )
         loginItem.target = self
-        loginItem.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+        let login = LaunchAtLoginManager.shared
+        loginItem.state = login.isEnabled ? .on : (login.isRegistered ? .mixed : .off)
         loginItem.image = menuIcon("play.circle")
         submenu.addItem(loginItem)
 
@@ -357,7 +358,7 @@ extension AppDelegate {
         if let container = sender.superview {
             SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
         }
-        imageWindow(forWindowNumber: sender.tag)?.applyOpacity(value)
+        imageWindow(forWindowId: sender.tag)?.applyOpacity(value)
     }
 
     @objc func perWindowGhostAlphaSliderChanged(_ sender: NSSlider) {
@@ -365,11 +366,11 @@ extension AppDelegate {
         if let container = sender.superview {
             SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
         }
-        imageWindow(forWindowNumber: sender.tag)?.setCustomGhostAlpha(value)
+        imageWindow(forWindowId: sender.tag)?.setCustomGhostAlpha(value)
     }
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setCustomGhostAlpha(sender.state == .on ? GhostModeSettings.globalAlpha : nil)
 
         guard let container = sender.superview else { return }
@@ -477,13 +478,13 @@ extension AppDelegate {
         }
     }
 
-    @objc func toggleGhostModeByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func toggleGhostModeByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setGhostMode(!imageWindow.isGhostMode)
     }
 
-    @objc func toggleHiddenByWindowNumber(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowNumber: sender.tag) else { return }
+    @objc func toggleHiddenByWindowId(_ sender: NSMenuItem) {
+        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
         imageWindow.setHidden(!imageWindow.isHidden)
     }
 

@@ -8,18 +8,20 @@ extension AppDelegate {
             for: item,
             registeredImageActions: [
                 #selector(addNewWindowWithImageFromMenu(_:)),
-                #selector(selectRegisteredImageByWindowNumber(_:))
+                #selector(selectRegisteredImageByWindowId(_:))
             ],
             defaultImageActions: [
                 #selector(addNewWindowFromMenu),
-                #selector(resetToDefaultByWindowNumber(_:))
+                #selector(resetToDefaultByWindowId(_:))
             ]
         )
 
-        guard menu !== statusItem?.menu else { return }
+        // 画像変更サブメニュー内では親の画像の枠を維持する。
+        guard menu === statusItem?.menu || menu.items.contains(where: { $0.representedObject is Int }) else { return }
+        guard item != nil else { return }
         lastHighlightedWindow?.hideHighlightBorder()
         lastHighlightedWindow = nil
-        if let imageWindow = item?.representedObject as? ImageWindow {
+        if let id = item?.representedObject as? Int, let imageWindow = imageWindow(forWindowId: id) {
             imageWindow.showHighlightBorder()
             lastHighlightedWindow = imageWindow
         }
@@ -27,7 +29,7 @@ extension AppDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         ImagePreviewPanel.shared.hide()
-        guard menu === statusItem?.menu else { return }
+        guard menu === statusItem?.menu || menu.items.contains(where: { $0.representedObject is Int }) else { return }
         lastHighlightedWindow?.hideHighlightBorder()
         lastHighlightedWindow = nil
     }

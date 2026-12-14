@@ -3,6 +3,22 @@ import Testing
 @testable import Sobani
 
 @Suite struct CarbonHotkeyManagerTests {
+    @Test @MainActor func registrationAfterTeardownUsesFreshEventIDs() {
+        let manager = CarbonHotkeyManager.shared
+        defer { manager.teardown() }
+        let binding = AppDelegate.HotkeyBinding(
+            action: .toggleVisibility, keyCode: UInt16(kVK_F20), modifiers: [.command, .control, .option, .shift]
+        )
+        let config = AppDelegate.HotkeyConfig(bindings: [binding])
+        let initial = manager.nextID
+        manager.registerAll(config: config)
+        #expect(manager.nextID == initial + 1)
+        manager.teardown()
+        manager.registerAll(config: config)
+        #expect(manager.nextID == initial + 2)
+        manager.unregisterAll()
+        #expect(manager.failedActions.isEmpty)
+    }
 
     // MARK: - 単一修飾キーテスト
 

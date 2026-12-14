@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import Testing
 
 @testable import Sobani
@@ -51,7 +52,26 @@ import Testing
         return sourceDir
     }
 
-    // MARK: - registeredImageNames Tests
+}
+
+extension ImageManagerTests {
+
+    @Test(arguments: [2, 3, 6, 8])
+    func squareImageAppliesOrientationBeforeEditing(_ orientation: Int) throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 20, transparentRight: true)
+        let pixels = try #require(source.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let url = tempDirectory.appendingPathComponent("oriented.tiff")
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.tiff" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        let loaded = try #require(ImageManager.loadNormalizedImage(at: url))
+        let extracted = try #require(DraggableImageView.extractCGImage(from: loaded))
+        let bitmap = NSBitmapImageRep(cgImage: extracted)
+        let topLeft = try #require(bitmap.colorAt(x: 2, y: 2))
+        let bottomRight = try #require(bitmap.colorAt(x: 17, y: 17))
+        #expect((topLeft.alphaComponent > 0.5) == (orientation == 6))
+        #expect((bottomRight.alphaComponent > 0.5) == (orientation != 6))
+    }
 
     /// 空ディレクトリで空配列が返されることを検証
     @Test func registeredImageNames_EmptyDirectory() {

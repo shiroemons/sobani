@@ -21,6 +21,7 @@ extension ManagementPanelViewModel {
         let customGhostAlpha: CGFloat?
         let effectiveGhostAlpha: CGFloat
         let isRemoveBackgroundEnabled: Bool
+        let isRemovingBackground: Bool
         let originX: CGFloat
         let originY: CGFloat
         let width: CGFloat
@@ -34,22 +35,17 @@ extension ManagementPanelViewModel {
             return lhs.windowId == rhs.windowId
                 && lhs.isHidden == rhs.isHidden
                 && lhs.isGhostMode == rhs.isGhostMode
-                && abs(lhs.opacityLevel - rhs.opacityLevel) < tol
+                && lhs.opacityLevel == rhs.opacityLevel
                 && lhs.displayName == rhs.displayName
                 && lhs.subtitle == rhs.subtitle
                 // 画像の差し替え（背景除去・画像変更など）を検出するため、画像は同一性で比較する
                 && lhs.thumbnail === rhs.thumbnail
                 && lhs.originalImage === rhs.originalImage
-                && {
-                    switch (lhs.customGhostAlpha, rhs.customGhostAlpha) {
-                    case (nil, nil): return true
-                    case let (lhs?, rhs?): return abs(lhs - rhs) < tol
-                    default: return false
-                    }
-                }()
-                && abs(lhs.effectiveGhostAlpha - rhs.effectiveGhostAlpha) < tol
+                && lhs.customGhostAlpha == rhs.customGhostAlpha
+                && lhs.effectiveGhostAlpha == rhs.effectiveGhostAlpha
                 && lhs.cropRect == rhs.cropRect
                 && lhs.isRemoveBackgroundEnabled == rhs.isRemoveBackgroundEnabled
+                && lhs.isRemovingBackground == rhs.isRemovingBackground
                 && abs(lhs.originX - rhs.originX) < tol
                 && abs(lhs.originY - rhs.originY) < tol
                 && abs(lhs.width - rhs.width) < tol

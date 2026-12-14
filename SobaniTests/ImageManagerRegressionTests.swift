@@ -30,6 +30,28 @@ import UniformTypeIdentifiers
         return sourceDir
     }
 
+    @Test func hiddenNamesRemainVisibleAfterRestart() throws {
+        let url = tempDirectory.appendingPathComponent(".hidden.png")
+        let data = try createTestPNGData()
+        try data.write(to: url)
+        #expect(imageManager.registeredImageNames().isEmpty)
+        #expect(imageManager.registerImage(from: url) == "_hidden.png")
+        #expect(imageManager.registerPNGData(data, name: ".hidden.png") == "_hidden_1.png")
+        let reloaded = ImageManager(baseDirectory: tempDirectory)
+        #expect(reloaded.registeredImageNames() == ["_hidden.png", "_hidden_1.png"])
+        #expect(imageManager.registeredImageNames() == reloaded.registeredImageNames())
+    }
+
+    @Test func resetAfterExternalRemovalClearsDefaultCache() throws {
+        let url = tempDirectory.appendingPathComponent("custom.png")
+        try createTestPNGData().write(to: url)
+        try #require(imageManager.setCustomDefault(from: url))
+        let custom = try #require(imageManager.defaultImage())
+        try FileManager.default.removeItem(at: #require(imageManager.customDefaultURL))
+        imageManager.resetCustomDefault()
+        #expect(imageManager.defaultImage() !== custom)
+    }
+
     private func createTestPNGData() throws -> Data {
         let image = NSImage(size: NSSize(width: 10, height: 10))
         image.lockFocus()

@@ -116,6 +116,7 @@ final class ManagementPanelViewModel {
                 customGhostAlpha: imageWindow.customGhostAlpha,
                 effectiveGhostAlpha: imageWindow.effectiveGhostAlpha,
                 isRemoveBackgroundEnabled: imageWindow.isRemoveBackgroundAvailable,
+                isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,
                 originY: imageFrame.minY,
                 width: imageFrame.width,
@@ -302,6 +303,7 @@ final class ManagementPanelViewModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.languageRefreshId = UUID()
+                self?.requestRefresh()
             }
         }
         // 画面復元などのプログラムによる移動・リサイズは状態変更通知を伴わないため、NSWindow の通知も監視する

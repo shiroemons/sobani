@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 import os.log
 
 // MARK: - Layout Preset
@@ -9,11 +10,23 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     let createdAt: Date
     let states: [WindowState]
 
-    // Migration: existing files without id get one auto-generated
+    /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
+    var frontToBackStates: [WindowState] { Array(states.reversed()) }
+
+    // 旧形式のファイルも読み込むたびに選択やサムネイルの識別子が変わらないようにする。
+    private static func legacyID(name: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(name.utf8)))
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.name = try container.decode(String.self, forKey: .name)
+        let name = try container.decode(String.self, forKey: .name)
+        self.name = name
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? Self.legacyID(name: name)
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.states = try container.decode([WindowState].self, forKey: .states)
     }
@@ -105,12 +118,15 @@ final class LayoutPresetManager {
 
     @discardableResult
     func savePreset(name: String, states: [WindowState]) -> Bool {
+        if presetExists(named: name), loadPreset(named: name)?.name != name { return false }
         let preset = LayoutPreset(name: name, createdAt: Date(), states: states)
         return persistPreset(preset)
     }
 
     @discardableResult
     func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
+        // 確認ダイアログの表示中に同名のレイアウトが作り直された場合は上書きしない。
+        guard loadPreset(named: preset.name)?.id == preset.id else { return false }
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
@@ -130,8 +146,8 @@ final class LayoutPresetManager {
             logger.error("Failed to list layouts directory at \(layoutsDir.path): \(error.localizedDescription)")
             return []
         }
-        var presets: [LayoutPreset] = []
-        for file in files where file.hasSuffix(".json") {
+        var presets: [String: LayoutPreset] = [:]
+        for file in files.sorted() where file.hasSuffix(".json") {
             let url = layoutsDir.appendingPathComponent(file)
             if let preset = JSONPersistence.load(
                 LayoutPreset.self,
@@ -140,37 +156,54 @@ final class LayoutPresetManager {
                 errorMessage: "Skipping invalid layout file \(file)",
                 configure: { $0.dateDecodingStrategy = .iso8601 }
             ) {
-                presets.append(preset)
+                // 手動で複製された JSON があれば、更新・削除の対象になる正規のファイルを優先する。
+                if presets[preset.name] == nil || file == sanitizedFileName(for: preset.name) + ".json" {
+                    presets[preset.name] = preset
+                }
             }
         }
-        let result = presets.sorted { $0.createdAt > $1.createdAt }
+        let result = presets.values.sorted {
+            $0.createdAt == $1.createdAt ? $0.name < $1.name : $0.createdAt > $1.createdAt
+        }
         cachedPresets = result
         return result
     }
 
     func loadPreset(named name: String) -> LayoutPreset? {
         guard let url = presetFileURL(for: name) else { return nil }
-        return JSONPersistence.load(
+        let preset = JSONPersistence.load(
             LayoutPreset.self,
             from: url,
             logger: logger,
             errorMessage: "Failed to load layout preset '\(name)'",
             configure: { $0.dateDecodingStrategy = .iso8601 }
         )
+        return preset?.name == name ? preset : nil
     }
 
-    func deletePreset(named name: String) {
-        guard let url = presetFileURL(for: name) else { return }
+    func countPresets(using imageName: String) -> Int {
+        loadPresets().filter { preset in
+            preset.states.contains { $0.imageName == imageName }
+        }.count
+    }
+
+    @discardableResult
+    func deletePreset(named name: String) -> Bool {
+        guard let url = presetFileURL(for: name), loadPreset(named: name)?.name == name else { return false }
         do {
             try FileManager.default.removeItem(at: url)
             invalidateCache()
+            return true
         } catch {
             logger.error("Failed to delete layout preset '\(name)': \(error.localizedDescription)")
+            return false
         }
     }
 
-    func restorePreset(_ preset: LayoutPreset) {
-        persistPreset(preset)
+    @discardableResult
+    func restorePreset(_ preset: LayoutPreset) -> Bool {
+        guard !presetExists(named: preset.name), !loadPresets().contains(where: { $0.id == preset.id }) else { return false }
+        return persistPreset(preset)
     }
 
     func presetExists(named name: String) -> Bool {
@@ -195,7 +228,16 @@ final class LayoutPresetManager {
             logger.error("Failed to rename layout preset: '\(oldName)' not found")
             return false
         }
-        guard let newURL = presetFileURL(for: newName) else { return false }
+        guard oldPreset.name == oldName, let newURL = presetFileURL(for: newName) else { return false }
+        let replacing = presetExists(named: newName, excluding: oldName)
+        if replacing, loadPreset(named: newName)?.name != newName { return false }
+        let previousData: Data?
+        do {
+            previousData = replacing ? try Data(contentsOf: newURL) : nil
+        } catch {
+            logger.error("Failed to back up rename target: \(error.localizedDescription)")
+            return false
+        }
         let renamedPreset = LayoutPreset(
             id: oldPreset.id, name: newName,
             createdAt: oldPreset.createdAt, states: oldPreset.states
@@ -210,6 +252,17 @@ final class LayoutPresetManager {
                 try FileManager.default.removeItem(at: oldURL)
             } catch {
                 logger.warning("Failed to remove old preset file at \(oldURL.path): \(error.localizedDescription)")
+                do {
+                    if let previousData {
+                        try previousData.write(to: newURL, options: .atomic)
+                    } else {
+                        try FileManager.default.removeItem(at: newURL)
+                    }
+                } catch {
+                    logger.error("Failed to roll back rename: \(error.localizedDescription)")
+                    invalidateCache()
+                }
+                return false
             }
         }
         invalidateCache()

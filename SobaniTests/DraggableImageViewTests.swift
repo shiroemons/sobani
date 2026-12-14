@@ -55,11 +55,11 @@ struct DraggableImageViewTests {
 
     @Test("非精密スクロール（ホイール）のデルタは行単位として点に換算される")
     func scaleFactorNonPreciseUsesLineHeight() {
-        let wheel = DraggableImageView.scaleFactor(fromScrollDelta: 1, isPrecise: false)
-        let trackpad = DraggableImageView.scaleFactor(fromScrollDelta: 1, isPrecise: true)
+        let wheel = DraggableImageView.scaleFactor(fromScrollDelta: NSEvent.scrollPoints(1, isPrecise: false))
+        let trackpad = DraggableImageView.scaleFactor(fromScrollDelta: NSEvent.scrollPoints(1, isPrecise: true))
         #expect(wheel > trackpad)
         // 1 行 = 10pt
-        let tenPoints = DraggableImageView.scaleFactor(fromScrollDelta: 10, isPrecise: true)
+        let tenPoints = DraggableImageView.scaleFactor(fromScrollDelta: 10)
         #expect(abs(wheel - tenPoints) < AppConstants.floatingPointTolerance)
     }
 
@@ -462,6 +462,14 @@ struct DraggableImageViewHitTestTests {
         #expect(idx == 10 * 10 - 1)
     }
 
+    @Test func lowerBoundaryUsesLastMaskRow() throws {
+        let size = CGSize(width: 10, height: 10)
+        let point = try #require(DraggableImageView.imagePointFromViewPoint(
+            viewPoint: CGPoint(x: 2, y: 0), viewSize: size, imageSize: size, rotationDegrees: 0, isFlipped: false))
+        #expect(DraggableImageView.alphaMaskPixelIndex(imagePoint: point, imageSize: size, mask: mask10x10) == 92)
+        #expect(DraggableImageView.alphaMaskPixelIndex(imagePoint: CGPoint(x: 2, y: 11), imageSize: size, mask: mask10x10) == nil)
+    }
+
     @Test("負のx座標 → nil")
     func alphaMaskPixelIndexNegativeX() {
         let result = DraggableImageView.alphaMaskPixelIndex(
@@ -668,7 +676,7 @@ struct DraggableImageViewImageReplacementTests {
         let oldImage = try Self.makeImage(width: 40, height: 20)
         let newImage = try Self.makeImage(width: 30, height: 30)
         view.image = oldImage
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1))
         #expect(view.originalImage === oldImage)
 
         view.replaceImage(newImage)
@@ -689,7 +697,7 @@ struct DraggableImageViewImageReplacementTests {
         let processed = try Self.makeImage(width: 40, height: 20)
         let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
         view.image = source
-        view.cropRect = crop
+        view.applyCrop(crop)
 
         view.setOriginalImage(processed)
 
@@ -723,7 +731,7 @@ struct DraggableImageViewImageReplacementTests {
         view.image = try Self.makeImage(width: 40, height: 40)
         #expect(!view.sourceImageHasAlpha())
 
-        view.cropRect = CropRect(x: 0, y: 0, width: 1, height: 1, shape: .circle)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 1, height: 1, shape: .circle))
 
         // 表示画像（円形）には透過がある
         let mask = try #require(view.ensureAlphaMask())
@@ -735,7 +743,7 @@ struct DraggableImageViewImageReplacementTests {
     func sourceImageHasAlphaFollowsOriginalReplacementWhileCropped() throws {
         let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         view.image = try Self.makeImage(width: 40, height: 40)
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1))
         #expect(!view.sourceImageHasAlpha())
 
         view.setOriginalImage(try Self.makeImage(width: 40, height: 40, transparentRight: true))
@@ -748,13 +756,46 @@ struct DraggableImageViewImageReplacementTests {
         let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         view.image = try Self.makeImage(width: 40, height: 20)
         view.aspectRatio = 2.0
-        view.cropRect = CropRect(x: 0, y: 0, width: 0.25, height: 1)
+        view.applyCrop(CropRect(x: 0, y: 0, width: 0.25, height: 1))
         // 40x20 の左 1/4 → 10x20
         #expect(abs(view.aspectRatio - 0.5) < AppConstants.floatingPointTolerance)
 
         view.resetCrop()
 
         #expect(abs(view.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test func unrenderableRestoredCropSurvivesSaveUntilReset() throws {
+        let source = try Self.makeImage(width: 4096, height: 64)
+        let window = ImageWindow(image: source)
+        defer { window.dismiss() }
+        let crop = CropRect(x: 0, y: 0, width: 10, height: 1)
+        let state = WindowState(
+            imageName: window.displayName, originX: 100, originY: 100, width: 100, height: 100,
+            isFlippedHorizontally: false, cropRect: crop
+        )
+        window.restore(from: state)
+        #expect(window.imageView.cropRect == nil)
+        #expect(window.imageView.aspectRatio == 64)
+        #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == crop)
+        window.resetCrop()
+        #expect(WindowStateManager.captureState(from: window, screens: []).cropRect == nil)
+    }
+
+    @Test func failedCropKeepsLastSuccessfulEdit() throws {
+        let view = DraggableImageView(frame: .zero)
+        let source = try Self.makeImage(width: 40, height: 20)
+        view.image = source
+        let invalid = CropRect(x: 0, y: 0, width: .infinity, height: 1)
+        #expect(!view.applyCrop(invalid))
+        #expect(view.originalImage == nil)
+        #expect(view.cropRect == nil)
+        #expect(view.applyCrop(.full))
+        let displayed = view.image
+        #expect(!view.applyCrop(invalid))
+        #expect(view.image === displayed)
+        #expect(view.originalImage === source)
+        #expect(view.cropRect == .full)
     }
 
     @Test("releaseAlphaMaskCache 後に再評価しても透過クリックスルーが維持される")

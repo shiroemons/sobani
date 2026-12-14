@@ -75,7 +75,7 @@ struct WindowDetailView: View {
     private func infoSection(_ windowInfo: ManagementPanelViewModel.WindowInfo) -> some View {
         DetailInfoLabels(
             name: windowInfo.displayName,
-            number: "#\(windowInfo.windowId)",
+            number: "ID \(windowInfo.windowId)",
             detail: windowInfo.subtitle
         )
     }
@@ -161,6 +161,7 @@ struct WindowDetailView: View {
                         icon: "crop",
                         action: { viewModel.openCropEditor(windowId: window.windowId) }
                     )
+                    .disabled(window.isRemovingBackground)
                     actionButton(
                         title: L("floating_menu.flip"),
                         icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",

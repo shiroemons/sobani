@@ -21,6 +21,19 @@ import Testing
         try? FileManager.default.removeItem(at: tempDirectory)
     }
 
+}
+
+extension WindowStateManagerTests {
+    @Test func visibilityUsesRotatedBounds() {
+        let screens = [ScreenInfo(frame: NSRect(x: 0, y: 0, width: 900, height: 900), displayID: 1, isMain: true)]
+        let state = makeState(originX: -300, originY: 200, width: 400, height: 100, rotationAngle: 90)
+        #expect(!state.isPositionVisible(on: screens))
+        #expect(state.adjustedToVisibleArea(on: screens).isPositionVisible(on: screens))
+        let origin = state.restoredImageOrigin(from: nil, to: screens[0], screens: screens)
+        #expect(origin.x == -150)
+        #expect(origin.y == 200)
+    }
+
     // MARK: - Helpers
 
     private func makeState(
@@ -424,6 +437,27 @@ import Testing
     }
 
     // MARK: - Corrupt File Backup Tests
+
+    @Test func readFailurePreventsOverwritingUntilReload() throws {
+        let url = try #require(stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(stateManager.loadStates().isEmpty)
+        try FileManager.default.removeItem(at: url)
+        try Data("[]".utf8).write(to: url)
+        #expect(!stateManager.saveStates([makeState()]))
+        #expect(try Data(contentsOf: url) == Data("[]".utf8))
+        #expect(stateManager.loadStates().isEmpty)
+        #expect(stateManager.saveStates([makeState()]))
+    }
+
+    @Test func failedWriteCanBeRetried() throws {
+        let url = try #require(stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(!stateManager.saveStates([makeState()]))
+        try FileManager.default.removeItem(at: url)
+        #expect(stateManager.saveStates([makeState()]))
+        #expect(stateManager.loadStates() == [makeState()])
+    }
 
     /// 破損JSONで空配列が返され、元ファイルが同じ内容で退避されることを検証
     @Test func corruptedFileIsBackedUp() throws {

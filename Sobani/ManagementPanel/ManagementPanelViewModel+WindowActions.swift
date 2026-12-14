@@ -79,19 +79,19 @@ extension ManagementPanelViewModel {
         ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
     }
 
-    func previewImage(name: String) -> NSImage? {
-        ImageManager.shared.image(named: name)
-    }
-
     func croppedPreviewImage(for state: WindowState) -> NSImage? {
-        guard let image = previewImage(name: state.imageName) else { return nil }
+        let resolved = AppDelegate.resolvedImage(named: state.imageName)
+        let displayed = state.forDisplayedImage(named: resolved.displayName)
         return CroppedImageHelper.croppedImage(
-            from: image, cropRect: state.cropRect, imageName: state.imageName
+            from: resolved.image, cropRect: displayed.cropRect, imageName: displayed.imageName
         )
     }
 
     func removeRegisteredImage(named name: String) {
-        guard ImageManager.shared.removeRegisteredImage(named: name) else { return }
+        guard ImageManager.shared.removeRegisteredImage(named: name) else {
+            AlertFactory.showImageDeletionError()
+            return
+        }
         // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
         // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
         appDelegate?.imageWindowDidDeleteImage(named: name)
@@ -124,8 +124,17 @@ extension ManagementPanelViewModel {
     }
 
     func duplicateWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        appDelegate?.createNewWindow(imageName: imageWindow.displayName)
+        guard let appDelegate, let imageWindow = findImageWindow(by: windowId) else { return }
+        let screens = ScreenInfo.current()
+        let source = WindowStateManager.captureState(from: imageWindow, screens: screens)
+        var copy = source.withPosition(
+            originX: source.originX + 20, originY: source.originY - 20, displayAnchor: nil
+        )
+        copy.windowId = appDelegate.issueWindowId()
+        copy.isHidden = false
+        let duplicate = appDelegate.createImageWindow(from: copy)
+        duplicate.restore(from: copy, screens: screens)
+        appDelegate.addImageWindow(duplicate)
     }
 
     func centerWindow(windowId: Int) {
@@ -146,7 +155,7 @@ extension ManagementPanelViewModel {
     // MARK: - Layout Delegate Methods
 
     func captureCurrentWindowStates() -> [WindowState]? {
-        appDelegate?.captureCurrentWindowStates()
+        appDelegate?.persistableWindowStates()
     }
 
     func applyLayout(_ preset: LayoutPreset) {
@@ -182,11 +191,11 @@ extension ManagementPanelViewModel {
     func presetExists(named name: String, excluding excluded: String? = nil) -> Bool {
         LayoutPresetManager.shared.presetExists(named: name, excluding: excluded)
     }
-    func deletePreset(named name: String) {
+    func deletePreset(named name: String) -> Bool {
         LayoutPresetManager.shared.deletePreset(named: name)
     }
 
-    func restorePreset(_ preset: LayoutPreset) {
+    func restorePreset(_ preset: LayoutPreset) -> Bool {
         LayoutPresetManager.shared.restorePreset(preset)
     }
 }

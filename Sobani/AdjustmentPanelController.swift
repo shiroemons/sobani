@@ -95,6 +95,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     weak var delegate: AdjustmentPanelDelegate?
     var onClose: (() -> Void)?
     private var panel: NSPanel?
+    private weak var imageWindow: NSWindow?
     private var dialView: RotationDialView?
     private var textField: NSTextField?
     private var currentAngle: CGFloat = 0
@@ -114,6 +115,11 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     /// コントローラーは表示ごとに作り直す前提（`ImageWindow.showAdjustmentPanel` 参照）。
     /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` / `updateMonitor` で行う。
     func show(near window: NSWindow, state: AdjustmentPanelState) {
+        imageWindow = window
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil
+        )
         currentAngle = state.angle
         currentPosition = state.position
         currentSize = state.size
@@ -137,7 +143,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
             defer: false
         )
         newPanel.title = L("adjust.panel_title")
-        newPanel.level = .modalPanel
+        newPanel.level = SobaniWindowLevel.editor
         newPanel.isFloatingPanel = true
         newPanel.delegate = self
         newPanel.becomesKeyOnlyIfNeeded = true
@@ -221,7 +227,17 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
 
     // MARK: - Close / Cleanup
 
+    @objc private func screensChanged() {
+        guard let imageWindow else { return }
+        currentScreen = NSScreen.screen(containing: imageWindow.frame) ?? NSScreen.main
+        populateMonitorPopup()
+        updateResolutionLabel()
+        updatePositionFields()
+    }
+
     private func performClose() {
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        imageWindow = nil
         let savedOnClose = onClose
         onClose = nil
         panel?.delegate = nil

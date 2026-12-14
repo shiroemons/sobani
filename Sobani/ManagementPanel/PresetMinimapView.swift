@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PresetMinimapView: View {
+    /// 一覧と同じ前面順。タップと選択は必ずこの配列の位置で対応づける。
     let states: [WindowState]
     var images: [String: NSImage]?
     /// 強調表示する `states` のインデックス。windowId は古いプリセットで重複（すべて 0）しうるため位置で指定する
@@ -152,19 +153,20 @@ struct PresetMinimapView: View {
             ? layout.windowRect(for: CGRect(origin: dragStartOrigin, size: state.frame.size))
             : layout.windowRect(for: state)
         let displayOffset = isDragging ? dragOffset : .zero
+        let width = max(windowRect.width, Self.minWindowSize)
+        let height = max(windowRect.height, Self.minWindowSize)
         minimapWindow(state: state, isSelected: selectedIndices.contains(index))
-            .frame(
-                width: max(windowRect.width, Self.minWindowSize),
-                height: max(windowRect.height, Self.minWindowSize)
-            )
+            .frame(width: width, height: height)
+            .rotationEffect(.degrees(Double(state.rotationAngle)))
             .offset(
-                x: windowRect.origin.x + displayOffset.width,
-                y: windowRect.origin.y + displayOffset.height
+                x: windowRect.midX - width / 2 + displayOffset.width,
+                y: windowRect.midY - height / 2 + displayOffset.height
             )
             .gesture(
                 DragGesture(
                     minimumDistance: isDragEnabled
-                        ? AppConstants.minimapDragMinimumDistance : .infinity
+                        ? AppConstants.minimapDragMinimumDistance : .infinity,
+                    coordinateSpace: .global
                 )
                 .onChanged { value in
                     if draggingTarget == nil {
@@ -198,6 +200,7 @@ struct PresetMinimapView: View {
                 from: $0, cropRect: state.cropRect, imageName: state.imageName)
         }
 
+        let ghostAlpha = state.isGhostMode ? state.customGhostAlpha ?? GhostModeSettings.globalAlpha : 1
         RoundedRectangle(cornerRadius: 2)
             .fill(Color.secondary.opacity(0.1))
             .overlay {
@@ -205,6 +208,8 @@ struct PresetMinimapView: View {
                     Image(nsImage: displayImage)
                         .resizable()
                         .scaledToFit()
+                        .scaleEffect(x: state.isFlippedHorizontally ? -1 : 1, y: 1)
+                        .opacity(Double(state.opacityLevel * ghostAlpha))
                         .clipped()
                 }
             }
@@ -212,9 +217,10 @@ struct PresetMinimapView: View {
                 RoundedRectangle(cornerRadius: 2)
                     .stroke(
                         isSelected ? Color.accentColor : Color.accentColor.opacity(0.6),
-                        lineWidth: isSelected ? 2 : 1
+                        style: StrokeStyle(lineWidth: isSelected ? 2 : 1, dash: state.isHidden ? [3, 2] : [])
                     )
             )
+            .opacity(state.isHidden ? 0.3 : 1)
     }
 }
 

@@ -8,9 +8,9 @@ extension AppDelegate {
         let toggleItem = NSMenuItem(
             title: toggleTitle,
             action: #selector(toggleAllWindowsVisibility),
-            keyEquivalent: "h"
+            keyEquivalent: ""
         )
-        toggleItem.keyEquivalentModifierMask = [.option]
+        applyShortcut(.toggleVisibility, to: toggleItem)
         toggleItem.target = self
         toggleItem.isEnabled = !zOrderedWindows.isEmpty
         toggleItem.image = menuIcon(
@@ -49,9 +49,9 @@ extension AppDelegate {
         let managementItem = NSMenuItem(
             title: L("management.title"),
             action: #selector(showManagementPanel),
-            keyEquivalent: "m"
+            keyEquivalent: ""
         )
-        managementItem.keyEquivalentModifierMask = [.option]
+        applyShortcut(.toggleManagement, to: managementItem)
         managementItem.target = self
         managementItem.tag = MenuItemTag.managementPanel.rawValue
         managementItem.image = menuIcon("macwindow.on.rectangle")
@@ -90,29 +90,42 @@ extension AppDelegate {
         menu.addItem(quitWithoutSavingItem)
     }
 
+    private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
+        guard HotkeySettings.isEnabled, !CarbonHotkeyManager.shared.failedActions.contains(action) else { return }
+        let code = HotkeySettings.keyCode(for: action)
+        let modifiers = HotkeySettings.modifiers(for: action)
+        let key = KeyCodeMapper.displayName(for: code)
+        if key.count == 1 && key.first?.isASCII == true {
+            item.keyEquivalent = key.lowercased()
+            item.keyEquivalentModifierMask = modifiers
+        } else {
+            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: code, modifiers: modifiers)
+        }
+    }
+
     func buildAdjustmentMenuItems(
         into submenu: NSMenu,
         for imageWindow: ImageWindow,
-        windowNumber: Int
+        windowId: Int
     ) {
         let adjustItem = NSMenuItem(
             title: L("adjust.open"),
-            action: #selector(showAdjustmentPanelByWindowNumber(_:)),
+            action: #selector(showAdjustmentPanelByWindowId(_:)),
             keyEquivalent: ""
         )
         adjustItem.target = self
-        adjustItem.tag = windowNumber
+        adjustItem.tag = windowId
         adjustItem.isEnabled = !imageWindow.isHidden
         adjustItem.image = menuIcon("slider.horizontal.3")
         submenu.addItem(adjustItem)
 
         let resetRotationItem = NSMenuItem(
             title: L("adjust.reset_rotation"),
-            action: #selector(resetRotationByWindowNumber(_:)),
+            action: #selector(resetRotationByWindowId(_:)),
             keyEquivalent: ""
         )
         resetRotationItem.target = self
-        resetRotationItem.tag = windowNumber
+        resetRotationItem.tag = windowId
         resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
             angle: imageWindow.imageView.rotationAngle
         )
@@ -121,11 +134,11 @@ extension AppDelegate {
 
         let resetOpacityItem = NSMenuItem(
             title: L("adjust.reset_opacity"),
-            action: #selector(resetOpacityByWindowNumber(_:)),
+            action: #selector(resetOpacityByWindowId(_:)),
             keyEquivalent: ""
         )
         resetOpacityItem.target = self
-        resetOpacityItem.tag = windowNumber
+        resetOpacityItem.tag = windowId
         resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
             opacity: imageWindow.imageView.opacityLevel
         )
@@ -136,11 +149,11 @@ extension AppDelegate {
 
         let resetDisplayItem = NSMenuItem(
             title: L("adjust.reset_display"),
-            action: #selector(resetDisplayByWindowNumber(_:)),
+            action: #selector(resetDisplayByWindowId(_:)),
             keyEquivalent: ""
         )
         resetDisplayItem.target = self
-        resetDisplayItem.tag = windowNumber
+        resetDisplayItem.tag = windowId
         resetDisplayItem.image = menuIcon(AppConstants.resetSymbol)
         submenu.addItem(resetDisplayItem)
     }

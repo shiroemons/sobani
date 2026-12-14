@@ -126,7 +126,7 @@ struct WindowState: Codable, Equatable, Sendable {
         let migratedAngle = Self.migratedRotationAngle(
             storedAngle, isFlipped: isFlippedHorizontally, transformVersion: storedVersion
         )
-        rotationAngle = migratedAngle.isFinite ? migratedAngle : 0
+        rotationAngle = GeometryUtils.normalizeAngle(migratedAngle)
         let rawOpacity = try container.decodeIfPresent(CGFloat.self, forKey: .opacityLevel) ?? 1.0
         opacityLevel = Self.sanitizedOpacity(rawOpacity)
         windowId = try container.decodeIfPresent(Int.self, forKey: .windowId) ?? 0
@@ -155,6 +155,23 @@ struct WindowState: Codable, Equatable, Sendable {
 
     var frame: NSRect {
         NSRect(x: originX, y: originY, width: width, height: height)
+    }
+
+    /// 保存座標は回転前の画像基準。画面との交差には回転後の外接矩形を使う。
+    var displayFrame: NSRect {
+        guard !GeometryUtils.isApproximatelyZero(rotationAngle) else { return frame }
+        return ImageWindow.anchoredFrames(
+            imageCenter: CGPoint(x: frame.midX, y: frame.midY),
+            imageSize: frame.size, rotationAngle: rotationAngle
+        ).windowFrame
+    }
+
+    func restoredImageOrigin(from oldFrame: NSRect?, to screen: ScreenInfo, screens: [ScreenInfo]) -> CGPoint {
+        let bounds = displayFrame
+        let mapped = ScreenRestorationUtils.restoredOrigin(
+            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+        )
+        return CGPoint(x: originX + (mapped.x - bounds.minX), y: originY + (mapped.y - bounds.minY))
     }
 
     /// 位置（原点とアンカー）だけを差し替えたコピーを返す。
@@ -190,7 +207,7 @@ struct WindowState: Codable, Equatable, Sendable {
     }
 
     func isPositionVisible(on screens: [ScreenInfo]) -> Bool {
-        ScreenRestorationUtils.isVisible(frame, in: screens.map(\.frame))
+        ScreenRestorationUtils.isVisible(displayFrame, in: screens.map(\.frame))
     }
 
     func adjustedToVisibleArea(on screens: [ScreenInfo]) -> Self {
@@ -206,6 +223,17 @@ struct WindowState: Codable, Equatable, Sendable {
     }
 
     // MARK: - Restore Resolution
+
+    /// 代替画像の可視判定には、削除された画像の回転やクロップを使わない。
+    func forDisplayedImage(named name: String) -> Self {
+        guard name != imageName else { return self }
+        return Self(
+            imageName: name, originX: originX, originY: originY, width: width, height: height,
+            isFlippedHorizontally: false, opacityLevel: opacityLevel, windowId: windowId,
+            isGhostMode: isGhostMode, customGhostAlpha: customGhostAlpha,
+            isHidden: isHidden, displayAnchor: displayAnchor
+        )
+    }
 
     enum AnchorResolution: Equatable, Sendable {
         /// アンカー情報なし（旧形式データ）。グローバル座標で復元した。
@@ -233,9 +261,7 @@ struct WindowState: Codable, Equatable, Sendable {
            let screen = screens.first(where: { $0.displayUUID == anchor.displayUUID }) {
             let newAnchor = DisplayAnchor(displayUUID: anchor.displayUUID, screenFrame: screen.frame)
             // 写像先が見えない（解像度が極端に変わった等）場合だけスクリーン内にクランプする
-            let origin = ScreenRestorationUtils.restoredOrigin(
-                of: frame, from: anchor.screenFrame, to: screen.frame, visibleIn: screens.map(\.frame)
-            )
+            let origin = restoredImageOrigin(from: anchor.screenFrame, to: screen, screens: screens)
             return RestoreResolution(
                 state: withPosition(originX: origin.x, originY: origin.y, displayAnchor: newAnchor),
                 wasAdjusted: false,
@@ -304,7 +330,7 @@ extension WindowState {
         return min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
     }
 
-    private static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
+    static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
         guard value.isFinite else { return nil }
         return min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
     }
@@ -323,6 +349,7 @@ final class WindowStateManager {
     static let shared = WindowStateManager()
     private let logger = Logger(category: "WindowStateManager")
     private let appSupportURL: URL?
+    private(set) var isSaveBlocked = false
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
     init(baseDirectory: URL? = nil) {
@@ -337,9 +364,10 @@ final class WindowStateManager {
     ///
     /// 非有限値などエンコードできない値は `WindowState.sanitizedForPersistence` で補正してから書き込む。
     /// - Parameter states: 保存するウィンドウ状態の配列。Z-order は配列順で表現される。
-    func saveStates(_ states: [WindowState]) {
-        guard let url = statesFileURL else { return }
-        JSONPersistence.save(
+    @discardableResult
+    func saveStates(_ states: [WindowState]) -> Bool {
+        guard !isSaveBlocked, let url = statesFileURL else { return false }
+        return JSONPersistence.save(
             WindowState.sanitizedForPersistence(states, logger: logger),
             to: url, logger: logger, errorMessage: "Failed to save window states"
         )
@@ -353,6 +381,7 @@ final class WindowStateManager {
     /// 一部だけ読み飛ばした場合は、退避後に読めた要素だけで書き直す（起動のたびに退避が増えないように）。
     /// - Returns: デコードされたウィンドウ状態の配列。
     func loadStates() -> [WindowState] {
+        isSaveBlocked = statesFileURL == nil
         guard let url = statesFileURL else { return [] }
         guard let decoded = JSONPersistence.load(
             LossyDecodableArray<WindowState>.self,
@@ -360,12 +389,15 @@ final class WindowStateManager {
             logger: logger,
             notFoundMessage: "No saved states found",
             errorMessage: "Failed to decode window states",
-            backupOnDecodeFailure: true
+            backupOnDecodeFailure: true,
+            onUnrecoverableRead: { isSaveBlocked = true }
         ) else { return [] }
         if decoded.skippedCount > 0 {
             logger.error("Skipped \(decoded.skippedCount, privacy: .public) undecodable window states")
             if JSONPersistence.backupUnreadableFile(at: url, logger: logger) != nil {
                 saveStates(decoded.elements)
+            } else {
+                isSaveBlocked = true
             }
         }
         return decoded.elements
@@ -394,7 +426,7 @@ final class WindowStateManager {
             rotationAngle: imageWindow.imageView.rotationAngle,
             opacityLevel: imageWindow.imageView.opacityLevel,
             windowId: imageWindow.windowId,
-            cropRect: imageWindow.imageView.cropRect,
+            cropRect: imageWindow.imageView.savedCrop,
             isGhostMode: imageWindow.isGhostMode,
             customGhostAlpha: imageWindow.customGhostAlpha,
             isHidden: imageWindow.isHidden,
@@ -415,20 +447,16 @@ extension ImageWindow {
         from state: WindowState,
         screens: [ScreenInfo] = ScreenInfo.current()
     ) -> WindowState.RestoreResolution? {
-        let resolution = state.resolvedForRestore(on: screens)
+        isApplyingState = true
+        defer { isApplyingState = false }
+        let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
-        if PositionLogger.shared.isEnabled {
+        if PositionLogSettings.isEnabled {
             PositionLogger.shared.log(
                 event: "restore",
                 screens: PositionLogger.shared.currentScreenSnapshots(),
-                windows: [PositionLogger.WindowSnapshot(
-                    windowId: adjusted.windowId,
-                    originX: adjusted.originX, originY: adjusted.originY,
-                    width: adjusted.width, height: adjusted.height,
-                    imageWidth: adjusted.width, imageHeight: adjusted.height,
-                    displayID: nil
-                )],
+                windows: [PositionLogger.shared.windowSnapshot(from: adjusted)],
                 context: [
                     "wasAdjusted": "\(resolution.wasAdjusted)",
                     "anchor": "\(resolution.anchor)",
@@ -447,25 +475,22 @@ extension ImageWindow {
             height: adjusted.height
         )
         window.setFrame(frame, display: true)
-        if !adjusted.isHidden {
-            window.makeKeyAndOrderFront(nil)
-        }
 
         imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
         imageView.rotationAngle = adjusted.rotationAngle
-        imageView.opacityLevel = min(max(adjusted.opacityLevel, AppConstants.opacityMin), AppConstants.opacityMax)
-        imageView.cropRect = adjusted.cropRect
+        applyOpacity(adjusted.opacityLevel)
+        imageView.restoreCrop(adjusted.cropRect)
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
-        if !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
+        if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
             adjustWindowForRotation()
         }
 
         // AppKit resets the backing layer's affineTransform during
         // the initial window display cycle. Defer re-application
         // to the next run loop so the transform sticks.
-        if adjusted.isFlippedHorizontally
-            || !GeometryUtils.isApproximatelyZero(adjusted.rotationAngle) {
+        if imageView.isFlippedHorizontally
+            || !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {
             DispatchQueue.main.async { @Sendable [weak self] in
                 MainActor.assumeIsolated {
                     self?.imageView.needsLayout = true
@@ -490,7 +515,7 @@ extension ImageWindow {
     /// - Returns: アンカーのディスプレイが見つかり位置を適用できた場合 true。
     @discardableResult
     func reapplyAnchoredPosition(of state: WindowState, screens: [ScreenInfo]) -> Bool {
-        let resolution = state.resolvedForRestore(on: screens)
+        let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         guard resolution.anchor == .matched else { return false }
         setImageOrigin(resolution.state.frame.origin)
         return true

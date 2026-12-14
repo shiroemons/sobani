@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "crop.apply_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "切り取りを適用できません。範囲を小さくしてもう一度お試しください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not apply the crop. Try a smaller selection." } }
+      }
+    },
+    "hotkey.unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "「%@」のショートカットを登録できません。別のキーを指定してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not register a shortcut for “%@”. Choose another key." } }
+      }
+    },
+    "login.approval_pending": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "承認待ちです。システム設定でログイン項目を確認" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Approval pending. Review Login Items in System Settings" } }
+      }
+    },
+    "layout.front_position": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "前面から%d番目" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Position from front: %d" } }
+      }
+    },
+    "registered_images.delete_usage": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "「%1$@」を削除しますか？ 使用中のウィンドウは%2$d枚、参照するレイアウトは%3$d件です。削除後はデフォルト画像が表示されます。再登録すると同名の画像が使われます。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Delete “%1$@”? It is used by %2$d window(s) and %3$d layout(s). The default image will appear until an image with the same name is registered." } }
+      }
+    },
+    "registered_images.delete_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "登録画像を削除できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not delete the registered image." } }
+      }
+    },
+    "layout.operation_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "レイアウトを変更できませんでした。名前の重複と保存先を確認してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not change the layout. Check for a duplicate name and verify the save location." } }
+      }
+    },
+    "state.save_blocked": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "保存済みの配置を読み込めないか、バックアップできませんでした。元のファイルを保護するため、今回は配置を保存しません。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sobani could not read or back up your saved positions. To protect the original file, positions will not be saved during this session." } }
+      }
+    },
     "menu.about": {
       "localizations": {
         "ja": {
@@ -1469,22 +1517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Right-click an image to show the menu"
-          }
-        }
-      }
-    },
-    "onboarding.step2.hotkeyLabel": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Option+H"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Option+H"
           }
         }
       }

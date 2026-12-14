@@ -48,6 +48,63 @@ import Testing
 
     // MARK: - Multiple States Tests
 
+    @Test func frontToBackPresentationPreservesStorageOrderWithLegacyIDs() throws {
+        let states = ["C", "B", "A"].map { makeState(imageName: $0) }
+        #expect(presetManager.savePreset(name: "Layers", states: states))
+        let preset = try #require(presetManager.loadPreset(named: "Layers"))
+        #expect(preset.frontToBackStates.map(\.imageName) == ["A", "B", "C"])
+        #expect(preset.states == states)
+    }
+
+    @Test func legacyPresetRetainsIDAcrossLoads() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        let json = #"{"name":"Legacy","createdAt":"2026-01-01T00:00:00Z","states":[]}"#
+        try Data(json.utf8).write(to: directory.appendingPathComponent("Legacy.json"))
+        let preset = try #require(presetManager.loadPreset(named: "Legacy"))
+        #expect(presetManager.loadPresets().first?.id == preset.id)
+    }
+
+    @Test func countsEachReferencingLayoutOnce() {
+        let image = makeState(imageName: "cat.png")
+        #expect(presetManager.savePreset(name: "A", states: [image, image]))
+        #expect(presetManager.savePreset(name: "B", states: [image]))
+        #expect(presetManager.countPresets(using: "cat.png") == 2)
+        #expect(presetManager.countPresets(using: "dog.png") == 0)
+    }
+
+    @Test func undoDoesNotOverwriteReusedName() throws {
+        #expect(presetManager.savePreset(name: "Work/Home", states: [makeState()]))
+        let original = try #require(presetManager.loadPreset(named: "Work/Home"))
+        #expect(!presetManager.savePreset(name: "Work:Home", states: []))
+        #expect(presetManager.loadPreset(named: "Work:Home") == nil)
+        #expect(presetManager.deletePreset(named: original.name))
+        #expect(!presetManager.deletePreset(named: original.name))
+        #expect(presetManager.savePreset(name: "Work_Home", states: []))
+        #expect(!presetManager.restorePreset(original))
+        #expect(!presetManager.updatePreset(original, states: [makeState()]))
+        #expect(presetManager.loadPreset(named: "Work_Home")?.states == [])
+    }
+
+    @Test func staleSelectionCannotReplaceRecreatedLayout() throws {
+        #expect(presetManager.savePreset(name: "Work", states: [makeState()]))
+        let original = try #require(presetManager.loadPreset(named: "Work"))
+        #expect(presetManager.savePreset(name: "Work", states: []))
+        #expect(!presetManager.updatePreset(original, states: original.states))
+        #expect(presetManager.loadPreset(named: "Work")?.states == [])
+    }
+
+    @Test func sameTimestampOrdersByName() {
+        let date = Date()
+        for name in ["B", "A"] {
+            #expect(presetManager.restorePreset(LayoutPreset(name: name, createdAt: date, states: [])))
+        }
+        #expect(presetManager.loadPresets().map(\.name) == ["A", "B"])
+    }
+
+    @Test func escapeCancelsConfirmation() {
+        #expect(AlertFactory.confirmation(messageText: "確認").buttons.last?.keyEquivalent == "\u{1b}")
+    }
+
     /// 複数WindowStateを持つプリセットが正しく保存・読み込みされることを検証
     @Test func multipleStatesInPreset() {
         let states = [

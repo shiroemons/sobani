@@ -7,6 +7,15 @@ import Testing
 
     // MARK: - Basic Window Positioning
 
+    @Test @MainActor func rotatedImageFitsInBounds() {
+        let state = WindowState(
+            imageName: "A", originX: 0, originY: 0, width: 400, height: 100,
+            isFlippedHorizontally: true, rotationAngle: 90
+        )
+        let bounds = MinimapLayout.computeTotalBounds(states: [state], screenFrames: [])
+        #expect(bounds == CGRect(x: 150, y: -150, width: 100, height: 400))
+    }
+
     @Test func testWindowAtOriginMapsCorrectly() throws {
         let layout = MinimapLayout(
             screens: [],

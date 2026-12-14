@@ -10,18 +10,16 @@ extension AppDelegate {
 
     func addImageWindow(_ window: ImageWindow) {
         zOrderedWindows.insert(window, at: 0)
+        if !window.isHidden { window.window.orderFront(nil) }
         notifyWindowListDidChange(.windowAdd)
     }
 
     func removeImageWindow(_ window: ImageWindow) {
         let windowId = window.windowId
-        wakeContext.release(windowId: windowId)
-        screenRestorationManager.removePending(windowId: windowId)
         window.dismiss()
         zOrderedWindows.removeAll { $0 === window }
-        // launchContext の最後の 1 枚だった場合に attemptPendingRestorations() が走るため、
-        // 削除対象を zOrderedWindows とペンディングから除いた後で解放する
-        releaseLaunchRestoration(windowId: windowId)
+        // 最後の復元対象を解放すると再配置が走るため、一覧から除いた後で解放する。
+        releaseAutomaticRestoration(windowId: windowId)
         notifyWindowListDidChange(.windowRemove)
     }
 
@@ -58,15 +56,18 @@ extension AppDelegate {
 
         zOrderedWindows.forEach { $0.dismiss() }
 
-        var loadedWindows: [ImageWindow] = []
-        for state in preset.states {
-            let imageWindow = createImageWindow(from: state, windowId: issueWindowId())
-            imageWindow.restore(from: state)
-            loadedWindows.append(imageWindow)
-        }
-
-        zOrderedWindows = loadedWindows.reversed()
+        var states = preset.states
+        for index in states.indices { states[index].windowId = issueWindowId() }
+        restoreWindows(states)
         notifyWindowListDidChange(.layout)
+    }
+
+    func restoreWindows(_ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current()) {
+        let windows = states.map { createImageWindow(from: $0) }
+        let resolutions = zip(windows, states).map { $0.restore(from: $1, screens: screens) }
+        zOrderedWindows = windows.reversed()
+        applyZOrderToWindows()
+        beginLaunchRestoration(windows: windows, savedStates: states, resolutions: resolutions, screens: screens)
     }
 
     func buildLayoutMenuItem() -> NSMenuItem {
@@ -151,8 +152,10 @@ extension AppDelegate {
             okTitle: L("layout.save_button")
         ) else { return }
 
-        let states = captureCurrentWindowStates()
-        LayoutPresetManager.shared.savePreset(name: name, states: states)
+        let states = persistableWindowStates()
+        if !LayoutPresetManager.shared.savePreset(name: name, states: states) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     @objc func createNewLayoutFromMenu() {
@@ -182,7 +185,10 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else { return }
+        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else {
+            AlertFactory.showLayoutError()
+            return
+        }
 
         if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
             applyLayout(preset)
@@ -198,19 +204,12 @@ extension AppDelegate {
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
 
-        NSApp.activate()
-        let alert = AlertFactory.confirmation(
-            messageText: L("layout.overwrite_title"),
-            informativeText: String(format: L("layout.update_confirm_message"), name),
-            okTitle: L("layout.overwrite_button")
-        )
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let states = captureCurrentWindowStates()
-        if let existing = LayoutPresetManager.shared.loadPreset(named: name) {
-            LayoutPresetManager.shared.updatePreset(existing, states: states)
-        } else {
-            LayoutPresetManager.shared.savePreset(name: name, states: states)
+        guard AlertFactory.confirmLayoutUpdate(name) else { return }
+        let states = persistableWindowStates()
+        guard let existing = LayoutPresetManager.shared.loadPreset(named: name),
+              LayoutPresetManager.shared.updatePreset(existing, states: states) else {
+            AlertFactory.showLayoutError()
+            return
         }
     }
 
@@ -225,7 +224,9 @@ extension AppDelegate {
         )
 
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        LayoutPresetManager.shared.deletePreset(named: name)
+        if !LayoutPresetManager.shared.deletePreset(named: name) {
+            AlertFactory.showLayoutError()
+        }
     }
 
     @objc func renameLayoutFromMenu(_ sender: NSMenuItem) {
@@ -241,6 +242,7 @@ extension AppDelegate {
         ), newName != name else { return }
 
         if !LayoutPresetManager.shared.renamePreset(from: name, to: newName) {
+            AlertFactory.showLayoutError()
             layoutPresetLogger.warning(
                 "renamePreset failed: '\(name, privacy: .public)' -> '\(newName, privacy: .public)'"
             )

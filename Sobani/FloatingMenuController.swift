@@ -43,6 +43,9 @@ final class FloatingMenuController {
     private var opacityLabel: NSTextField?
     /// 背景除去ボタンを有効にするか。`show(at:in:)` のたびにボタンへ反映する。
     var isRemoveBackgroundEnabled: Bool = true
+    var isCropEnabled = true
+    private var cropButton: NSButton?
+    private var cropLabel: NSTextField?
     private var removeBackgroundButton: NSButton?
     private var removeBackgroundLabel: NSTextField?
 
@@ -54,6 +57,10 @@ final class FloatingMenuController {
 
     var isVisible: Bool {
         panel?.isVisible ?? false
+    }
+
+    deinit {
+        removeEventMonitors()
     }
 
     // MARK: - Show / Dismiss
@@ -106,7 +113,7 @@ final class FloatingMenuController {
                 defer: false)
             newPanel.isFloatingPanel = true
             newPanel.becomesKeyOnlyIfNeeded = true
-            newPanel.level = .floating + 1
+            newPanel.level = SobaniWindowLevel.menu
             newPanel.hasShadow = true
             newPanel.isOpaque = false
             newPanel.backgroundColor = .clear
@@ -134,6 +141,8 @@ final class FloatingMenuController {
         opacitySlider?.doubleValue = Double(currentOpacity)
         opacityLabel?.stringValue = FormatUtils.formatOpacity(currentOpacity)
         removeBackgroundButton?.isEnabled = isRemoveBackgroundEnabled
+        cropButton?.isEnabled = isCropEnabled
+        cropLabel?.textColor = isCropEnabled ? .secondaryLabelColor : .tertiaryLabelColor
         removeBackgroundLabel?.textColor = isRemoveBackgroundEnabled ? .secondaryLabelColor : .tertiaryLabelColor
 
         removeEventMonitors()
@@ -238,7 +247,10 @@ final class FloatingMenuController {
         label.lineBreakMode = .byTruncatingTail
 
         // 有効状態は画像や処理状況で変わるため、show のたびに更新できるよう参照を保持する
-        if spec.action == #selector(removeBackgroundTapped) {
+        if spec.action == #selector(cropTapped) {
+            cropButton = button
+            cropLabel = label
+        } else if spec.action == #selector(removeBackgroundTapped) {
             removeBackgroundButton = button
             removeBackgroundLabel = label
         }
@@ -309,7 +321,11 @@ final class FloatingMenuController {
         opacitySlider = slider
     }
 
-    // MARK: - Button Actions
+}
+
+// MARK: - Button Actions
+
+extension FloatingMenuController {
 
     private func dismissAndNotify(_ action: (FloatingMenuDelegate) -> Void) {
         dismiss()
@@ -393,7 +409,4 @@ final class FloatingMenuController {
         if let monitor = localMonitor { NSEvent.removeMonitor(monitor); localMonitor = nil }
     }
 
-    deinit {
-        removeEventMonitors()
-    }
 }

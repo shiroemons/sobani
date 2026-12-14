@@ -7,16 +7,18 @@ import os.log
 ///
 /// 旧形式の JSON に含まれる退避先の座標（`adjustedOriginX` / `adjustedOriginY`）は使われていなかったため
 /// 保持しない（デコード時は無視される）。
-struct PendingRestoration: Codable, Sendable {
+struct PendingRestoration: Codable, Sendable, Equatable {
     let windowId: Int
     let originalState: WindowState
     let displayID: CGDirectDisplayID
     /// 期限判定の起点。スリープしていた時間は `ScreenRestorationManager.resumeExpiry()` で後ろへずらす
     var createdAt: Date
+    // 本体の保存ファイルには元の位置が入るため、終了中に期限が切れた場合の退避先を別に残す。
+    var fallbackOrigin: CGPoint?
     let preSleepScreenFrame: NSRect?
 
     private enum CodingKeys: String, CodingKey {
-        case windowId, originalState, displayID, createdAt
+        case windowId, originalState, displayID, createdAt, fallbackOrigin
         case screenFrameX, screenFrameY, screenFrameWidth, screenFrameHeight
     }
 
@@ -37,6 +39,7 @@ struct PendingRestoration: Codable, Sendable {
         originalState = try container.decode(WindowState.self, forKey: .originalState)
         displayID = try container.decode(CGDirectDisplayID.self, forKey: .displayID)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+        fallbackOrigin = try container.decodeIfPresent(CGPoint.self, forKey: .fallbackOrigin)
         if let x = try container.decodeIfPresent(CGFloat.self, forKey: .screenFrameX),
            let y = try container.decodeIfPresent(CGFloat.self, forKey: .screenFrameY),
            let w = try container.decodeIfPresent(CGFloat.self, forKey: .screenFrameWidth),
@@ -53,6 +56,7 @@ struct PendingRestoration: Codable, Sendable {
         try container.encode(originalState, forKey: .originalState)
         try container.encode(displayID, forKey: .displayID)
         try container.encode(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(fallbackOrigin, forKey: .fallbackOrigin)
         try container.encodeIfPresent(preSleepScreenFrame?.origin.x, forKey: .screenFrameX)
         try container.encodeIfPresent(preSleepScreenFrame?.origin.y, forKey: .screenFrameY)
         try container.encodeIfPresent(preSleepScreenFrame?.size.width, forKey: .screenFrameWidth)
@@ -69,6 +73,8 @@ final class ScreenRestorationManager {
 
     private let logger = Logger(category: "ScreenRestorationManager")
     private(set) var pendingRestorations: [PendingRestoration] = []
+    private var savedPending: [PendingRestoration]?
+    private var initialPending: [PendingRestoration] = []
     private let timeout: TimeInterval
     /// スリープ開始時刻（スリープ中の経過時間を期限に含めないため）
     private var expirySuspendedAt: Date?
@@ -92,13 +98,14 @@ final class ScreenRestorationManager {
         windowId: Int, originalState: WindowState, displayID: CGDirectDisplayID,
         preSleepScreenFrame: NSRect? = nil
     ) {
-        pendingRestorations.removeAll { $0.windowId == windowId }
+        let existing = pendingRestorations.first { $0.windowId == windowId }
+        removePending(windowId: windowId)
         // 非有限値が 1 つでもあると JSON エンコードが失敗し、キュー全体が保存されなくなるため補正しておく
         let entry = PendingRestoration(
             windowId: windowId,
             originalState: originalState.sanitizedForPersistence(),
             displayID: displayID,
-            createdAt: currentDate(),
+            createdAt: existing?.createdAt ?? currentDate(),
             preSleepScreenFrame: preSleepScreenFrame
         )
         pendingRestorations.append(entry)
@@ -164,24 +171,59 @@ final class ScreenRestorationManager {
         }
     }
 
-    func savePending() {
-        guard let url = pendingFileURL else { return }
-        JSONPersistence.save(
+    func savePending(restoringInitial: Bool = false) {
+        if restoringInitial { pendingRestorations = initialPending }
+        purgeExpired()
+        guard savedPending != pendingRestorations, let url = pendingFileURL else { return }
+        if JSONPersistence.save(
             pendingRestorations, to: url, logger: logger,
             errorMessage: "Failed to save pending restorations"
-        )
+        ) {
+            savedPending = pendingRestorations
+        }
     }
 
-    func loadPending() {
-        guard let url = pendingFileURL else { return }
+    func recordFallbackOrigins(_ current: [WindowState]) {
+        for index in pendingRestorations.indices {
+            let id = pendingRestorations[index].windowId
+            if let origin = current.first(where: { $0.windowId == id })?.frame.origin,
+               origin.x.isFinite, origin.y.isFinite {
+                pendingRestorations[index].fallbackOrigin = origin
+            }
+        }
+    }
+
+    @discardableResult
+    func loadPending(matching states: [WindowState]? = nil, screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
+        guard let url = pendingFileURL else { return states ?? [] }
         guard let loaded = JSONPersistence.load(
             [PendingRestoration].self,
             from: url,
             logger: logger,
             notFoundMessage: "No pending restorations found",
             errorMessage: "Failed to decode pending restorations"
-        ) else { return }
+        ) else { return states ?? [] }
         pendingRestorations = loaded
+        savedPending = loaded
+        if let states {
+            // 配置と退避情報は別ファイル。保存の途中で終了した場合は、新しい配置を優先する。
+            let byID = Dictionary(grouping: states, by: \.windowId)
+            pendingRestorations.removeAll { entry in
+                guard let matches = byID[entry.windowId], matches.count == 1, let state = matches.first else { return true }
+                return state.hasDifferentOrigin(from: entry.originalState)
+                    || state.displayAnchor != entry.originalState.displayAnchor
+            }
+        }
+        let matched = pendingRestorations
         purgeExpired()
+        initialPending = pendingRestorations
+        return (states ?? []).map { state in
+            guard let expired = matched.first(where: { $0.windowId == state.windowId }),
+                  !isPending(windowId: state.windowId) else { return state }
+            // 旧形式は退避先がないため、元の座標が画面外なら現在のメイン画面へ移す。
+            let origin = expired.fallbackOrigin ?? state.frame.origin
+            return state.withPosition(originX: origin.x, originY: origin.y, displayAnchor: nil)
+                .adjustedToVisibleArea(on: screens)
+        }
     }
 }
