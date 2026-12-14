@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
@@ -115,11 +115,11 @@ import Testing
     /// Step 3 の行が全操作について、設定されたショートカットと操作名から作られることを検証
     @Test func step3HotkeyRows_reflectConfiguredShortcuts() {
         let customKeyCode: UInt16 = 46  // kVK_ANSI_M
-        let rows = OnboardingWindowController.step3HotkeyRows { action in
+        let rows = OnboardingWindowController.step3HotkeyRows(enabled: true, shortcut: { action in
             action == .toggleVisibility
                 ? (keyCode: customKeyCode, modifiers: [.command, .shift])
                 : (keyCode: AppConstants.optionHKeyCode, modifiers: .option)
-        }
+        }, displayKey: displayDefaultLayoutShortcut)
         let actions = AppDelegate.KeyboardAction.allCases
         #expect(rows.count == actions.count)
         #expect(rows.map(\.description) == actions.map(\.label))
@@ -129,14 +129,28 @@ import Testing
 
     /// 操作を絞った場合はその操作の行だけが作られることを検証
     @Test func step3HotkeyRows_onlyRequestedActions() {
-        let rows = OnboardingWindowController.step3HotkeyRows(actions: [.toggleManagement]) { _ in
+        let rows = OnboardingWindowController.step3HotkeyRows(actions: [.toggleManagement], enabled: true, shortcut: { _ in
             (keyCode: AppConstants.optionMKeyCode, modifiers: .option)
-        }
+        }, displayKey: displayDefaultLayoutShortcut)
         #expect(rows == [
             OnboardingWindowController.HotkeyRow(
                 key: "⌥M", description: AppDelegate.KeyboardAction.toggleManagement.label
             )
         ])
+    }
+
+    @Test func disabledHotkeysDoNotAppearAndFailedRegistrationsAreMarked() {
+        let action = AppDelegate.KeyboardAction.toggleVisibility
+        let disabled = OnboardingWindowController.step3HotkeyRows(actions: [action], enabled: false, shortcut: { _ in
+            (keyCode: AppConstants.optionHKeyCode, modifiers: .option)
+        })
+        let unavailable = OnboardingWindowController.step3HotkeyRows(actions: [action], enabled: true, shortcut: { _ in nil })
+        #expect(disabled.isEmpty)
+        #expect(unavailable.first?.key == L("onboarding.hotkey.unavailable"))
+    }
+
+    private func displayDefaultLayoutShortcut(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> String {
+        KeyCodeMapper.shortcutDisplayString(keyCode: keyCode, modifiers: modifiers, layoutCharacter: { _ in nil })
     }
 
     // MARK: - Lifecycle Tests

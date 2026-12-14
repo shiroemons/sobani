@@ -11,7 +11,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var onComplete: (() -> Void)?
     var onAddImage: (() -> Void)?
     var onFinish: (() -> Void)?
-    nonisolated(unsafe) private var languageObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
+    private var inputSourceObserver: NSObjectProtocol?
     private let logger = Logger(category: "OnboardingWindowController")
     static let iconSize: CGFloat = 48
     static let contentPadding: CGFloat = 40
@@ -30,11 +31,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    deinit {
-        // 表示中のまま呼び出し側に置き換えられた場合など、teardown を経ずに解放されることがある
-        if let languageObserver {
-            NotificationCenter.default.removeObserver(languageObserver)
-        }
+    isolated deinit {
+        removeObservers()
     }
 
     /// ガイドを表示中か。表示中に開き直すときは新しいコントローラーを作らず `bringToFront()` を使う。
@@ -84,7 +82,13 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         NSApp.activate()
         panel = newPanel
 
-        languageObserver = NotificationCenter.default.addObserver(
+        installObservers()
+        logger.info("Onboarding window shown")
+    }
+
+    private func installObservers() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
             forName: .languageDidChange,
             object: nil,
             queue: .main
@@ -92,9 +96,28 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated {
                 self?.rebuildForLanguageChange()
             }
+        })
+        observers.append(center.addObserver(
+            forName: CarbonHotkeyManager.registrationDidChange, object: CarbonHotkeyManager.shared, queue: .main
+        ) { @Sendable [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuildHotkeyStep() }
+        })
+        inputSourceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: KeyCodeMapper.inputSourceDidChange, object: nil, queue: .main
+        ) { @Sendable [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuildHotkeyStep() }
         }
+    }
 
-        logger.info("Onboarding window shown")
+    private func removeObservers() {
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers.removeAll()
+        if let inputSourceObserver {
+            DistributedNotificationCenter.default().removeObserver(inputSourceObserver)
+            self.inputSourceObserver = nil
+        }
     }
 
     // MARK: - NSWindowDelegate
@@ -106,10 +129,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     // MARK: - Private
 
     private func teardown() {
-        if let observer = languageObserver {
-            NotificationCenter.default.removeObserver(observer)
-            languageObserver = nil
-        }
+        removeObservers()
         panel?.delegate = nil
         panel = nil
         contentContainer = nil
@@ -128,6 +148,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     private func rebuildForLanguageChange() {
         panel?.title = L("onboarding.title")
+        buildCurrentStep()
+    }
+
+    private func rebuildHotkeyStep() {
+        guard currentStep == 1 || currentStep == 2 else { return }
         buildCurrentStep()
     }
 
@@ -414,19 +439,20 @@ extension OnboardingWindowController {
 
         let symbols = [
             "hand.draw", "scroll", "contextualmenu.and.cursorarrow", "eye", "face.dashed"]
+        let hotkey = Self.step3HotkeyRows(actions: [.toggleVisibility]).first
         let labels = [
             L("onboarding.step2.dragLabel"), L("onboarding.step2.scrollLabel"),
-            L("onboarding.step2.rightClickLabel"), Self.step3HotkeyRows(actions: [.toggleVisibility]).first?.key ?? "",
+            L("onboarding.step2.rightClickLabel"), hotkey?.key ?? L("onboarding.hotkey.unavailable"),
             L("onboarding.step2.ghostLabel")
         ]
         let descriptions = [
             L("onboarding.step2.drag"), L("onboarding.step2.scroll"),
-            L("onboarding.step2.rightClick"), L("onboarding.step2.hotkey"),
+            L("onboarding.step2.rightClick"), hotkey == nil ? L("onboarding.hotkey.disabled") : L("onboarding.step2.hotkey"),
             L("onboarding.step2.ghost")
         ]
         let hints: [String?] = [
             L("onboarding.step2.dragHint"), L("onboarding.step2.scrollHint"),
-            nil, L("onboarding.step2.hotkeyHint"), nil
+            nil, hotkey == nil ? nil : L("onboarding.step2.hotkeyHint"), nil
         ]
 
         let rowHeight = Self.rowHeight

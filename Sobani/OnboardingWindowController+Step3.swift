@@ -12,16 +12,19 @@ extension OnboardingWindowController {
     /// 現在のホットキー設定から Step 3 の行を作る（設定で変更したショートカットを正しく案内するため）。
     static func step3HotkeyRows(
         actions: [AppDelegate.KeyboardAction] = AppDelegate.KeyboardAction.allCases,
-        shortcut: (AppDelegate.KeyboardAction) -> (keyCode: UInt16, modifiers: NSEvent.ModifierFlags) = {
-            (keyCode: HotkeySettings.keyCode(for: $0), modifiers: HotkeySettings.modifiers(for: $0))
+        enabled: Bool = HotkeySettings.shared.isEnabled,
+        shortcut: @MainActor (AppDelegate.KeyboardAction) -> (keyCode: UInt16, modifiers: NSEvent.ModifierFlags)? = { action in
+            CarbonHotkeyManager.shared.registeredBinding(for: action).map { ($0.keyCode, $0.modifiers) }
+        },
+        displayKey: @MainActor (UInt16, NSEvent.ModifierFlags) -> String = { keyCode, modifiers in
+            KeyCodeMapper.shortcutDisplayString(keyCode: keyCode, modifiers: modifiers)
         }
     ) -> [HotkeyRow] {
-        actions.map { action in
-            let binding = shortcut(action)
-            return HotkeyRow(
-                key: KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers),
-                description: action.label
-            )
+        guard enabled else { return [] }
+        return actions.map { action in
+            let key = shortcut(action).map { displayKey($0.keyCode, $0.modifiers) }
+                ?? L("onboarding.hotkey.unavailable")
+            return HotkeyRow(key: key, description: action.label)
         }
     }
 
@@ -73,7 +76,8 @@ extension OnboardingWindowController {
     }
 
     private func buildStep3HotkeyHint(in container: NSView, width: CGFloat) {
-        let hintLabel = makeDescriptionLabel("💡 " + L("onboarding.step3.hotkeyCustomizeHint"))
+        let hint = HotkeySettings.shared.isEnabled ? "💡 " + L("onboarding.step3.hotkeyCustomizeHint") : L("onboarding.hotkey.disabled")
+        let hintLabel = makeDescriptionLabel(hint)
         hintLabel.frame = NSRect(
             x: Self.step3HotkeyX, y: Self.step3HintY,
             width: width - Self.step3HotkeyInset, height: Self.step3HintHeight
