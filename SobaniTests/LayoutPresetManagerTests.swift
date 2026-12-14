@@ -22,7 +22,7 @@ import Testing
 
     // MARK: - Helpers
 
-    private func makeState(
+    func makeState(
         imageName: String = AppConstants.defaultImageName,
         originX: CGFloat = 100,
         originY: CGFloat = 200,
@@ -431,17 +431,10 @@ extension LayoutPresetManagerTests {
     /// restorePresetがcreatedAtを保持することを検証
     @Test func restorePresetPreservesCreatedAt() throws {
         let states = [makeState(imageName: "preserve.png")]
-        presetManager.savePreset(name: "PreserveDate", states: states)
-
-        let original = try #require(presetManager.loadPreset(named: "PreserveDate"))
-        let originalDate = original.createdAt
-
-        presetManager.deletePreset(named: "PreserveDate")
-
-        // Wait briefly to ensure Date() would produce a different timestamp
-        presetManager.restorePreset(original)
+        let original = LayoutPreset(name: "PreserveDate", createdAt: Date(timeIntervalSince1970: 123456), states: states)
+        try #require(presetManager.restorePreset(original))
 
         let restored = try #require(presetManager.loadPreset(named: "PreserveDate"))
-        #expect(restored.createdAt == originalDate)
+        #expect(restored == original)
     }
 }

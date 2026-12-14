@@ -75,6 +75,7 @@ extension AppDelegate {
         layoutItem.tag = MenuItemTag.layoutSubmenu.rawValue
         layoutItem.image = menuIcon("square.grid.2x2")
         let submenu = NSMenu()
+        submenu.autoenablesItems = false
 
         let saveItem = NSMenuItem(
             title: L("layout.save_current"),
@@ -112,7 +113,8 @@ extension AppDelegate {
                     keyEquivalent: ""
                 )
                 item.target = self
-                item.representedObject = preset.name
+                item.representedObject = preset
+                item.isEnabled = !preset.states.isEmpty
                 submenu.addItem(item)
             }
 
@@ -146,6 +148,7 @@ extension AppDelegate {
     }
 
     @objc func saveLayoutFromMenu() {
+        guard !zOrderedWindows.isEmpty else { return }
         guard let name = promptLayoutName(
             messageText: L("layout.save_title"),
             informativeText: L("layout.save_message"),
@@ -153,7 +156,7 @@ extension AppDelegate {
         ) else { return }
 
         let states = persistableWindowStates()
-        if !LayoutPresetManager.shared.savePreset(name: name, states: states) {
+        if states.isEmpty || !LayoutPresetManager.shared.savePreset(name: name, states: states) {
             AlertFactory.showLayoutError()
         }
     }
@@ -165,11 +168,15 @@ extension AppDelegate {
             okTitle: L("layout.create_button")
         ) else { return }
 
-        createNewLayout(name: name)
+        createNewLayout(name: name, overwriteConfirmed: true)
     }
 
-    func createNewLayout(name rawName: String) {
+    func createNewLayout(name rawName: String, overwriteConfirmed: Bool = false) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
+        guard overwriteConfirmed || !LayoutPresetManager.shared.presetExists(named: name) else {
+            AlertFactory.showLayoutError()
+            return
+        }
         let mainFrame = NSScreen.mainFrameOrFallback
         let defaultImageSize = ImageManager.shared.defaultImage()?.size
             ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
@@ -196,41 +203,44 @@ extension AppDelegate {
     }
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String,
-              let preset = LayoutPresetManager.shared.loadPreset(named: name) else { return }
+        guard let selection = sender.representedObject as? LayoutPreset,
+              let preset = LayoutPresetManager.shared.loadPreset(named: selection.name),
+              preset.id == selection.id else {
+            AlertFactory.showLayoutError()
+            return
+        }
         applyLayout(preset)
     }
 
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
-
-        guard AlertFactory.confirmLayoutUpdate(name) else { return }
+        guard let existing = sender.representedObject as? LayoutPreset, !zOrderedWindows.isEmpty,
+              AlertFactory.confirmLayoutUpdate(existing.name) else { return }
         let states = persistableWindowStates()
-        guard let existing = LayoutPresetManager.shared.loadPreset(named: name),
-              LayoutPresetManager.shared.updatePreset(existing, states: states) else {
+        guard !states.isEmpty, LayoutPresetManager.shared.updatePreset(existing, states: states) else {
             AlertFactory.showLayoutError()
             return
         }
     }
 
     @objc func deleteLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
+        guard let preset = sender.representedObject as? LayoutPreset else { return }
 
         NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("layout.delete_confirm_title"),
-            informativeText: String(format: L("layout.delete_confirm_message"), name),
+            informativeText: String(format: L("layout.delete_confirm_message"), preset.name),
             okTitle: L("layout.delete_button")
         )
 
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if !LayoutPresetManager.shared.deletePreset(named: name) {
+        if LayoutPresetManager.shared.deletePreset(preset) == nil {
             AlertFactory.showLayoutError()
         }
     }
 
     @objc func renameLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
+        guard let preset = sender.representedObject as? LayoutPreset else { return }
+        let name = preset.name
 
         // 大文字小文字だけの変更などで自分自身と同じファイルになる名前は「既存」とみなさない
         guard let newName = promptLayoutName(
@@ -241,7 +251,7 @@ extension AppDelegate {
             renaming: name
         ), newName != name else { return }
 
-        if !LayoutPresetManager.shared.renamePreset(from: name, to: newName) {
+        if !LayoutPresetManager.shared.renamePreset(preset, to: newName) {
             AlertFactory.showLayoutError()
             layoutPresetLogger.warning(
                 "renamePreset failed: '\(name, privacy: .public)' -> '\(newName, privacy: .public)'"
@@ -258,7 +268,7 @@ extension AppDelegate {
         for preset in presets {
             let item = NSMenuItem(title: preset.name, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = preset.name
+            item.representedObject = preset
             sub.addItem(item)
         }
         menuItem.submenu = sub
@@ -315,12 +325,21 @@ extension AppDelegate {
     /// - Returns: 上書きOK（または存在しない）の場合は true、キャンセルの場合は false
     private func confirmOverwriteIfNeeded(name: String, excluding excludedName: String? = nil) -> Bool {
         guard LayoutPresetManager.shared.presetExists(named: name, excluding: excludedName) else { return true }
+        guard let target = LayoutPresetManager.shared.loadPreset(named: name) else {
+            AlertFactory.showLayoutError()
+            return false
+        }
         let overwriteAlert = AlertFactory.confirmation(
             messageText: L("layout.overwrite_title"),
             informativeText: String(format: L("layout.overwrite_message"), name),
             okTitle: L("layout.overwrite_button")
         )
-        return overwriteAlert.runModal() == .alertFirstButtonReturn
+        guard overwriteAlert.runModal() == .alertFirstButtonReturn else { return false }
+        guard LayoutPresetManager.shared.loadPreset(named: name)?.id == target.id else {
+            AlertFactory.showLayoutError()
+            return false
+        }
+        return true
     }
 
 }

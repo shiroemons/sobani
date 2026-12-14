@@ -3,39 +3,7 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットのリネーム機能を検証するテスト
-@Suite @MainActor final class LayoutPresetRenameTests {
-    let tempDirectory: URL
-    let presetManager: LayoutPresetManager
-
-    init() throws {
-        tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SobaniTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: tempDirectory, withIntermediateDirectories: true
-        )
-        presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: tempDirectory)
-    }
-
-    private func makeState(
-        imageName: String = AppConstants.defaultImageName,
-        originX: CGFloat = 100
-    ) -> WindowState {
-        WindowState(
-            imageName: imageName,
-            originX: originX,
-            originY: 200,
-            width: 300,
-            height: 400,
-            isFlippedHorizontally: false,
-            rotationAngle: 0,
-            opacityLevel: 1.0,
-            windowId: 0
-        )
-    }
+extension LayoutPresetManagerTests {
 
     // MARK: - Rename Tests
 

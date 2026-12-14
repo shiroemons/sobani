@@ -174,7 +174,8 @@ extension ManagementPanelViewModel {
 
     @discardableResult
     func savePreset(name: String, states: [WindowState]) -> Bool {
-        LayoutPresetManager.shared.savePreset(name: name, states: states)
+        guard !presetExists(named: name), !states.isEmpty else { return false }
+        return LayoutPresetManager.shared.savePreset(name: name, states: states)
     }
 
     @discardableResult
@@ -183,16 +184,18 @@ extension ManagementPanelViewModel {
     }
 
     @discardableResult
-    func renamePreset(from oldName: String, to newName: String) -> Bool {
-        LayoutPresetManager.shared.renamePreset(from: oldName, to: newName)
+    func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
+        guard !presetExists(named: newName, excluding: preset.name) else { return false }
+        return LayoutPresetManager.shared.renamePreset(preset, to: newName)
     }
 
     /// `name` で保存すると `excluded` 以外の既存プリセットを上書きしてしまうか。
     func presetExists(named name: String, excluding excluded: String? = nil) -> Bool {
         LayoutPresetManager.shared.presetExists(named: name, excluding: excluded)
     }
-    func deletePreset(named name: String) -> Bool {
-        LayoutPresetManager.shared.deletePreset(named: name)
+
+    func deletePreset(_ preset: LayoutPreset) -> LayoutPreset? {
+        LayoutPresetManager.shared.deletePreset(preset)
     }
 
     func restorePreset(_ preset: LayoutPreset) -> Bool {

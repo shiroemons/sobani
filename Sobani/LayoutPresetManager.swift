@@ -156,10 +156,10 @@ final class LayoutPresetManager {
                 errorMessage: "Skipping invalid layout file \(file)",
                 configure: { $0.dateDecodingStrategy = .iso8601 }
             ) {
-                // 手動で複製された JSON があれば、更新・削除の対象になる正規のファイルを優先する。
-                if presets[preset.name] == nil || file == sanitizedFileName(for: preset.name) + ".json" {
-                    presets[preset.name] = preset
-                }
+                // 複製を別名のまま残しても、正規ファイルの削除後に一覧へ復活させない。
+                guard let canonical = presetFileURL(for: preset.name),
+                      file == canonical.lastPathComponent || Self.isSameFile(url, canonical) else { continue }
+                presets[preset.name] = preset
             }
         }
         let result = presets.values.sorted {
@@ -189,14 +189,21 @@ final class LayoutPresetManager {
 
     @discardableResult
     func deletePreset(named name: String) -> Bool {
-        guard let url = presetFileURL(for: name), loadPreset(named: name)?.name == name else { return false }
+        guard let preset = loadPreset(named: name) else { return false }
+        return deletePreset(preset) != nil
+    }
+
+    /// 確認中に内容だけが更新された場合、実際に削除した版を取り消しに使う。
+    func deletePreset(_ preset: LayoutPreset) -> LayoutPreset? {
+        guard let url = presetFileURL(for: preset.name),
+              let current = loadPreset(named: preset.name), current.id == preset.id else { return nil }
         do {
             try FileManager.default.removeItem(at: url)
             invalidateCache()
-            return true
+            return current
         } catch {
-            logger.error("Failed to delete layout preset '\(name)': \(error.localizedDescription)")
-            return false
+            logger.error("Failed to delete layout preset '\(preset.name)': \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -224,11 +231,14 @@ final class LayoutPresetManager {
     }
 
     func renamePreset(from oldName: String, to newName: String) -> Bool {
-        guard let oldPreset = loadPreset(named: oldName) else {
-            logger.error("Failed to rename layout preset: '\(oldName)' not found")
-            return false
-        }
-        guard oldPreset.name == oldName, let newURL = presetFileURL(for: newName) else { return false }
+        guard let preset = loadPreset(named: oldName) else { return false }
+        return renamePreset(preset, to: newName)
+    }
+
+    func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
+        let oldName = preset.name
+        guard let oldPreset = loadPreset(named: oldName), oldPreset.id == preset.id,
+              let newURL = presetFileURL(for: newName) else { return false }
         let replacing = presetExists(named: newName, excluding: oldName)
         if replacing, loadPreset(named: newName)?.name != newName { return false }
         let previousData: Data?
@@ -248,24 +258,29 @@ final class LayoutPresetManager {
         if sanitizedFileName(for: oldName) != sanitizedFileName(for: newName),
            let oldURL = presetFileURL(for: oldName),
            !Self.isSameFile(oldURL, newURL) {
-            do {
-                try FileManager.default.removeItem(at: oldURL)
-            } catch {
-                logger.warning("Failed to remove old preset file at \(oldURL.path): \(error.localizedDescription)")
-                do {
-                    if let previousData {
-                        try previousData.write(to: newURL, options: .atomic)
-                    } else {
-                        try FileManager.default.removeItem(at: newURL)
-                    }
-                } catch {
-                    logger.error("Failed to roll back rename: \(error.localizedDescription)")
-                    invalidateCache()
-                }
-                return false
-            }
+            guard removeOriginal(oldURL, replacement: newURL, backup: previousData) else { return false }
         }
         invalidateCache()
         return true
+    }
+
+    private func removeOriginal(_ url: URL, replacement: URL, backup: Data?) -> Bool {
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            logger.warning("Failed to remove old preset: \(error.localizedDescription)")
+            do {
+                if let backup {
+                    try backup.write(to: replacement, options: .atomic)
+                } else {
+                    try FileManager.default.removeItem(at: replacement)
+                }
+            } catch {
+                logger.error("Failed to roll back rename: \(error.localizedDescription)")
+                invalidateCache()
+            }
+            return false
+        }
     }
 }

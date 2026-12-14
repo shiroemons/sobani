@@ -3,48 +3,7 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットの複数WindowState保存・プロパティ保持・削除後の存在確認を検証するテスト
-@Suite @MainActor final class LayoutPresetManagerExtendedTests {
-    let tempDirectory: URL
-    let presetManager: LayoutPresetManager
-
-    init() throws {
-        tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SobaniTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: tempDirectory, withIntermediateDirectories: true
-        )
-        presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: tempDirectory)
-    }
-
-    // MARK: - Helpers
-
-    private func makeState(
-        imageName: String = AppConstants.defaultImageName,
-        originX: CGFloat = 100,
-        originY: CGFloat = 200,
-        width: CGFloat = 300,
-        height: CGFloat = 400,
-        isFlippedHorizontally: Bool = false,
-        rotationAngle: CGFloat = 0,
-        opacityLevel: CGFloat = 1.0,
-        windowId: Int = 0
-    ) -> WindowState {
-        WindowState(
-            imageName: imageName,
-            originX: originX,
-            originY: originY,
-            width: width,
-            height: height,
-            isFlippedHorizontally: isFlippedHorizontally,
-            rotationAngle: rotationAngle,
-            opacityLevel: opacityLevel,
-            windowId: windowId
-        )
-    }
+extension LayoutPresetManagerTests {
 
     // MARK: - Multiple States Tests
 
@@ -90,7 +49,24 @@ import Testing
         let original = try #require(presetManager.loadPreset(named: "Work"))
         #expect(presetManager.savePreset(name: "Work", states: []))
         #expect(!presetManager.updatePreset(original, states: original.states))
+        #expect(presetManager.deletePreset(original) == nil)
+        #expect(!presetManager.renamePreset(original, to: "Other"))
         #expect(presetManager.loadPreset(named: "Work")?.states == [])
+    }
+
+    @Test func deletingUpdatedPresetRestoresLatestContentDespiteCopy() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        try #require(presetManager.savePreset(name: "Work", states: []))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        let copy = directory.appendingPathComponent("Work copy.json")
+        try FileManager.default.copyItem(at: directory.appendingPathComponent("Work.json"), to: copy)
+        let latest = [makeState(windowId: 7)]
+        try #require(presetManager.updatePreset(selection, states: latest))
+        let deleted = try #require(presetManager.deletePreset(selection))
+        #expect(presetManager.loadPresets().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(presetManager.restorePreset(deleted))
+        #expect(presetManager.loadPreset(named: selection.name)?.states == latest)
     }
 
     @Test func sameTimestampOrdersByName() {

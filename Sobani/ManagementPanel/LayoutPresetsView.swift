@@ -431,7 +431,7 @@ extension LayoutPresetsView {
 
     private func renamePreset(_ preset: LayoutPreset, to newName: String) {
         guard newName != preset.name else { return }
-        if !viewModel.renamePreset(from: preset.name, to: newName) {
+        if !viewModel.renamePreset(preset, to: newName) {
             AlertFactory.showLayoutError()
         }
     }
@@ -443,11 +443,11 @@ extension LayoutPresetsView {
 
     private func performDeletePreset(_ preset: LayoutPreset) {
         // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        guard viewModel.deletePreset(named: preset.name) else {
+        guard let deleted = viewModel.deletePreset(preset) else {
             AlertFactory.showLayoutError()
             return
         }
-        showToast(.deleted(preset))
+        showToast(.deleted(deleted))
     }
 
     private func restoreDeletedPreset() {
