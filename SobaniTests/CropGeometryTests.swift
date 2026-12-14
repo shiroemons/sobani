@@ -82,6 +82,21 @@ import Testing
 
     // MARK: - constrainCropRect テスト
 
+    @Test func ratioConstraintKeepsCenterAfterRotation() {
+        let result = CropGeometry.constrainCropRect(.full, toAspectRatio: 1, within: CGSize(width: 200, height: 100))
+        #expect(result.x == 0.25)
+        #expect(result.width == 0.5)
+    }
+
+    @Test func thinCropCanZoomBothWaysWithinPersistenceLimits() {
+        for width in [0.02, 1] {
+            let rect = CropRect(x: 0, y: 0, width: width, height: width == 1 ? 0.02 : 1)
+            let range = CropGeometry.zoomRange(for: rect, maximum: 10)
+            #expect(range.lowerBound == 0.1)
+            #expect(range.upperBound == 10)
+        }
+    }
+
     @Test func constrainCropRect_alreadyCorrectRatio() {
         let rect = CropRect(x: 0, y: 0, width: 1.0, height: 1.0)
         let result = CropGeometry.constrainCropRect(

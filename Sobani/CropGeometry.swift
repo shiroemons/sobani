@@ -210,11 +210,22 @@ enum CropGeometry {
             h = w / normalizedRatio
         }
 
-        // 範囲内に収める
-        let x = min(max(rect.x.isFinite ? rect.x : 0, 0), max(0, 1 - w))
-        let y = min(max(rect.y.isFinite ? rect.y : 0, 0), max(0, 1 - h))
+        // 回転で幅と高さが入れ替わっても、切り取りの中心を維持する。
+        let centerX = rect.x + rect.width / 2
+        let centerY = rect.y + rect.height / 2
+        let x = min(max((centerX.isFinite ? centerX : 0.5) - w / 2, 0), 1 - w)
+        let y = min(max((centerY.isFinite ? centerY : 0.5) - h / 2, 0), 1 - h)
 
         return rect.with(x: x, y: y, width: w, height: h)
+    }
+
+    static func zoomRange(for rect: CropRect, maximum: CGFloat) -> ClosedRange<CGFloat> {
+        let short = min(rect.width, rect.height)
+        let long = max(rect.width, rect.height)
+        // 細長い画像では短辺だけを基準にすると、縮小時に長辺が保存可能範囲を超える。
+        let lower = min(1, max(short, long / CropRect.maxExtent, AppConstants.normalizedTolerance))
+        let upper = max(1, min(maximum, long * maximum, short / AppConstants.normalizedTolerance))
+        return lower...upper
     }
 
     // MARK: - Constrained Resize

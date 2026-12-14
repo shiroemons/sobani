@@ -76,15 +76,9 @@ extension CropEditorCanvasView {
             : event.scrollingDeltaY
         guard lines.isFinite else { return }
         let oldZoom = imageZoom
-        // 既にズームインされた cropRect からは画像全体表示（1.0 / baseScale）まで縮小でき、
-        // 実効ズームが maxZoom を超えないよう乗算式で均一に拡縮する
-        let baseScale = 1 / max(min(cropRect.width, cropRect.height), AppConstants.normalizedTolerance)
-        let allowedMinZoom = Swift.min(
-            Self.minZoom, Swift.max(Self.minZoom / baseScale, AppConstants.normalizedTolerance)
-        )
-        let allowedMaxZoom = Swift.max(Self.minZoom, Self.maxZoom / Swift.max(baseScale, 1))
+        let range = CropGeometry.zoomRange(for: cropRect, maximum: Self.maxZoom)
         let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
-        let newZoom = Swift.min(Swift.max(scaledZoom, allowedMinZoom), allowedMaxZoom)
+        let newZoom = min(max(scaledZoom, range.lowerBound), range.upperBound)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
 
         // クロップ枠の中心を基準に拡大縮小する（画像中心はクロップ枠中心 + オフセット）
@@ -189,8 +183,8 @@ extension CropEditorCanvasView {
                 break
             }
 
-            // 既に最小サイズより小さい（ズームで切り出した）クロップは、その大きさを下限にする
-            let minSize = Swift.min(AppConstants.cropMinProportion, start.width, start.height)
+            // 長辺が最小サイズになるまで、短辺も同じ比率で縮められるようにする。
+            let minSize = min(start.width, start.height, AppConstants.cropMinProportion * min(normalizedRatio, 1 / normalizedRatio))
             let input = CropGeometry.ConstrainedResizeInput(
                 start: start, newWidth: newW, newHeight: newH,
                 handle: position, normalizedRatio: normalizedRatio, minSize: minSize,
