@@ -443,16 +443,19 @@ extension ImageWindow {
         window.orderOut(nil)
     }
 
-    func setHidden(_ hidden: Bool) {
+    func setHidden(_ hidden: Bool, deferOrdering: Bool = false) {
         guard hidden != isHidden else { return }
         isHidden = hidden
         if hidden {
             dismiss()
             imageView.releaseAlphaMaskCache()
-        } else {
-            window.orderFront(nil)
+        } else if !deferOrdering {
+            if let delegate {
+                delegate.applyZOrderToWindows()
+            } else {
+                window.orderFront(nil)
+            }
         }
-        delegate?.imageWindowDidChangeHidden(self)
         notifyStateDidChange(.hidden)
     }
 
@@ -600,7 +603,6 @@ protocol ImageWindowDelegate: AnyObject {
     func imageWindowDidClose(_ sender: ImageWindow)
     func imageWindowDidDeleteImage(named name: String, in manager: ImageManager)
     func imageWindowDidBecomeActive(_ sender: ImageWindow)
-    func imageWindowDidChangeHidden(_ sender: ImageWindow)
     func requestQuit()
     func requestQuitWithoutSaving()
 }

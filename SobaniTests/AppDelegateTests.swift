@@ -365,6 +365,59 @@ extension WindowSessionTests {
     }
 }
 
+extension WindowSessionTests {
+    @Test func visibilityAndOrderingSurviveMenuAndKeyboardActions() throws {
+        session.restoreWindows([state(), state(id: 2), state(id: 3)], images: images)
+        let back = try #require(session.imageWindow(forWindowId: 1))
+        let middle = try #require(session.imageWindow(forWindowId: 2))
+        let item = NSMenuItem()
+        item.tag = middle.windowId
+        #expect(session.areWindowsHidden)
+        session.performKeyboardAction(.toggleVisibility)
+        #expect(session.allImageWindows.allSatisfy { $0.window.isVisible })
+        session.toggleHiddenByWindowId(item)
+        #expect(!middle.window.isVisible)
+        session.moveWindowForward(back)
+        #expect(session.allImageWindows.map(\.windowId) == [1, 2, 3])
+        session.toggleHiddenByWindowId(item)
+        #expect(middle.window.isVisible)
+        #expect(back.window.orderedIndex < middle.window.orderedIndex)
+        session.moveWindowBackward(back)
+        #expect(session.allImageWindows.map(\.windowId) == [2, 1, 3])
+        session.imageWindowDidBecomeActive(back)
+        session.imageWindowDidBecomeActive(back)
+        #expect(session.allImageWindows.map(\.windowId) == [1, 2, 3])
+        session.moveWindowToBack(back)
+        session.imageWindowDidClose(middle)
+        #expect(session.allImageWindows.map(\.windowId) == [3, 1])
+        session.performKeyboardAction(.toggleVisibility)
+        #expect(session.areWindowsHidden)
+        #expect(session.allImageWindows.allSatisfy { !$0.window.isVisible })
+    }
+
+    @Test func screenShortcutsAffectOneDisplayAndGlobalShortcutsResetMixedStates() {
+        let states = ScreenInfo.current().enumerated().map { index, screen in
+            WindowState(
+                imageName: AppConstants.defaultImageName,
+                originX: screen.frame.midX - 60, originY: screen.frame.midY - 60,
+                width: 120, height: 120, isFlippedHorizontally: false, windowId: index + 1, isHidden: true
+            )
+        }
+        session.restoreWindows(states, images: images)
+        let windows = session.allImageWindows
+        session.performKeyboardAction(.toggleScreenVisibility)
+        #expect(windows.count(where: { $0.window.isVisible }) == 1)
+        session.performKeyboardAction(.toggleScreenGhostMode)
+        #expect(windows.count(where: \.isGhostMode) == 1)
+        session.performKeyboardAction(.toggleGhostMode)
+        #expect(windows.allSatisfy { !$0.window.ignoresMouseEvents })
+        session.performKeyboardAction(.toggleGhostMode)
+        #expect(windows.allSatisfy { $0.window.ignoresMouseEvents })
+        session.disableAllGhostMode()
+        #expect(windows.allSatisfy { !$0.isGhostMode })
+    }
+}
+
 @Suite("SliderMenuItemFactory Tests")
 @MainActor
 struct SliderMenuItemFactoryTests {

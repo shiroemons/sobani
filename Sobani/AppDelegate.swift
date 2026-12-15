@@ -50,8 +50,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
     private var managementPanelController: ManagementPanelController?
-    /// `setWindowsHidden` でまとめて表示状態を変えている間か（Z-order の再適用を最後の 1 回にまとめる）
-    private var isBatchingVisibilityChanges = false
 
     init(
         stateManager: WindowStateManager = .shared,
@@ -163,15 +161,11 @@ extension AppDelegate {
 
     /// 指定ウィンドウ（省略時は全ウィンドウ）の表示状態をまとめて変更する。
     ///
-    /// 表示に戻したときの Z-order の再適用は `imageWindowDidChangeHidden` が行うが、
-    /// ここではウィンドウごとに適用せず最後に 1 回だけ適用する。
+    /// 個別に最前面へ出すと一瞬重なり順が変わるため、表示は最後の一括整列に任せる。
     func setWindowsHidden(_ hidden: Bool, windows: [ImageWindow]? = nil) {
-        let targets = windows ?? zOrderedWindows
-        isBatchingVisibilityChanges = true
-        for imageWindow in targets.reversed() where imageWindow.isHidden != hidden {
-            imageWindow.setHidden(hidden)
+        for imageWindow in windows ?? zOrderedWindows {
+            imageWindow.setHidden(hidden, deferOrdering: true)
         }
-        isBatchingVisibilityChanges = false
         if !hidden {
             applyZOrderToWindows()
         }
@@ -426,14 +420,6 @@ extension AppDelegate: ImageWindowDelegate {
 
     func imageWindowDidBecomeActive(_ sender: ImageWindow) {
         moveWindowToFront(sender)
-    }
-
-    /// 表示に戻したウィンドウを `zOrderedWindows` の重なり順に戻す（`orderFront` だけでは最前面に出てしまう）。
-    ///
-    /// ステータスメニューは開くたびに作り直すため、メニュー側の更新は不要。
-    func imageWindowDidChangeHidden(_ sender: ImageWindow) {
-        guard !sender.isHidden, !isBatchingVisibilityChanges else { return }
-        applyZOrderToWindows()
     }
 
     func imageWindowDidDeleteImage(named name: String, in manager: ImageManager) {
