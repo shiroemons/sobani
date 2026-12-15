@@ -133,6 +133,74 @@ extension WindowSessionTests {
         ])
     }
 
+    @Test func staleMenuCommandsCannotReplaceWindowsOrModifyANewPresetWithTheSameName() throws {
+        let manager = session.presetManager
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        try #require(manager.savePreset(name: "Work", states: [state(id: 2)]))
+        let selection = try #require(manager.loadPreset(named: "Work"))
+        let item = NSMenuItem()
+        item.representedObject = selection
+        try #require(manager.savePreset(name: "Work", states: [state(id: 3)]))
+        let replacement = try #require(manager.loadPreset(named: "Work"))
+        var errors = 0
+        session.presentAlert = { alert in
+            if alert.messageText == L("layout.operation_failed") { errors += 1 }
+            (alert.accessoryView as? NSTextField)?.stringValue = "New"
+            return .alertFirstButtonReturn
+        }
+        session.applyLayoutFromMenu(item)
+        #expect(session.zOrderedWindows.first === window)
+        session.updateLayoutFromMenu(item)
+        session.renameLayoutFromMenu(item)
+        session.deleteLayoutFromMenu(item)
+        #expect(errors == 4)
+        #expect(manager.loadPresets() == [replacement])
+    }
+
+    @Test func saveAndCreatePreserveAnExistingPresetWhenNamesResolveToTheSameFile() throws {
+        let manager = session.presetManager
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        try #require(manager.savePreset(name: "Work/Home", states: [state(id: 2)]))
+        let original = try #require(manager.loadPreset(named: "Work/Home"))
+        var errors = 0
+        session.presentAlert = { alert in
+            if let field = alert.accessoryView as? NSTextField {
+                field.stringValue = "Work:Home"
+            } else {
+                #expect(alert.messageText == L("layout.operation_failed"))
+                errors += 1
+            }
+            return .alertFirstButtonReturn
+        }
+        session.saveLayoutFromMenu()
+        session.createNewLayoutFromMenu()
+        session.createNewLayout(name: original.name, in: manager, images: images)
+        #expect(errors == 3)
+        #expect(manager.loadPresets() == [original])
+        #expect(session.zOrderedWindows.first === window)
+    }
+
+    @Test func closingLastWindowDuringSaveDoesNotWriteAnEmptyLayout() {
+        session.restoreWindows([state()], images: images)
+        var errors = 0
+        session.presentAlert = { [weak session] alert in
+            if let field = alert.accessoryView as? NSTextField {
+                field.stringValue = "Work"
+                session?.closeImageWindows { _ in true }
+            } else {
+                #expect(alert.messageText == L("layout.operation_failed"))
+                errors += 1
+            }
+            return .alertFirstButtonReturn
+        }
+        session.saveLayoutFromMenu()
+        #expect(errors == 1)
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(session.presetManager.loadPresets().isEmpty)
+    }
+
     @Test func overwriteRejectsChangedContentsAndHonorsCancellation() throws {
         let manager = session.presetManager
         session.restoreWindows([state()], images: images)
