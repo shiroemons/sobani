@@ -44,7 +44,7 @@ struct CropEditorToolbarViewTests {
         #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: crop))
     }
 
-    @MainActor @Test("補正ボタンの再クリックは選択した補正だけをリセットし、直前のスクロールに戻せる",
+    @MainActor @Test("補正ボタンは読み上げ名を持ち、再実行で選択中の補正だけをリセットする",
                      arguments: StraightenMode.allCases)
     func resetSelectedCorrection(mode: StraightenMode) throws {
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
@@ -58,13 +58,13 @@ struct CropEditorToolbarViewTests {
         toolbar.setMode(.correction)
         toolbar.layoutSubtreeIfNeeded()
         let slider = try #require(toolbar.subviews.compactMap { $0 as? StraightenSliderView }.first)
-        let button = try #require(toolbar.subviews.first { $0.toolTip == L(mode.localizationKey) })
-        let click = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil),
-            modifierFlags: [], timestamp: 0, windowNumber: button.window?.windowNumber ?? 0,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ))
-        if mode != .straighten { button.mouseDown(with: click) }
+        let label = L(mode.localizationKey)
+        let buttons = toolbar.subviews.compactMap { $0 as? NSButton }
+        let button = try #require(buttons.first { $0.toolTip == label })
+        #expect(button.accessibilityRole() == .button)
+        #expect(button.accessibilityLabel() == label)
+        if mode != .straighten { button.performClick(nil) }
+        #expect(button.isAccessibilitySelected())
         let originalAngle = slider.angle
         #expect(toolbar.currentStraightenMode == mode)
         #expect(editor.currentCropRect == initial)
@@ -73,7 +73,7 @@ struct CropEditorToolbarViewTests {
         let edited = editor.currentCropRect
         let editedAngle = slider.angle
         #expect(editedAngle != originalAngle)
-        button.mouseDown(with: click)
+        button.performClick(nil)
         #expect(slider.angle == 0)
         let expected = switch mode {
         case .straighten: initial.with(straightenAngle: 0)
@@ -171,6 +171,23 @@ struct CropEditorInteractionTests {
             with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
         ))
+    }
+
+    @Test func correctionButtonsRestoreTheirIconsAfterReset() throws {
+        let toolbar = CropEditorToolbarView(frame: frame)
+        toolbar.setMode(.correction)
+        toolbar.layoutSubtreeIfNeeded()
+        let buttons = toolbar.subviews.compactMap { $0 as? NSButton }
+        try #require(buttons.count == StraightenMode.allCases.count)
+        let icons = try buttons.map { try #require(render($0).tiffRepresentation) }
+        toolbar.syncAngles(straighten: 10, verticalPerspective: 5, horizontalPerspective: -15)
+        for (button, icon) in zip(buttons, icons) {
+            #expect(try render(button).tiffRepresentation != icon)
+        }
+        toolbar.syncAngles(straighten: 0, verticalPerspective: 0, horizontalPerspective: 0)
+        for (button, icon) in zip(buttons, icons) {
+            #expect(try render(button).tiffRepresentation == icon)
+        }
     }
 
     @Test("クロップ枠の形状に応じて画像の外側だけを暗くする", arguments: CropShape.allCases)

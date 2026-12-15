@@ -129,8 +129,10 @@ final class CropEditorToolbarView: NSView {
 
     private func createModeButtonViews() -> [ModeButtonView] {
         StraightenMode.allCases.map { mode in
+            let label = L(mode.localizationKey)
             let view = ModeButtonView(symbolName: mode.symbolName)
-            view.toolTip = L(mode.localizationKey)
+            view.toolTip = label
+            view.setAccessibilityLabel(label)
             view.onClick = { [weak self] in
                 self?.switchStraightenMode(to: mode)
             }
@@ -321,7 +323,7 @@ extension CropEditorToolbarView {
 // MARK: - ModeButtonView
 
 /// iPhone風プログレスアーク付きモードボタン
-private class ModeButtonView: NSView {
+private final class ModeButtonView: NSButton {
     private static let inset: CGFloat = 2
     private static let iconPointSize: CGFloat = 16
     private static let arcLineWidth: CGFloat = 2.0
@@ -330,7 +332,7 @@ private class ModeButtonView: NSView {
     private static let unselectedCircleAlpha: CGFloat = 0.5
     private static let progressTrackAlpha: CGFloat = 0.3
 
-    var symbolName: String
+    private let symbolName: String
     private var cachedIcon: NSImage?
 
     var angle: CGFloat = 0 {
@@ -344,6 +346,7 @@ private class ModeButtonView: NSView {
     var isSelected: Bool = false {
         didSet {
             if isSelected != oldValue {
+                setAccessibilitySelected(isSelected)
                 cachedIcon = nil
                 needsDisplay = true
             }
@@ -355,6 +358,13 @@ private class ModeButtonView: NSView {
     init(symbolName: String) {
         self.symbolName = symbolName
         super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        focusRingType = .exterior
+        target = self
+        action = #selector(activate)
     }
 
     required init?(coder: NSCoder) {
@@ -362,6 +372,7 @@ private class ModeButtonView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let rect = bounds.insetBy(dx: Self.inset, dy: Self.inset)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -461,7 +472,15 @@ private class ModeButtonView: NSView {
         icon.draw(in: imageRect)
     }
 
-    override func mouseDown(with event: NSEvent) {
+    override var focusRingMaskBounds: NSRect {
+        bounds.insetBy(dx: Self.inset, dy: Self.inset)
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(ovalIn: focusRingMaskBounds).fill()
+    }
+
+    @objc private func activate() {
         onClick?()
     }
 
