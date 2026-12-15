@@ -28,8 +28,8 @@ extension ManagementPanelViewModel {
     }
 
     func removeBackground(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId), imageWindow.isRemoveBackgroundAvailable else { return }
-        imageWindow.removeBackground { [weak self] in
+        guard isShowingWindows, let imageWindow = findImageWindow(by: windowId), imageWindow.isRemoveBackgroundAvailable else { return }
+        imageWindow.removeBackground(using: backgroundRemovalManager) { [weak self] in
             self?.triggerRefresh()
         }
     }

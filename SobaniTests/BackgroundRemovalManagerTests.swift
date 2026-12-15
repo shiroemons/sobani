@@ -425,3 +425,32 @@ extension BackgroundRemovalManagerTests {
         #expect(mask.pixelBuffer === buffer)
     }
 }
+
+extension WindowSessionTests {
+    @Test func backgroundRemovalUpdatesTheDisplayedImageAndAvailability() async throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = session.makeImageWindow(image: source, displayName: "photo.png", windowId: 1, in: images)
+        session.zOrderedWindows = [window]
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.backgroundRemovalManager = BackgroundRemovalManager { image, _ in
+            CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        model.removeBackground(windowId: 1)
+        #expect(!window.isRemovingBackground)
+        model.setPanelVisible(true)
+        model.selectedWindowIds = [1]
+        let host = ManagementPanelTestHost(WindowDetailView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try #require(model.canRemoveBackground(windowId: 1))
+        model.removeBackground(windowId: 1)
+        #expect(window.isRemovingBackground)
+        #expect(!model.canRemoveBackground(windowId: 1))
+        try await host.waitForLayout { model.windows.first?.imageName == "photo_nobg.png" }
+        #expect(!window.isRemovingBackground)
+        #expect(!model.canRemoveBackground(windowId: 1))
+        #expect(model.registeredImageNames == ["photo_nobg.png"])
+    }
+}

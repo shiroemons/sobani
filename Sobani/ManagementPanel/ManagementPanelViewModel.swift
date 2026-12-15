@@ -12,6 +12,7 @@ final class ManagementPanelViewModel {
 
     let presetManager: LayoutPresetManager
     let imageManager: ImageManager
+    @ObservationIgnored lazy var backgroundRemovalManager = BackgroundRemovalManager.shared
     let presetBrowser: LayoutPresetBrowser
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
