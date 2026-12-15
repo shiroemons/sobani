@@ -359,9 +359,13 @@ extension WindowMinimapTests {
         let frame = fixture.model.states[0].frame
         fixture.model.states = [Fixture.state(id: 8, index: 0, frame: frame)]
         try await fixture.host.waitForLayout { fixture.model.requestCount > count }
+        let beforeRelease = fixture.model.requestCount
         try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        // 前のジェスチャーの終了と次のドラッグ開始を同じ描画フレームに送らない。
+        try await fixture.host.waitForLayout { fixture.model.requestCount > beforeRelease }
         #expect(fixture.model.finished.isEmpty)
         try fixture.beginDrag()
+        try await fixture.host.waitForLayout { fixture.model.changed.last?.id == 8 }
         try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
         try await fixture.host.waitForLayout { fixture.model.finished.count == 1 }
         #expect(fixture.model.finished.first?.id == 8)
