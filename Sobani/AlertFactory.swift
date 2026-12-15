@@ -63,7 +63,7 @@ struct RegisteredImageDeletion {
     func perform(notifying delegate: ImageWindowDelegate?) {
         let name = file.url.lastPathComponent
         guard images.removeRegisteredImage(named: name, matching: file) else {
-            AlertFactory.showImageDeletionError()
+            AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
             return
         }
         delegate?.imageWindowDidDeleteImage(named: name, in: images)
@@ -74,8 +74,15 @@ struct RegisteredImageDeletion {
 
 @MainActor
 enum AlertFactory {
-    static func showImageDeletionError() {
-        make(style: .warning, messageText: L("registered_images.delete_failed")).runModal()
+    typealias Presenter = (NSAlert) -> NSApplication.ModalResponse
+
+    static let present: Presenter = { alert in
+        NSApp.activate()
+        return alert.runModal()
+    }
+
+    static func showImageDeletionError(using presenter: Presenter?) {
+        _ = (presenter ?? present)(make(style: .warning, messageText: L("registered_images.delete_failed")))
     }
 
     /// 情報/警告アラートを生成

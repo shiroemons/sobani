@@ -189,7 +189,7 @@ struct RegisteredImagesView: View {
 
     private func requestDelete(name: String) {
         guard let deletion = viewModel.imageDeletion(named: name) else {
-            AlertFactory.showImageDeletionError()
+            AlertFactory.showImageDeletionError(using: viewModel.appDelegate?.presentAlert)
             return
         }
         imageToDelete = deletion

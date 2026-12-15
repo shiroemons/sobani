@@ -7,6 +7,53 @@ import UniformTypeIdentifiers
 
 @testable import Sobani
 
+extension WindowSessionTests {
+    @Test func contextMenuDeletionRechecksFileAfterConfirmation() throws {
+        let data = try createTestPNGData()
+        let name = try #require(images.registerPNGData(data, name: "photo.png"))
+        let url = try #require(images.registeredImageURL(named: name))
+        try #require(session.createNewWindow(imageName: name, in: images))
+        let window = try #require(session.zOrderedWindows.first)
+        let saved = WindowStateManager.captureState(from: window, displayAnchor: nil)
+        try #require(session.presetManager.savePreset(name: "Work", states: [saved]))
+        let sender = NSMenuItem()
+        sender.representedObject = name
+        var messages: [String] = []
+        var response = NSApplication.ModalResponse.alertSecondButtonReturn
+        var replaceBeforeDeleting = false
+        session.presentAlert = { alert in
+            messages.append(alert.messageText)
+            if alert.messageText == L("registered_images.delete_confirm_title") {
+                #expect(alert.informativeText == String(format: L("registered_images.delete_usage"), name, 1, 1))
+                if replaceBeforeDeleting {
+                    do {
+                        try data.write(to: url, options: .atomic)
+                    } catch {
+                        Issue.record(error)
+                    }
+                }
+            }
+            return response
+        }
+        window.deleteRegisteredImage(sender)
+        #expect(images.registeredImageNames() == [name])
+        #expect(window.displayName == name)
+        response = .alertFirstButtonReturn
+        replaceBeforeDeleting = true
+        window.deleteRegisteredImage(sender)
+        #expect(messages.last == L("registered_images.delete_failed"))
+        #expect(images.registeredImageNames() == [name])
+        #expect(window.displayName == name)
+        replaceBeforeDeleting = false
+        window.deleteRegisteredImage(sender)
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(window.displayName == AppConstants.defaultImageName)
+        window.deleteRegisteredImage(sender)
+        #expect(messages.count == 5)
+        #expect(messages.last == L("registered_images.delete_failed"))
+    }
+}
+
 @Suite @MainActor final class ImageManagerRegressionTests {
     let tempDirectory: URL
     let imageManager: ImageManager

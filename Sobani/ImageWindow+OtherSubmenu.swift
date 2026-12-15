@@ -5,17 +5,20 @@ import Cocoa
 extension ImageWindow {
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        guard let deletion = RegisteredImageDeletion(name: name, windows: delegate?.allImageWindows ?? [], images: imageManager) else {
-            AlertFactory.showImageDeletionError()
+        guard let deletion = RegisteredImageDeletion(
+            name: name, windows: delegate?.allImageWindows ?? [],
+            presets: delegate?.presetManager ?? .shared, images: imageManager
+        ) else {
+            AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
             return
         }
-        NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("registered_images.delete_confirm_title"),
             informativeText: deletion.message,
             okTitle: L("registered_images.delete")
         )
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let present = delegate?.presentAlert ?? AlertFactory.present
+        guard present(alert) == .alertFirstButtonReturn else { return }
         deletion.perform(notifying: delegate)
     }
 

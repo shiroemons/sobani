@@ -17,10 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let statusMenuCleanup = Debouncer(delay: 0, mode: .default)
     private enum QuitRequest { case save, discard }
     private var quitRequest: QuitRequest?
-    var presentAlert: (NSAlert) -> NSApplication.ModalResponse = { alert in
-        NSApp.activate()
-        return alert.runModal()
-    }
+    var presentAlert: AlertFactory.Presenter = AlertFactory.present
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
