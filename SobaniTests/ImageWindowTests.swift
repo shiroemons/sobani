@@ -360,6 +360,24 @@ extension WindowSessionTests {
 @Suite("画像ウィンドウのメニュー")
 @MainActor
 struct ImageWindowMenuTests {
+    @Test func containerRoutesClicksToOpaquePixelsUnlessAdjusting() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64, transparentRight: true)
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        let container = try #require(window.window.contentView)
+        let left = CGPoint(x: container.bounds.width / 4, y: container.bounds.midY)
+        let right = CGPoint(x: container.bounds.width * 0.75, y: container.bounds.midY)
+        #expect(container.hitTest(left) === window.imageView)
+        #expect(container.hitTest(right) == nil)
+        window.toggleFlip()
+        #expect(container.hitTest(left) == nil)
+        #expect(container.hitTest(right) === window.imageView)
+        window.showAdjustmentPanel()
+        #expect(container.hitTest(left) === window.imageView)
+        window.showAdjustmentPanel()
+        #expect(container.hitTest(left) == nil)
+    }
+
     @Test func contextMenuReusesOpacitySliderAndRefreshesItsLanguage() throws {
         let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
         defer { window.dismiss() }
@@ -478,6 +496,12 @@ struct ImageWindowMenuTests {
         window.imageView.onDoubleClick?()
         #expect(window.floatingMenuController == nil)
         #expect(retainedMenu == nil)
+        window.setHidden(false)
+        #expect(window.window.isVisible)
+        window.imageView.onDoubleClick?()
+        let reopened = try #require(window.floatingMenuController)
+        window.floatingMenuDidSelectClose(reopened)
+        #expect(!window.window.isVisible && !reopened.isVisible)
     }
 
     @Test func cropFromMenuBlocksReentryAndDismissesOnHide() throws {
@@ -500,8 +524,15 @@ struct ImageWindowMenuTests {
         window.enterCropMode()
         let pending = try #require(window.cropEditorController)
         pending.flipTapped()
+        window.floatingMenuDidSelectRemoveBackground(FloatingMenuController())
+        #expect(!window.isRemovingBackground)
+        pending.cancelTapped()
+        #expect(!window.isEditingCrop && window.imageView.savedCrop == nil)
+        window.enterCropMode()
+        let finalEditor = try #require(window.cropEditorController)
+        finalEditor.flipTapped()
         window.setHidden(true)
-        #expect(!pending.isVisible)
+        #expect(!finalEditor.isVisible)
         #expect(window.cropEditorController == nil)
         #expect(window.imageView.savedCrop == nil)
     }
