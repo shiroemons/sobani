@@ -29,8 +29,8 @@ final class CropEditorPanelController: NSObject {
     // MARK: - Appearance Helpers
 
     /// 現在の外観に応じたピル背景色を返す
-    static func pillBackgroundCGColor() -> CGColor {
-        if NSApp.effectiveAppearance.isDark {
+    static func pillBackgroundCGColor(for appearance: NSAppearance) -> CGColor {
+        if appearance.isDark {
             NSColor(
                 white: 1.0, alpha: AppConstants.cropEditorPillBackgroundDarkAlpha
             ).cgColor
@@ -45,16 +45,11 @@ final class CropEditorPanelController: NSObject {
     }
 
     /// 現在の外観に応じたツールバー背景NSColorを返す
-    static func toolbarBackgroundNSColor() -> NSColor {
-        let white = NSApp.effectiveAppearance.isDark
+    static func toolbarBackgroundColor(for appearance: NSAppearance) -> NSColor {
+        let white = appearance.isDark
             ? AppConstants.cropEditorToolbarBackgroundDark
             : AppConstants.cropEditorToolbarBackgroundLight
         return NSColor(white: white, alpha: 1.0)
-    }
-
-    /// 現在の外観に応じたツールバー背景CGColorを返す
-    static func toolbarBackgroundCGColor() -> CGColor {
-        toolbarBackgroundNSColor().cgColor
     }
 
     // MARK: - Properties
@@ -115,7 +110,7 @@ final class CropEditorPanelController: NSObject {
         newPanel.title = L("crop_editor.title")
         newPanel.level = SobaniWindowLevel.editor
         newPanel.titlebarAppearsTransparent = true
-        newPanel.backgroundColor = Self.toolbarBackgroundNSColor()
+        newPanel.backgroundColor = Self.toolbarBackgroundColor(for: newPanel.effectiveAppearance)
         newPanel.configureForFloating()
         newPanel.delegate = self
 
@@ -173,7 +168,7 @@ final class CropEditorPanelController: NSObject {
 
         updateRevertButtonVisibility()
         updateUndoRedoButtons()
-        installAppearanceObserver()
+        installAppearanceObserver(on: newPanel)
         logger.debug("Crop editor panel shown")
     }
 
@@ -396,13 +391,18 @@ extension CropEditorPanelController {
         updateDoneButtonAppearance()
     }
 
-    func updateDoneButtonAppearance() {
+    private func updateDoneButtonAppearance() {
+        guard let panel, let donePillContainer else { return }
+        // パネルの変更通知の時点では、子ビューに新しい外観が伝わっていないことがある。
+        let appearance = panel.effectiveAppearance
         let hasChanges = !currentCropRect.isEffectivelyEqual(to: initialCropRect)
         if hasChanges {
-            donePillContainer?.layer?.backgroundColor = NSColor.systemGreen.cgColor
+            appearance.performAsCurrentDrawingAppearance {
+                donePillContainer.layer?.backgroundColor = NSColor.systemGreen.cgColor
+            }
             doneButton?.contentTintColor = .white // 緑背景上では白固定
         } else {
-            donePillContainer?.layer?.backgroundColor = Self.pillBackgroundCGColor()
+            donePillContainer.layer?.backgroundColor = Self.pillBackgroundCGColor(for: appearance)
             doneButton?.contentTintColor = .labelColor
         }
     }
@@ -413,8 +413,8 @@ extension CropEditorPanelController {
 
 extension CropEditorPanelController {
 
-    func installAppearanceObserver() {
-        appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+    private func installAppearanceObserver(on panel: NSPanel) {
+        appearanceObserver = panel.observe(\.effectiveAppearance) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 self?.updateAppearanceDependentColors()
             }
@@ -426,9 +426,11 @@ extension CropEditorPanelController {
         appearanceObserver = nil
     }
 
-    func updateAppearanceDependentColors() {
-        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
-            let pillBg = Self.pillBackgroundCGColor()
+    private func updateAppearanceDependentColors() {
+        guard let panel else { return }
+        let appearance = panel.effectiveAppearance
+        appearance.performAsCurrentDrawingAppearance {
+            let pillBg = Self.pillBackgroundCGColor(for: appearance)
             for container in pillContainers {
                 container.layer?.backgroundColor = pillBg
             }
@@ -437,9 +439,9 @@ extension CropEditorPanelController {
                 separator.layer?.backgroundColor = sepColor
             }
             // トップバー・パネル背景色の再適用
-            let toolbarBg = Self.toolbarBackgroundNSColor()
+            let toolbarBg = Self.toolbarBackgroundColor(for: appearance)
             topBarView?.layer?.backgroundColor = toolbarBg.cgColor
-            panel?.backgroundColor = toolbarBg
+            panel.backgroundColor = toolbarBg
             // donePillContainerは状態依存のため updateDoneButtonAppearance で再適用
             updateDoneButtonAppearance()
         }

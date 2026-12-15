@@ -165,7 +165,7 @@ struct CropEditorToolbarViewTests {
 struct CropEditorInteractionTests {
     private let frame = NSRect(x: 0, y: 0, width: 200, height: 200)
 
-    private func render(_ view: NSView) throws -> NSBitmapImageRep {
+    private func render(_ view: NSView, focusMask: Bool = false) throws -> NSBitmapImageRep {
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(frame.width), pixelsHigh: Int(frame.height),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -176,7 +176,13 @@ struct CropEditorInteractionTests {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
         context.cgContext.clear(view.bounds)
-        view.draw(view.bounds)
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            if focusMask {
+                view.drawFocusRingMask()
+            } else {
+                view.draw(view.bounds)
+            }
+        }
         return bitmap
     }
 
@@ -400,6 +406,9 @@ struct CropEditorInteractionTests {
         #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: preview))
     }
 
+}
+
+extension CropEditorInteractionTests {
     @Test("キャンセルとウィンドウを閉じる操作は編集を破棄し一度だけ通知する", arguments: [true, false])
     func cancelEdit(closeWindow: Bool) throws {
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
@@ -454,7 +463,6 @@ struct CropEditorInteractionTests {
         #expect(editor.currentCropRect == .full)
         #expect(editor.toolbarView?.currentToolbarMode == .correction)
         editor.undoTapped()
-        editor.updateAppearanceDependentColors()
         #expect(editor.currentCropRect == flipped)
         let key = cancel ? "\u{1b}" : "\r"
         let event = try #require(NSEvent.keyEvent(
@@ -481,5 +489,61 @@ struct CropEditorInteractionTests {
             confirmations.append(cropRect)
             return true
         }
+    }
+}
+
+extension CropEditorInteractionTests {
+    @Test("補正ボタンのフォーカスは円の内側だけを覆う")
+    func circularFocusRing() throws {
+        let toolbar = CropEditorToolbarView(frame: frame)
+        toolbar.setMode(.correction)
+        toolbar.layoutSubtreeIfNeeded()
+        let buttons = toolbar.subviews.compactMap { $0 as? NSButton }
+        try #require(buttons.count == StraightenMode.allCases.count)
+        for button in buttons {
+            let mask = button.focusRingMaskBounds
+            #expect(mask.width == mask.height)
+            #expect(button.bounds.contains(mask))
+            let bitmap = try render(button, focusMask: true)
+            let center = try #require(bitmap.colorAt(x: Int(mask.midX), y: bitmap.pixelsHigh - 1 - Int(mask.midY)))
+            let corner = try #require(bitmap.colorAt(x: Int(mask.minX), y: bitmap.pixelsHigh - 1 - Int(mask.minY)))
+            #expect(center.alphaComponent == 1)
+            #expect(corner.alphaComponent == 0)
+        }
+    }
+
+    @Test("パネルの外観を切り替えても上下の背景は一致し、完了ボタンには編集状態が反映される")
+    func panelAppearanceTracksEdits() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let editor = CropEditorPanelController()
+        editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 128), near: window)
+        defer { editor.close() }
+        let panel = try #require(editor.panel)
+        let toolbar = try #require(editor.toolbarView)
+        let top = try #require(editor.topBarView)
+        let done = try #require(editor.donePillContainer)
+        let pill = try #require(editor.pillContainers.first)
+        toolbar.setMode(.correction)
+        toolbar.layoutSubtreeIfNeeded()
+        let button = try #require(toolbar.subviews.compactMap { $0 as? NSButton }.first { $0.isAccessibilitySelected() })
+        panel.appearance = NSAppearance(named: .aqua)
+        let lightIcon = try #require(render(button).tiffRepresentation)
+        let lightBackground = try #require(top.layer?.backgroundColor)
+        #expect(lightBackground == toolbar.layer?.backgroundColor)
+        #expect(done.layer?.backgroundColor == NSColor.white.cgColor)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        #expect(try render(button).tiffRepresentation != lightIcon)
+        #expect(top.layer?.backgroundColor != lightBackground)
+        #expect(top.layer?.backgroundColor == toolbar.layer?.backgroundColor)
+        #expect(top.layer?.backgroundColor == panel.backgroundColor.cgColor)
+        #expect(pill.layer?.backgroundColor == done.layer?.backgroundColor)
+        #expect(done.layer?.backgroundColor?.alpha == AppConstants.cropEditorPillBackgroundDarkAlpha)
+        editor.flipTapped()
+        panel.appearance = NSAppearance(named: .aqua)
+        #expect(top.layer?.backgroundColor == lightBackground)
+        #expect(try render(button).tiffRepresentation == lightIcon)
+        #expect(done.layer?.backgroundColor != pill.layer?.backgroundColor)
+        editor.undoTapped()
+        #expect(done.layer?.backgroundColor == pill.layer?.backgroundColor)
     }
 }

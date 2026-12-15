@@ -9,7 +9,7 @@ extension CropEditorPanelController {
             x: 0, y: 0, width: width, height: AppConstants.cropEditorTopBarHeight
         ))
         bar.wantsLayer = true
-        bar.layer?.backgroundColor = Self.toolbarBackgroundCGColor()
+        bar.layer?.backgroundColor = Self.toolbarBackgroundColor(for: bar.effectiveAppearance).cgColor
         topBarView = bar
 
         let pillSize = AppConstants.cropEditorPillButtonSize
@@ -106,7 +106,7 @@ extension CropEditorPanelController {
     func makePillContainer(frame: NSRect) -> NSView {
         let container = NSView(frame: frame)
         container.wantsLayer = true
-        container.layer?.backgroundColor = Self.pillBackgroundCGColor()
+        container.layer?.backgroundColor = Self.pillBackgroundCGColor(for: container.effectiveAppearance)
         container.layer?.cornerRadius = AppConstants.cropEditorPillCornerRadius
         return container
     }
