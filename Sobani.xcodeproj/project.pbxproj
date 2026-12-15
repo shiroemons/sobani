@@ -112,6 +112,7 @@
 		F0LP000004000000000001 /* LayoutPresetManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0LP000003000000000001 /* LayoutPresetManagerTests.swift */; };
 		F0LR000002000000000001 /* LayoutPresetRenameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0LR000001000000000001 /* LayoutPresetRenameTests.swift */; };
 		F0MS000002000000000001 /* MenuStateUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0MS000001000000000001 /* MenuStateUtils.swift */; };
+		E4BB8F341F14CE7C665A5A00 /* AppDialogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */; };
 		F0MS000004000000000001 /* MenuStateUtilsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0MS000003000000000001 /* MenuStateUtilsTests.swift */; };
 		F0NM000002000000000001 /* NSMenu+RegisteredImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */; };
 		F0NP000002000000000001 /* NSPanel+FloatingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0NP000001000000000001 /* NSPanel+FloatingConfig.swift */; };
@@ -286,6 +287,7 @@
 		F0LP000003000000000001 /* LayoutPresetManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetManagerTests.swift; sourceTree = "<group>"; };
 		F0LR000001000000000001 /* LayoutPresetRenameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetRenameTests.swift; sourceTree = "<group>"; };
 		F0MS000001000000000001 /* MenuStateUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuStateUtils.swift; sourceTree = "<group>"; };
+		E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDialogTests.swift; sourceTree = "<group>"; };
 		F0MS000003000000000001 /* MenuStateUtilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuStateUtilsTests.swift; sourceTree = "<group>"; };
 		F0NF000001000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSMenu+RegisteredImages.swift"; sourceTree = "<group>"; };
@@ -526,6 +528,7 @@
 				F0CW000001000000000001 /* ImageWindowTests.swift */,
 				F0AD000001000000000001 /* AppDelegateTests.swift */,
 				F0AS000001000000000001 /* AppDelegateServicesTests.swift */,
+				E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */,
 				F0MS000003000000000001 /* MenuStateUtilsTests.swift */,
 				F0SR000003000000000001 /* ScreenRestorationUtilsTests.swift */,
 				F0OW000001000000000001 /* OnboardingWindowControllerTests.swift */,
@@ -811,6 +814,7 @@
 				F0CW000002000000000001 /* ImageWindowTests.swift in Sources */,
 				F0AD000002000000000001 /* AppDelegateTests.swift in Sources */,
 				F0AS000002000000000001 /* AppDelegateServicesTests.swift in Sources */,
+				E4BB8F341F14CE7C665A5A00 /* AppDialogTests.swift in Sources */,
 				F0MS000004000000000001 /* MenuStateUtilsTests.swift in Sources */,
 				F0SR000004000000000001 /* ScreenRestorationUtilsTests.swift in Sources */,
 				F0OW000002000000000001 /* OnboardingWindowControllerTests.swift in Sources */,
