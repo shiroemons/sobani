@@ -129,14 +129,22 @@ extension AppDelegate {
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
         guard HotkeySettings.shared.isEnabled,
               let binding = CarbonHotkeyManager.shared.registeredBinding(for: action) else { return }
+        item.applyShortcut(binding)
+    }
+}
+
+extension NSMenuItem {
+    @MainActor func applyShortcut(_ binding: AppDelegate.HotkeyBinding) {
         if let key = KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode) {
-            item.keyEquivalent = key
-            item.keyEquivalentModifierMask = binding.modifiers
+            keyEquivalent = key
+            keyEquivalentModifierMask = binding.modifiers
         } else {
-            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
+            title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
         }
     }
+}
 
+extension AppDelegate {
     func buildAdjustmentMenuItems(into submenu: NSMenu, for imageWindow: ImageWindow) {
         let adjustItem = NSMenuItem(
             title: L("adjust.open"),

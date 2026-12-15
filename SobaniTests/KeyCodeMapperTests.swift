@@ -6,6 +6,19 @@ import Testing
 /// KeyCodeMapperのキーコード・修飾キー変換ロジックを検証するテスト
 @Suite @MainActor struct KeyCodeMapperTests {
 
+    @Test func shortcutUsesMenuKeyForCharactersAndTitleForFunctionKeys() {
+        let character = NSMenuItem(title: "画像", action: nil, keyEquivalent: "")
+        let binding = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: UInt16(kVK_ANSI_H), modifiers: [.control, .option])
+        character.applyShortcut(binding)
+        #expect(character.title == "画像")
+        #expect(character.keyEquivalent == KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode))
+        #expect(character.keyEquivalentModifierMask == binding.modifiers)
+        let function = NSMenuItem(title: "管理", action: nil, keyEquivalent: "")
+        function.applyShortcut(.init(action: .toggleManagement, keyCode: UInt16(kVK_F1), modifiers: .option))
+        #expect(function.title == "管理  ⌥F1")
+        #expect(function.keyEquivalent.isEmpty)
+    }
+
     // MARK: - displayName テスト
 
     /// アルファベットキーコードが正しい表示名に変換されることを検証
