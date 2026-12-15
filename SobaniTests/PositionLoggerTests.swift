@@ -305,9 +305,11 @@ extension PositionLoggerTests {
         try await withRecordedEntry { host, browser, buttons, model in
             buttons[1].performClick(nil)
             try await host.waitForLayout { host.panel.attachedSheet != nil }
+            host.panel.orderOut(nil)
             model.setPanelVisible(false)
             try await host.waitForLayout { host.panel.attachedSheet == nil && browser.entryCount == 0 }
             model.setPanelVisible(true)
+            host.panel.makeKeyAndOrderFront(nil)
             try await host.waitForLayout { browser.entryCount == 1 }
             #expect(host.panel.attachedSheet == nil)
             #expect(browser.visibleEntries.map(\.event) == ["wake"])
