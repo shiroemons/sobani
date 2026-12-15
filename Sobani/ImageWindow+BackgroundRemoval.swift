@@ -7,6 +7,8 @@ extension ImageWindow {
     private static let backgroundRemovalLogger = Logger(category: "BackgroundRemoval")
 
     @objc func removeBackground() {
+        // メニューを開いたまま画像が差し替わると、表示時の有効状態は古くなる。
+        guard isRemoveBackgroundAvailable else { return }
         removeBackground(completion: nil)
     }
 

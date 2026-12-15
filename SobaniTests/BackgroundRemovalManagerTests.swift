@@ -427,6 +427,36 @@ extension BackgroundRemovalManagerTests {
 }
 
 extension WindowSessionTests {
+    @Test func windowMenuRechecksVisibilityAndTransparencyBeforeApplyingActions() throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = session.makeImageWindow(image: source, displayName: "photo.png", windowId: 11, in: images)
+        session.zOrderedWindows = [window]
+        let menu = NSMenu()
+        session.updateWindowActions(menu, windowID: window.windowId)
+        let adjustment = try #require(menu.items.first { $0.action == #selector(AppDelegate.showAdjustmentPanelByWindowId(_:)) })
+        let remove = try #require(menu.items.first { $0.action == #selector(AppDelegate.removeBackgroundByWindowId(_:)) })
+        try #require(remove.isEnabled && adjustment.isEnabled)
+        menu.performActionForItem(at: menu.index(of: adjustment))
+        #expect(window.adjustmentPanelController?.isVisible == true)
+        window.setHidden(true)
+        session.showAdjustmentPanelByWindowId(adjustment)
+        session.removeBackgroundByWindowId(remove)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(!window.isRemovingBackground)
+        window.setHidden(false)
+        let transparent = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64, transparentRight: true)
+        try #require(window.imageView.setOriginalImage(transparent))
+        try #require(!window.isRemoveBackgroundAvailable)
+        session.removeBackgroundByWindowId(remove)
+        #expect(!window.isRemovingBackground)
+        #expect(window.imageView.sourceImage === transparent)
+        try #require(window.imageView.setOriginalImage(source))
+        session.removeBackgroundByWindowId(remove)
+        #expect(window.isRemovingBackground)
+        window.cancelPendingBackgroundRemoval()
+        #expect(window.backgroundRemovalRequest == nil && window.spinnerOverlay == nil)
+    }
+
     @Test func backgroundRemovalUpdatesTheDisplayedImageAndAvailability() async throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
         let window = session.makeImageWindow(image: source, displayName: "photo.png", windowId: 1, in: images)
