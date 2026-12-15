@@ -14,16 +14,18 @@ struct SettingsView: View {
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
     @State private var currentLanguage: Language
-    @State private var hotkeys = HotkeyEditor()
+    @State private var hotkeys: HotkeyEditor
     @State private var canCheckForUpdates = false
 
     init(
         viewModel: ManagementPanelViewModel,
-        languageManager: LanguageManager = .shared
+        languageManager: LanguageManager = .shared,
+        hotkeys: HotkeyEditor = HotkeyEditor()
     ) {
         self.viewModel = viewModel
         self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
         self.languageManager = languageManager
+        _hotkeys = State(initialValue: hotkeys)
         _currentLanguage = State(initialValue: languageManager.currentLanguage)
     }
 
@@ -168,7 +170,7 @@ struct SettingsView: View {
     private var hotkeySection: some View {
         Section(L("management.hotkey_section")) {
             Toggle(L("management.hotkey_enabled"), isOn: Binding(
-                get: { hotkeys.isEnabled }, set: { hotkeys.setEnabled($0) }
+                get: { hotkeys.isEnabled }, set: hotkeys.setEnabled
             ))
 
             if hotkeys.isEnabled {

@@ -269,7 +269,17 @@ import Testing
         let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
         let model = ManagementPanelViewModel(appDelegate: delegate)
         model.setPanelVisible(true)
-        let view = SettingsView(viewModel: model, languageManager: language)
+        let settings = HotkeySettings(defaults: defaults)
+        let recorder = CarbonHotkeyManagerTests.Recorder()
+        var backend = recorder.backend
+        let register = backend.register
+        backend.register = { key, modifiers, id, output in
+            let result = register(key, modifiers, id, &output)
+            return recorder.ids.count == 1 ? -1 : result
+        }
+        let manager = CarbonHotkeyManager(backend: backend)
+        let editor = HotkeyEditor(settings: settings, manager: manager)
+        let view = SettingsView(viewModel: model, languageManager: language, hotkeys: editor)
         #expect(service.statusReadCount == 0)
         let host = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: host)
@@ -279,17 +289,27 @@ import Testing
         host.view.layoutSubtreeIfNeeded()
         let reads = service.statusReadCount
         #expect(reads > 0)
+        #expect(language.currentLanguage == .english)
+        #expect(recorder.ids.isEmpty)
+        let duplicate = settings.binding(for: .toggleGhostMode)
+        settings.setKeyCode(duplicate.keyCode, for: .toggleVisibility)
+        defaults.set(Language.japanese.rawValue, forKey: AppConstants.appLanguageKey)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: NSPanel())
         #expect(service.statusReadCount == reads)
+        #expect(!editor.display.hasDuplicates)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        host.view.layoutSubtreeIfNeeded()
         #expect(service.statusReadCount > reads)
+        #expect(editor.display.hasDuplicates && editor.display.hasNonDefaults)
+        #expect(manager.failedActions == [.toggleVisibility])
+        #expect(recorder.ids.count == settings.buildConfig().bindings.count)
         model.setPanelVisible(false)
         let hiddenReads = service.statusReadCount
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         #expect(service.statusReadCount == hiddenReads)
         #expect(!service.registerCalled)
         #expect(!service.unregisterCalled)
-        #expect(language.currentLanguage == .english)
+        #expect(language.currentLanguage == .japanese)
     }
 
     @Test func readOnlyTabContentCanBeLaidOutWithoutOpeningPanel() {
