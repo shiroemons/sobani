@@ -196,6 +196,49 @@ import Testing
 // MARK: - ログの閲覧
 
 extension PositionLoggerTests {
+    private func withRecordedEntry(_ check: (ManagementPanelTestHost, PositionLogBrowser, [NSButton]) async throws -> Void) async throws {
+        positionLogger.isEnabled = true
+        positionLogger.log(event: "wake")
+        let delegate = AppDelegate(positionLogger: positionLogger)
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: ImageManager(baseDirectory: tempDir))
+        model.setPanelVisible(true)
+        let browser = PositionLogBrowser(logger: positionLogger)
+        let host = ManagementPanelTestHost(PositionLogView(viewModel: model, browser: browser))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { browser.entryCount == 1 && !host.view.descendants(of: NSTableView.self).isEmpty }
+        let buttons = host.view.descendants(of: NSButton.self).filter { $0.enclosingScrollView == nil }
+        try #require(buttons.count == 3)
+        try await check(host, browser, buttons)
+    }
+
+    @Test func footerTogglesTheLogExplanation() async throws {
+        try await withRecordedEntry { host, browser, buttons in
+            let info = buttons[2]
+            info.performClick(nil)
+            try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) == true }
+            info.performClick(nil)
+            try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) != true }
+            #expect(browser.visibleEntries.map(\.event) == ["wake"])
+        }
+    }
+
+    @Test func clearRequiresConfirmationAndRemovesTheDisplayedEntries() async throws {
+        try await withRecordedEntry { host, browser, buttons in
+            let clear = buttons[1]
+            clear.performClick(nil)
+            try await host.pressConfirmationButton(L("common.cancel"))
+            #expect(positionLogger.loadEntries().map(\.event) == ["wake"])
+            clear.performClick(nil)
+            try await host.pressConfirmationButton(L("log.clear"))
+            try await host.waitForLayout { browser.visibleEntries.isEmpty }
+            #expect(positionLogger.loadEntries().isEmpty)
+            #expect(positionLogger.isEnabled)
+        }
+    }
+
     @Test func recordingCanBeEnabledFromTheEmptyLogAndReloaded() async throws {
         positionLogger.isEnabled = false
         let delegate = AppDelegate(positionLogger: positionLogger)

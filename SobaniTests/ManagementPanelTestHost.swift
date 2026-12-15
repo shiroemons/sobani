@@ -38,6 +38,16 @@ import Testing
         try send(.leftMouseUp, in: target)
     }
 
+    func pressConfirmationButton(_ title: String) async throws {
+        try await waitForLayout { panel.attachedSheet != nil }
+        let sheet = try #require(panel.attachedSheet?.contentView)
+        sheet.layoutSubtreeIfNeeded()
+        let button = try #require(sheet.descendants(of: NSButton.self).first { $0.title == title })
+        try #require(button.isEnabled)
+        button.performClick(nil)
+        try await waitForLayout { panel.attachedSheet == nil }
+    }
+
     func send(_ type: NSEvent.EventType, in target: NSView? = nil, offset: CGSize = .zero) throws {
         let target = target ?? view
         try #require(target.window === panel)

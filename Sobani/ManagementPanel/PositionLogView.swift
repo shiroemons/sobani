@@ -178,7 +178,7 @@ struct PositionLogView: View {
                 .font(.caption)
             Spacer()
             Button {
-                showLogInfoFromFooter = true
+                showLogInfoFromFooter.toggle()
             } label: {
                 Image(systemName: "info.circle")
             }
