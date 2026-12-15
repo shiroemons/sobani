@@ -254,7 +254,7 @@ extension PositionLoggerTests {
     func exportMenuWritesChosenFormat() async throws {
         try await withRecordedEntry { host, browser, buttons, model in
             model.presentingWindow = host.panel
-            let clear = buttons[1]
+            let clear = buttons.clear
             let frame = clear.convert(clear.bounds, to: host.view)
             let export = CGPoint(x: (frame.maxX + host.view.bounds.maxX) / 2, y: frame.midY)
             let menu = try await host.menu(at: export)
@@ -284,8 +284,10 @@ extension PositionLoggerTests {
         }
     }
 
+    private typealias LogButtons = (clear: NSButton, info: NSButton)
+
     private func withRecordedEntry(
-        _ check: (ManagementPanelTestHost, PositionLogBrowser, [NSButton], ManagementPanelViewModel) async throws -> Void
+        _ check: (ManagementPanelTestHost, PositionLogBrowser, LogButtons, ManagementPanelViewModel) async throws -> Void
     ) async throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "wake")
@@ -299,14 +301,21 @@ extension PositionLoggerTests {
             host.panel.close()
         }
         try await host.waitForLayout { browser.entryCount == 1 && !host.view.descendants(of: NSTableView.self).isEmpty }
-        let buttons = host.view.descendants(of: NSButton.self).filter { $0.enclosingScrollView == nil }
-        try #require(buttons.count == 3)
-        try await check(host, browser, buttons, model)
+        // OS によって書き出しメニューやフィルターも NSButton の派生型になる。
+        let buttons = host.view.descendants(of: NSButton.self).filter {
+            $0.enclosingScrollView == nil && !($0 is NSPopUpButton) && !$0.bounds.isEmpty
+        }
+        func frame(_ button: NSButton) -> CGRect { button.convert(button.bounds, to: host.view) }
+        let top = try #require(buttons.map { frame($0).midY }.min())
+        let toolbar = buttons.filter { frame($0).minY <= top }.sorted { frame($0).midX < frame($1).midX }
+        let clear = try #require(toolbar.dropFirst().first)
+        let info = try #require(buttons.max { frame($0).midY < frame($1).midY })
+        try await check(host, browser, (clear, info), model)
     }
 
     @Test func hidingThePanelCancelsPendingLogDeletion() async throws {
         try await withRecordedEntry { host, browser, buttons, model in
-            buttons[1].performClick(nil)
+            buttons.clear.performClick(nil)
             try await host.waitForLayout { host.panel.attachedSheet != nil }
             host.panel.orderOut(nil)
             model.setPanelVisible(false)
@@ -321,7 +330,7 @@ extension PositionLoggerTests {
 
     @Test func footerTogglesTheLogExplanation() async throws {
         try await withRecordedEntry { host, browser, buttons, _ in
-            let info = buttons[2]
+            let info = buttons.info
             info.performClick(nil)
             try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) == true }
             info.performClick(nil)
@@ -332,7 +341,7 @@ extension PositionLoggerTests {
 
     @Test func clearRequiresConfirmationAndRemovesTheDisplayedEntries() async throws {
         try await withRecordedEntry { host, browser, buttons, _ in
-            let clear = buttons[1]
+            let clear = buttons.clear
             clear.performClick(nil)
             try await host.pressConfirmationButton(L("common.cancel"))
             #expect(positionLogger.loadEntries().map(\.event) == ["wake"])
@@ -350,7 +359,7 @@ extension PositionLoggerTests {
             let original = try Data(contentsOf: log)
             try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: log.path)
             defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: log.path) }
-            buttons[1].performClick(nil)
+            buttons.clear.performClick(nil)
             try await host.pressConfirmationButton(L("log.clear"))
             try await host.waitForLayout { browser.failure != nil }
             #expect(browser.failure?.title == L("log.clear.failed"))
