@@ -253,6 +253,7 @@ extension ManagementPanelViewModel {
     /// 状態変更の通知はドラッグ完了時に1回だけ送る。ドラッグ中のパネルの再構築は移動通知の間引きに任せる
     /// （ミニマップはドラッグ中のウィンドウを「開始位置 + ドラッグ量」で描くため、再構築されても二重に動かない）。
     func moveWindowDuringDrag(windowId: Int, origin: CGPoint) {
+        guard isShowingWindows else { return }
         findImageWindow(by: windowId)?.setImageOrigin(origin)
     }
 
@@ -260,7 +261,14 @@ extension ManagementPanelViewModel {
     ///
     /// 通知しないと、起動時・スリープ復帰時の画面復元がドラッグ前の位置へ戻してしまう。
     func finishWindowDrag(windowId: Int, origin: CGPoint) {
-        updateWindow(windowId) { $0.setPositionAndSize(origin: origin, size: $0.imageView.frame.size) }
+        updateWindow(windowId) { window in
+            // タブ切り替え時は移動済みの位置を確定し、遅れて届く座標では動かさない。
+            if isShowingWindows, window.imageFrameInScreen.origin != origin {
+                window.setPositionAndSize(origin: origin, size: window.imageView.frame.size)
+            } else {
+                window.notifyStateDidChange(.position)
+            }
+        }
     }
 
     func findImageWindow(by windowId: Int) -> ImageWindow? {

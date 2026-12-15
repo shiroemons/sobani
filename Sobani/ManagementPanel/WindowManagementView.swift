@@ -45,18 +45,14 @@ struct WindowManagementView: View {
             imageAt: { windows[$0].thumbnail },
             selectedIndices: Set(windows.indices.lazy.filter { selection.contains(windows[$0].windowId) }),
             onWindowTapped: { index in
-                guard windows.indices.contains(index) else { return }
+                guard viewModel.isShowingWindows, windows.indices.contains(index) else { return }
                 let id = windows[index].windowId
                 guard viewModel.findImageWindow(by: id) != nil else { return }
                 viewModel.selectedWindowIds = [id]
             },
             isDragEnabled: isMinimapUnlocked,
-            onWindowDragChanged: { windowId, newOrigin in
-                viewModel.moveWindowDuringDrag(windowId: windowId, origin: newOrigin)
-            },
-            onWindowDragEnded: { windowId, newOrigin in
-                viewModel.finishWindowDrag(windowId: windowId, origin: newOrigin)
-            }
+            onWindowDragChanged: viewModel.moveWindowDuringDrag,
+            onWindowDragEnded: viewModel.finishWindowDrag
         )
     }
 }

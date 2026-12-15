@@ -45,20 +45,25 @@ struct MinimapLayout {
     /// パネルの再描画でウィンドウの現在値が変わっても、常に開始位置からの移動量を使う。
     struct Drag {
         let windowId: Int
-        let startOrigin: CGPoint
+        private let startOrigin: CGPoint
+        private let initialLayout: MinimapLayout
         private(set) var origin: CGPoint
-        private(set) var offset: CGSize = .zero
 
-        init(window: WindowState) {
+        init(window: WindowState, layout: MinimapLayout) {
             windowId = window.windowId
             startOrigin = window.frame.origin
             origin = startOrigin
+            initialLayout = layout
         }
 
-        mutating func update(translation: CGSize, layout: MinimapLayout) {
-            offset = translation
-            let delta = layout.macOSDelta(from: translation)
-            origin = CGPoint(x: startOrigin.x + delta.x, y: startOrigin.y + delta.y)
+        @discardableResult
+        mutating func update(translation: CGSize) -> Bool {
+            // パネルのリサイズ後も、開始点からの累積移動量は開始時の倍率で変換する。
+            let delta = initialLayout.macOSDelta(from: translation)
+            let next = CGPoint(x: startOrigin.x + delta.x, y: startOrigin.y + delta.y)
+            guard next.x.isFinite, next.y.isFinite, next != origin else { return false }
+            origin = next
+            return true
         }
     }
 
@@ -94,13 +99,16 @@ struct MinimapLayout {
         let usableHeight = availableSize.height - Self.padding * 2
         // 範囲が空だと倍率が無限大・NaN になり、余白より狭いと負の倍率で反転して描かれるため描画しない
         guard !totalBounds.isNull,
+              totalBounds.minX.isFinite, totalBounds.maxY.isFinite,
               totalBounds.width.isFinite, totalBounds.height.isFinite,
               totalBounds.width > 0, totalBounds.height > 0,
+              usableWidth.isFinite, usableHeight.isFinite,
               usableWidth > 0, usableHeight > 0 else { return .empty }
 
         let scaleX = usableWidth / totalBounds.width
         let scaleY = usableHeight / totalBounds.height
         let scale = min(scaleX, scaleY)
+        guard scale.isFinite, scale > 0 else { return .empty }
 
         let scaledWidth = totalBounds.width * scale
         let scaledHeight = totalBounds.height * scale

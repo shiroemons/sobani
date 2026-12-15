@@ -1,5 +1,6 @@
-import CoreGraphics
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sobani
 
@@ -23,12 +24,18 @@ import Testing
             imageName: "A", originX: -50, originY: 80, width: 400, height: 100,
             isFlippedHorizontally: false, rotationAngle: 90, windowId: 7
         )
-        var drag = MinimapLayout.Drag(window: window)
-        drag.update(translation: CGSize(width: 10, height: 10), layout: layout)
-        drag.update(translation: CGSize(width: 25, height: -20), layout: layout)
+        var drag = MinimapLayout.Drag(window: window, layout: layout)
+        drag.update(translation: CGSize(width: 10, height: 10))
+        let moved = drag.update(translation: CGSize(width: 25, height: -20))
+        let repeated = drag.update(translation: CGSize(width: 25, height: -20))
+        let invalid = drag.update(translation: CGSize(width: CGFloat.nan, height: 0))
+        #expect(moved)
+        #expect(!repeated)
+        #expect(!invalid)
         #expect(drag.windowId == 7)
         #expect(drag.origin == CGPoint(x: 0, y: 120))
-        #expect(drag.startOrigin == window.frame.origin)
+        drag.update(translation: .zero)
+        #expect(drag.origin == window.frame.origin)
     }
 
     @Test @MainActor func rotatedImageFitsInBounds() {
@@ -223,7 +230,10 @@ import Testing
     }
 
     /// 表示領域が余白（両側）より小さい場合は空のレイアウトになり、負の倍率で反転しないことを検証
-    @Test(arguments: [CGSize.zero, CGSize(width: 20, height: 300), CGSize(width: 400, height: 30)])
+    @Test(arguments: [
+        CGSize.zero, CGSize(width: 20, height: 300), CGSize(width: 400, height: 30),
+        CGSize(width: CGFloat.infinity, height: 300), CGSize(width: 400, height: CGFloat.nan),
+    ])
     @MainActor func testCalculateWithTooSmallAreaIsEmpty(size: CGSize) throws {
         let layout = MinimapLayout.calculate(in: size, screenFrames: [mainScreen])
         #expect(layout.isEmpty)
@@ -262,5 +272,49 @@ import Testing
     /// スクリーンもウィンドウもない場合は .null になることを検証
     @Test func testTotalBoundsOfNothingIsNull() throws {
         #expect(MinimapLayout.totalBounds(screenFrames: [], windowFrames: []).isNull)
+    }
+}
+
+extension WindowMinimapTests {
+    @Test func switchingTabsDuringDragKeepsTheLastVisiblePosition() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 80)
+        let window = delegate.makeImageWindow(image: image, displayName: "a.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        model.setPanelVisible(true)
+        var map = WindowManagementView(viewModel: model).minimap
+        map.isDragEnabled = true
+        let host = NSHostingController(rootView: map)
+        let panel = NSPanel(contentViewController: host)
+        defer {
+            panel.orderOut(nil)
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        panel.setContentSize(CGSize(width: 500, height: 300))
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        let start = try #require(map.states.first)
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let initial = MinimapLayout.calculate(in: host.view.bounds.size, screenFrames: [screen])
+        try #require(!initial.isEmpty)
+        var drag = MinimapLayout.Drag(window: start, layout: initial)
+        let translation = CGSize(width: 64 * initial.scale, height: 32 * initial.scale)
+        drag.update(translation: translation)
+        let moved = CGPoint(x: start.originX + 64, y: start.originY - 32)
+        map.onWindowDragChanged?(1, drag.origin)
+        #expect(window.imageFrameInScreen.origin == moved)
+        panel.setContentSize(CGSize(width: 800, height: 400))
+        host.view.layoutSubtreeIfNeeded()
+        let changed = drag.update(translation: translation)
+        #expect(!changed)
+        model.selectedTab = .settings
+        map.onWindowTapped?(0)
+        map.onWindowDragChanged?(1, .zero)
+        map.onWindowDragEnded?(1, .zero)
+        #expect(model.selectedWindowIds.isEmpty)
+        #expect(window.imageFrameInScreen.origin == moved)
+        #expect(model.windowStates.first?.frame.origin == moved)
     }
 }
