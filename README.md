@@ -1,10 +1,18 @@
 # Sobani（そばに）
 
-> どんな画像も、常に目の前に。— macOS 画像最前面表示アプリ
+[![最新リリース][release-badge]][latest] [![CI][ci-badge]][ci] [![macOS 14 以降][macos-badge]](#インストール) [![Swift 6][swift-badge]](#開発) [![MIT License][license-badge]](#ライセンス)
 
-**[公式サイト](https://xn--xckxf.jp/sobani/)** | [GitHub](https://github.com/shiroemons/sobani)
+[release-badge]: https://img.shields.io/github/v/release/shiroemons/sobani?logo=github
+[latest]: https://github.com/shiroemons/sobani/releases/latest
+[ci-badge]: https://github.com/shiroemons/sobani/actions/workflows/ci.yml/badge.svg?branch=main
+[ci]: https://github.com/shiroemons/sobani/actions/workflows/ci.yml
+[macos-badge]: https://img.shields.io/badge/macOS-14%2B-333333?logo=apple
+[swift-badge]: https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white
+[license-badge]: https://img.shields.io/badge/License-MIT-blue
 
-お気に入りの画像・写真・参考資料を、透明な背景でデスクトップの最前面に常時表示する macOS アプリケーションです。推しキャラのアクスタ風表示からデザイン作業の参考画像まで、用途を選ばず「好きな画像を最前面に飾る」ことに特化したシンプルな設計です。
+Sobani は、お気に入りの写真や参考画像をほかのアプリの手前に表示できる、無料の macOS アプリです。透過 PNG をデスクトップに飾ったり、作業中の資料を横に並べたりできます。画像の下をクリックしたいときは、`Option + G` でゴーストモードに切り替えられます。
+
+**[最新版をダウンロード][latest]** · [Homebrew でインストール](#インストール) · [操作ガイド](docs/guide/usage.md) · [公式サイト](https://xn--xckxf.jp/sobani/)
 
 ## スクリーンショット
 
@@ -32,26 +40,16 @@
 - **画像の切り取り** — iPhone 写真アプリ風クロップエディタ。アスペクト比プリセット、傾き・パースペクティブ補正、Undo/Redo。非破壊編集
 - **ゴーストモード** — ウィンドウをクリック透過にして半透明表示。Option+G で一括切り替え。不透明度のカスタマイズ可能
 - **簡易背景除去** — 写真から被写体をワンクリック切り抜き（macOS 標準 Vision フレームワーク使用）
-- **管理パネル** — SwiftUI 製の統合管理画面。ミニマップでウィンドウ配置を俯瞰、不透明度・ゴーストモードの一括制御、登録画像の管理、ホットキー設定まで一画面で操作
+- **管理パネル** — ミニマップ上で画像をドラッグして移動。位置やサイズの数値入力、複数画像の不透明度の調整、ホットキーの変更にも対応
 - **レイアウトプリセット** — ウィンドウ配置を保存・ワンクリック復元。Undo 付き削除
-- **ウィンドウ状態の保持** — 位置・サイズ・画像・回転・不透明度・ゴーストモードを終了時に自動保存、起動時に復元
-- **画面復元** — モニター切断・スリープ復帰時にウィンドウ位置を自動復元（3フェーズ復元）
+- **ウィンドウ状態の保持** — 画像ごとの位置・サイズ・回転・不透明度・ゴーストモードに加え、重ね順や表示・非表示も保存し、次回起動時に復元
+- **画面復元** — スリープ復帰時や外部モニターの再接続時に画像の配置を復元。モニターの再接続はスリープ時間を除いて最大 5 分間待機
 - **画面位置の診断ログ** — ウィンドウ位置の復元問題をデバッグするための診断ログ。JSONL/JSONエクスポート対応
-- **自動アップデート** — Sparkle フレームワークによるセキュアな自動更新
-
-## 他アプリとの違い
-
-| | Sobani | 一般的な画像オーバーレイアプリ |
-|---|---|---|
-| 価格 | **完全無料・OSS** | 無料〜有料（$4.99〜） |
-| 背景除去 | **ワンクリック（Vision AI）** | なし or 外部ツール必要 |
-| 画像クロップ | **非破壊・アスペクト比プリセット付き** | なし or 基本的 |
-| 複数ウィンドウ管理 | **レイアウトプリセット保存・復元** | 個別管理のみ |
-| 画面復元 | **3フェーズ自動復元** | なし |
-| 管理パネル | **ミニマップ・一括制御・設定を統合** | なし |
-| ゴーストモード | **クリック透過＋不透明度調整** | 一部対応 |
+- **アップデート** — Sparkle が新しいバージョンを自動で確認。インストールは確認画面から実行
 
 ## インストール
+
+**macOS 14（Sonoma）以降**で動作します。Apple Silicon と Intel の両方に対応したユニバーサルアプリです。
 
 ### Homebrew（推奨）
 
@@ -61,23 +59,33 @@ brew install --cask shiroemons/tap/sobani
 
 ### 手動インストール
 
-[Releases](https://github.com/shiroemons/sobani/releases) ページから最新の DMG または ZIP をダウンロードしてください。
+[最新リリース][latest]から、署名・公証済みのアプリをダウンロードできます。
 
-- **DMG**: ディスクイメージを開き、`Sobani.app` を `/Applications` にドラッグ＆ドロップ
-- **ZIP**: 解凍後、`Sobani.app` を `/Applications` に移動
+- [DMG をダウンロード](https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg) — 開いて `Sobani.app` を「アプリケーション」フォルダにドラッグ
+- [ZIP をダウンロード](https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.zip) — 解凍して `Sobani.app` を「アプリケーション」フォルダに移動
 
-> **初回起動時**: 「開発元が未確認」と表示される場合は、`Sobani.app` を右クリック →「開く」を選択してください。Homebrew 経由なら不要です。
+### アップデート
+
+メニューバーの Sobani アイコンから「更新を確認...」を選びます。Homebrew でインストールした場合は、次のコマンドでも更新できます。
+
+```sh
+brew upgrade --cask shiroemons/tap/sobani
+```
 
 ## クイックスタート
 
-1. `Sobani.app` を起動 → メニューバーにアイコン（👤）が表示されます
-2. デフォルト画像が画面中央に表示されます
-3. **ドラッグ**で移動、**スクロール**でリサイズ、**右クリック**で各種操作
-4. 画像ファイルをウィンドウに**ドラッグ＆ドロップ**で追加（Option+ドロップで差し替え）
-5. **Option+H** で全ウィンドウの表示/非表示切り替え、**Option+Shift+H** で現在の画面のみ切り替え
-6. **Option+G** でゴーストモード（クリック透過）を一括切り替え、
-   **Option+Shift+G** で現在の画面のみ切り替え
-7. **Option+M** で管理パネルを表示
+1. `Sobani.app` を起動します。初回はデフォルト画像が表示されます。
+2. 表示中の画像に画像ファイルをドロップすると、新しい画像が追加されます。`Option` を押しながらドロップすると、元の画像を差し替えられます。
+3. ドラッグで位置を、スクロールでサイズを調整します。右クリックで切り取りや背景除去などのメニューを開けます。
+
+### よく使うショートカット
+
+| 操作 | すべての画面 | 現在の画面のみ |
+|---|---|---|
+| 画像の表示・非表示を切り替える | `Option + H` | `Option + Shift + H` |
+| ゴーストモードを切り替える | `Option + G` | `Option + Shift + G` |
+
+ゴーストモード中はクリックが画像の下のアプリに届きます。もう一度同じキーを押すと解除できます。`Option + M` で管理パネルを開き、「設定」からショートカットを変更できます。
 
 > 詳しい操作方法は [操作ガイド](docs/guide/usage.md) をご覧ください。
 
@@ -104,9 +112,15 @@ PNG（推奨）・JPEG / JPG・GIF・TIFF・HEIC
 
 ## 開発
 
-- **必要環境**: macOS 14.0+、Xcode 15.0+
-- **ビルド**: `./build.sh`（SwiftLint 統合済み）
-- **コードスタイル**: [SwiftLint](https://github.com/realm/SwiftLint)（`brew install swiftlint`）
+Swift 6 に対応した Xcode と [SwiftLint](https://github.com/realm/SwiftLint)（`brew install swiftlint`）を使用します。
+
+```sh
+# Developer ID 署名を省略してローカルでビルド
+SKIP_CODESIGN=1 ./build.sh
+
+# テストとカバレッジ計測
+./test-coverage.sh
+```
 
 ## SNSで共有
 
@@ -118,4 +132,4 @@ Sobaniを使っている様子をぜひSNSでシェアしてください！
 
 ## ライセンス
 
-本プロジェクトのソースコードは [MIT License](LICENSE) のもとで公開されています。
+本プロジェクトのソースコードは [MIT License](https://opensource.org/licenses/MIT) のもとで公開されています。
