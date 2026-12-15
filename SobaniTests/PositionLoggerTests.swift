@@ -77,6 +77,16 @@ import Testing
         #expect(positionLogger.loadEntries().isEmpty)
     }
 
+    @Test func clearPreservesDirectoryAtLogPath() throws {
+        let directory = tempDir.appendingPathComponent("position_log.jsonl")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let file = directory.appendingPathComponent("keep")
+        let data = Data("original".utf8)
+        try data.write(to: file)
+        positionLogger.clearAll()
+        #expect(try Data(contentsOf: file) == data)
+    }
+
     // MARK: - 件数保持
 
     @Test func entriesRetainedWithinLimit() {
@@ -88,6 +98,22 @@ import Testing
     }
 
     // MARK: - Export
+
+    @Test(arguments: PositionLogger.ExportFormat.allCases)
+    func exportProtectsActiveLog(_ format: PositionLogger.ExportFormat) throws {
+        positionLogger.isEnabled = true
+        positionLogger.log(event: "before")
+        let source = tempDir.appendingPathComponent("position_log.jsonl")
+        let link = tempDir.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        for destination in [source, link] {
+            #expect(throws: CocoaError(.fileWriteFileExists)) {
+                try positionLogger.export(format, to: destination)
+            }
+        }
+        positionLogger.log(event: "after")
+        #expect(positionLogger.loadEntries().map(\.event) == ["before", "after"])
+    }
 
     @Test func exportAsJSONLReturnsValidData() throws {
         positionLogger.isEnabled = true

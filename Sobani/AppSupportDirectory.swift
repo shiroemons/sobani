@@ -33,6 +33,18 @@ enum AppSupportDirectory {
     }
 }
 
+extension URL {
+    /// 大文字小文字や Unicode 正規化の違いで、異なるパスが同じファイルを指すことがある。
+    nonisolated func isSameFile(as other: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let lhsID = try? resourceValues(forKeys: key).fileResourceIdentifier,
+              let rhsID = try? other.resourceValues(forKeys: key).fileResourceIdentifier else {
+            return false
+        }
+        return lhsID.isEqual(rhsID)
+    }
+}
+
 /// ファイル名・パスの無害化。カレントディレクトリに依存しないよう、純粋な文字列処理で行う。
 enum PathSanitizer {
     /// ファイル名として使えない名前（ディレクトリ自身・親ディレクトリ・ルートを指す）

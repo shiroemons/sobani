@@ -86,18 +86,6 @@ final class LayoutPresetManager {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// 2つの URL がファイルシステム上の同一ファイルを指すか。
-    ///
-    /// 大文字小文字を区別しない APFS や Unicode 正規化の違いでは、文字列が異なっても同じファイルになる。
-    nonisolated static func isSameFile(_ lhs: URL, _ rhs: URL) -> Bool {
-        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
-        guard let lhsID = try? lhs.resourceValues(forKeys: key).fileResourceIdentifier,
-              let rhsID = try? rhs.resourceValues(forKeys: key).fileResourceIdentifier else {
-            return false
-        }
-        return lhsID.isEqual(rhsID)
-    }
-
     private func sanitizedFileName(for name: String) -> String {
         PathSanitizer.safeName(from: name) ?? "unnamed"
     }
@@ -174,7 +162,7 @@ final class LayoutPresetManager {
             ) {
                 // 複製を別名のまま残しても、正規ファイルの削除後に一覧へ復活させない。
                 guard let canonical = presetFileURL(for: preset.name),
-                      file == canonical.lastPathComponent || Self.isSameFile(url, canonical) else { continue }
+                      file == canonical.lastPathComponent || url.isSameFile(as: canonical) else { continue }
                 presets[preset.name] = preset
             }
         }
@@ -255,7 +243,7 @@ final class LayoutPresetManager {
         guard let excluded,
               let url = presetFileURL(for: name),
               let excludedURL = presetFileURL(for: excluded) else { return true }
-        return !Self.isSameFile(url, excludedURL)
+        return !url.isSameFile(as: excludedURL)
     }
 
     func renamePreset(from oldName: String, to newName: String) -> Bool {
@@ -285,7 +273,7 @@ final class LayoutPresetManager {
         // 大文字小文字だけの変更などで新旧が同じファイルに解決される場合、削除すると唯一のファイルが消える
         if sanitizedFileName(for: oldName) != sanitizedFileName(for: newName),
            let oldURL = presetFileURL(for: oldName),
-           !Self.isSameFile(oldURL, newURL) {
+           !oldURL.isSameFile(as: newURL) {
             guard removeOriginal(oldURL, replacement: newURL, backup: previousData) else { return false }
         }
         invalidateCache()

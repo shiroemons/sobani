@@ -111,6 +111,10 @@ final class PositionLogger {
         guard let url = logFileURL else { return }
         if FileManager.default.fileExists(atPath: url.path) {
             do {
+                guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    logger.error("Refusing to clear a non-regular position log")
+                    return
+                }
                 try FileManager.default.removeItem(at: url)
             } catch {
                 logger.error("Failed to clear position log: \(error.localizedDescription)")
@@ -131,6 +135,9 @@ final class PositionLogger {
     /// 閲覧時に読み飛ばす破損行も、エクスポート時は保存先を上書きする前に検出する。
     func export(_ format: ExportFormat, to destination: URL) throws {
         guard let url = logFileURL else { throw CocoaError(.fileReadUnknown) }
+        guard !url.resolvingSymlinksInPath().isSameFile(as: destination.resolvingSymlinksInPath()) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let lines = data.split(separator: UInt8(ascii: "\n"))
         switch format {
