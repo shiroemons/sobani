@@ -41,6 +41,8 @@ final class CropShapeSelectorView: NSView {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        // アーカイブに含まれる古いボタンと再構築したボタンが重ならないようにする。
+        subviews = []
         setupSubviews()
     }
 
@@ -79,12 +81,6 @@ final class CropShapeSelectorView: NSView {
         updateLinkButtonAppearance()
     }
 
-    private static let shapeTooltipKeys: [CropShape: String] = [
-        .rectangle: "crop_editor.shape_rectangle",
-        .circle: "crop_editor.shape_circle",
-        .roundedRectangle: "crop_editor.shape_rounded_rect"
-    ]
-
     private func createShapeButtons() {
         for (index, shape) in CropShape.allCases.enumerated() {
             let button = makeSelectorButton(action: #selector(shapeButtonTapped(_:)))
@@ -92,7 +88,11 @@ final class CropShapeSelectorView: NSView {
             button.image = SFSymbolUtils.icon(
                 symbolName(for: shape), pointSize: AppConstants.menuIconPointSize, weight: .medium
             )
-            button.toolTip = L(Self.shapeTooltipKeys[shape, default: ""])
+            button.toolTip = switch shape {
+            case .rectangle: L("crop_editor.shape_rectangle")
+            case .circle: L("crop_editor.shape_circle")
+            case .roundedRectangle: L("crop_editor.shape_rounded_rect")
+            }
             shapeButtons.append(button)
         }
     }

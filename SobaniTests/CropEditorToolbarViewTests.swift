@@ -5,6 +5,74 @@ import Testing
 @Suite("CropEditorToolbarView Tests")
 struct CropEditorToolbarViewTests {
 
+    @MainActor @Test func decodedSelectorsSendOneActionPerClick() throws {
+        func restored<View: NSView>(_ original: View) throws -> View {
+            let data = try NSKeyedArchiver.archivedData(withRootObject: original, requiringSecureCoding: false)
+            let decoder = try NSKeyedUnarchiver(forReadingFrom: data)
+            decoder.requiresSecureCoding = false
+            defer { decoder.finishDecoding() }
+            return try #require(decoder.decodeObject(forKey: NSKeyedArchiveRootObjectKey) as? View)
+        }
+
+        let frame = CGRect(x: 0, y: 0, width: 600, height: 36)
+        let ratios = try restored(AspectRatioSelectorView(frame: frame))
+        let shapes = try restored(CropShapeSelectorView(frame: frame))
+        var selectedRatios: [AspectRatioPreset] = []
+        var selectedShapes: [CropShape] = []
+        ratios.onPresetSelected = { selectedRatios.append($0) }
+        shapes.onShapeSelected = { selectedShapes.append($0) }
+        let square = ratios.descendants(of: NSButton.self).filter { $0.title == AspectRatioPreset.square.localizedName }
+        let circle = shapes.descendants(of: NSButton.self).filter { $0.toolTip == L("crop_editor.shape_circle") }
+        try #require(square.count == 1 && circle.count == 1)
+        square[0].performClick(nil)
+        circle[0].performClick(nil)
+        #expect(selectedRatios == [.square])
+        #expect(selectedShapes == [.circle])
+    }
+
+    @MainActor @Test func decodedToolbarCentersTheSelectedCorrectionAndBoundsItsValue() throws {
+        let frame = CGRect(x: 0, y: 0, width: 600, height: 140)
+        // nib のカスタムクラス指定と同様に、既存のボタンを持つビューから復元する。
+        let container = NSView(frame: frame)
+        container.addSubview(NSButton(frame: .zero))
+        let data = try NSKeyedArchiver.archivedData(withRootObject: container, requiringSecureCoding: false)
+        let decoder = try NSKeyedUnarchiver(forReadingFrom: data)
+        decoder.requiresSecureCoding = false
+        decoder.setClass(CropEditorToolbarView.self, forClassName: NSStringFromClass(NSView.self))
+        let toolbar = try #require(decoder.decodeObject(forKey: NSKeyedArchiveRootObjectKey) as? CropEditorToolbarView)
+        decoder.finishDecoding()
+        #expect(toolbar.frame == frame)
+        #expect(toolbar.subviews.compactMap { $0 as? NSButton }.count == StraightenMode.allCases.count)
+        toolbar.setMode(.correction)
+        toolbar.syncAngles(straighten: .nan, verticalPerspective: 1000, horizontalPerspective: -1000)
+        toolbar.layoutSubtreeIfNeeded()
+        let slider = try #require(toolbar.descendants(of: StraightenSliderView.self).first)
+        #expect(slider.angle == 0)
+        for mode in StraightenMode.allCases {
+            let button = try #require(toolbar.descendants(of: NSButton.self).first { $0.toolTip == L(mode.localizationKey) })
+            if mode != .straighten { button.performClick(nil) }
+            toolbar.layoutSubtreeIfNeeded()
+            #expect(button.frame.midX == toolbar.bounds.midX)
+            #expect(button.isAccessibilitySelected())
+            let value: CGFloat = switch mode {
+            case .straighten: 0
+            case .verticalPerspective: AppConstants.straightenMaxAngle
+            case .horizontalPerspective: AppConstants.straightenMinAngle
+            }
+            #expect(slider.angle == value)
+        }
+    }
+
+    @MainActor @Test func aspectConstraintWithoutAnImageUsesASquareAndLeavesFreeCropUnchanged() {
+        let editor = CropEditorPanelController()
+        let crop = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.5)
+        #expect(editor.effectiveImageSize(for: crop) == CGSize(width: 1, height: 1))
+        #expect(editor.applyCurrentAspectRatioConstraint(to: crop) == crop)
+        let locked = crop.with(aspectRatioPreset: AspectRatioPreset.original.rawValue)
+        let adjusted = editor.applyCurrentAspectRatioConstraint(to: locked)
+        #expect(GeometryUtils.isApproximatelyEqual(adjusted.width, adjusted.height))
+    }
+
     @MainActor @Test(arguments: [true, false])
     func sliderAndCanvasScrollAreSeparateUndoSteps(sliderFirst: Bool) throws {
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
