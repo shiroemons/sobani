@@ -136,23 +136,28 @@ enum CroppedImageHelper {
     }
 
     static func defaultThumbnail(maxPixelSize: CGFloat, in manager: ImageManager = .shared) -> NSImage? {
-        fullPreview(
+        defaultThumbnail(
             file: manager.customDefaultURL.flatMap(ImageManager.ImageFile.init),
-            displayName: AppConstants.defaultImageName, maxPixelSize: maxPixelSize, in: manager
-        ).image
+            maxPixelSize: maxPixelSize, in: manager
+        )
+    }
+
+    private static func defaultThumbnail(file: ImageManager.ImageFile?, maxPixelSize: CGFloat, in manager: ImageManager) -> NSImage? {
+        if let file, let image = manager.thumbnail(for: file, maxPixelSize: maxPixelSize) { return image }
+        return thumbnail(named: AppConstants.defaultImageName, crop: .full, maxPixelSize: maxPixelSize, file: file) {
+            manager.defaultImage().flatMap(CropImageSource.extractCGImage)
+        }
     }
 
     private static func fullPreview(
         file: ImageManager.ImageFile?, displayName: String, maxPixelSize: CGFloat, in manager: ImageManager
     ) -> Preview {
-        if let file, let image = manager.thumbnail(for: file, maxPixelSize: maxPixelSize) {
+        let name = AppConstants.defaultImageName
+        if displayName != name, let file, let image = manager.thumbnail(for: file, maxPixelSize: maxPixelSize) {
             return Preview(displayName: displayName, image: image)
         }
-        let name = AppConstants.defaultImageName
         let custom = displayName == name ? file : manager.customDefaultURL.flatMap(ImageManager.ImageFile.init)
-        let image = thumbnail(named: name, crop: .full, maxPixelSize: maxPixelSize, file: custom) {
-            manager.defaultImage().flatMap(CropImageSource.extractCGImage)
-        }
+        let image = defaultThumbnail(file: custom, maxPixelSize: maxPixelSize, in: manager)
         return Preview(displayName: name, image: image)
     }
 

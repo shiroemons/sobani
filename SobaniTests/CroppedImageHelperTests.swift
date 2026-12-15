@@ -77,6 +77,30 @@ import Testing
         #expect(max(restored.size.width, restored.size.height) <= 256)
     }
 
+    @Test func damagedImageReusesTheCustomDefaultThumbnail() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 1024, height: 512)
+        let name = try #require(manager.registerImage(image, name: "photo.png"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        try #require(manager.setCustomDefault(from: url))
+        let cached = try #require(CroppedImageHelper.defaultThumbnail(maxPixelSize: 96, in: manager))
+        try Data("invalid".utf8).write(to: url, options: .atomic)
+        let state = WindowState(
+            imageName: name, originX: 0, originY: 0, width: 100, height: 50, isFlippedHorizontally: false
+        )
+        let previews = CroppedImageHelper.previews(for: [state], maxPixelSize: 96, in: manager)
+        let preview = try #require(previews.first)
+        #expect(preview.displayName == AppConstants.defaultImageName)
+        #expect(preview.image === cached)
+        var changes = CroppedImageHelper.ImageChanges([name], in: manager)
+        let affected = changes.affects(preview, savedName: name)
+        let unrelated = changes.affects(preview, savedName: "..")
+        #expect(affected)
+        #expect(!unrelated)
+    }
+
     @Test func missingImageDropsCropWhileCustomDefaultRetainsItsOwnCrop() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)
