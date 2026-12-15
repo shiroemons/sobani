@@ -36,19 +36,65 @@ import Testing
         #expect(!sut.isVisible)
     }
 
-    /// 非表示時にdismissを呼んでもクラッシュしないことを検証
-    @Test func dismiss_whenNotVisible_doesNotCrash() {
+    @Test func middleClickOutsideDismissesAnOpenMenu() throws {
         let sut = FloatingMenuController()
-        sut.dismiss()
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 100, height: 100),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: NSPoint(x: 150, y: 150), in: window)
+        try #require(sut.isVisible)
+
+        let event = try #require(NSEvent.mouseEvent(
+            with: .otherMouseDown, location: NSPoint(x: 25, y: 25), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        NSApplication.shared.sendEvent(event)
         #expect(!sut.isVisible)
     }
 
-    /// dismiss後にisVisibleがfalseになることを検証
-    @Test func dismiss_setsIsVisibleToFalse() {
+    @Test func buttonsDismissAndSendOnlyTheirOwnAction() throws {
         let sut = FloatingMenuController()
-        // Without show(), panel is nil, so dismiss should be safe
+        let delegate = MockDelegate()
+        sut.delegate = delegate
+        let window = NSWindow()
+        defer { sut.dismiss() }
+        let actions = ["crop", "flip", "adjust", "remove_background", "ghost_mode", "reset_display", "hide", "close"]
+        for action in actions {
+            sut.show(atScreenPoint: .zero, in: window)
+            let button = try #require(controls(for: sut).compactMap { $0 as? NSButton }.first {
+                $0.accessibilityLabel() == L("floating_menu." + action)
+            })
+            try #require(button.sendAction(button.action, to: button.target))
+            #expect(!sut.isVisible)
+        }
+        #expect(delegate.actions == actions)
+    }
+
+    @Test func sliderChangesOpacityWithoutDismissingAndRefreshesOnReopen() throws {
+        let sut = FloatingMenuController()
+        let delegate = MockDelegate()
+        sut.delegate = delegate
+        let window = NSWindow()
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: .zero, in: window)
+        let slider = try #require(controls(for: sut).compactMap { $0 as? NSSlider }.first)
+        slider.doubleValue = 0.4
+        try #require(slider.sendAction(slider.action, to: slider.target))
+        #expect(delegate.opacities == [0.4])
+        #expect(sut.isVisible)
         sut.dismiss()
-        #expect(!sut.isVisible)
+        sut.currentOpacity = 0.8
+        sut.show(atScreenPoint: .zero, in: window)
+        let reopened = try #require(controls(for: sut).compactMap { $0 as? NSSlider }.first)
+        #expect(reopened.doubleValue == 0.8)
+        #expect(delegate.opacities == [0.4])
+    }
+
+    private func controls(for menu: FloatingMenuController) -> [NSControl] {
+        NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(\.subviews)
+            .compactMap { $0 as? NSControl }.filter { $0.target === menu }
     }
 
     /// 複数回dismissを呼んでもクラッシュしないことを検証
@@ -62,21 +108,23 @@ import Testing
 
     // MARK: - Delegate
 
+    private final class MockDelegate: FloatingMenuDelegate {
+        var actions: [String] = []
+        var opacities: [CGFloat] = []
+        func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) { actions.append("crop") }
+        func floatingMenuDidSelectFlip(_ menu: FloatingMenuController) { actions.append("flip") }
+        func floatingMenuDidSelectAdjust(_ menu: FloatingMenuController) { actions.append("adjust") }
+        func floatingMenuDidSelectRemoveBackground(_ menu: FloatingMenuController) { actions.append("remove_background") }
+        func floatingMenuDidSelectClose(_ menu: FloatingMenuController) { actions.append("close") }
+        func floatingMenuDidSelectResetDisplay(_ menu: FloatingMenuController) { actions.append("reset_display") }
+        func floatingMenuDidSelectGhostMode(_ menu: FloatingMenuController) { actions.append("ghost_mode") }
+        func floatingMenuDidSelectHide(_ menu: FloatingMenuController) { actions.append("hide") }
+        func floatingMenu(_ menu: FloatingMenuController, didChangeOpacity opacity: CGFloat) { opacities.append(opacity) }
+    }
+
     /// delegateがweakであることを検証（解放後にnilになる）
     @Test func delegate_isWeak() {
         let sut = FloatingMenuController()
-
-        final class MockDelegate: FloatingMenuDelegate {
-            func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectFlip(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectAdjust(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectRemoveBackground(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectClose(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectResetDisplay(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectGhostMode(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectHide(_ menu: FloatingMenuController) {}
-            func floatingMenu(_ menu: FloatingMenuController, didChangeOpacity opacity: CGFloat) {}
-        }
 
         var delegate: MockDelegate? = MockDelegate()
         sut.delegate = delegate
@@ -90,26 +138,11 @@ import Testing
     @Test func delegate_canBeSetAndCleared() {
         let sut = FloatingMenuController()
 
-        final class MockDelegate: FloatingMenuDelegate {
-            func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectFlip(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectAdjust(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectRemoveBackground(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectClose(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectResetDisplay(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectGhostMode(_ menu: FloatingMenuController) {}
-            func floatingMenuDidSelectHide(_ menu: FloatingMenuController) {}
-            func floatingMenu(_ menu: FloatingMenuController, didChangeOpacity opacity: CGFloat) {}
-        }
-
         let delegate = MockDelegate()
         sut.delegate = delegate
-        #expect(sut.delegate != nil)
-
+        #expect(sut.delegate === delegate)
         sut.delegate = nil
+        #expect(sut.delegate !== delegate)
         #expect(sut.delegate == nil)
-
-        // Keep delegate alive to prevent premature deallocation
-        _ = delegate
     }
 }

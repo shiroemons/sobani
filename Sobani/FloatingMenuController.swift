@@ -372,8 +372,9 @@ extension FloatingMenuController {
 
     private func installEventMonitors() {
         let generation = showGeneration
+        let mouseDownMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         globalMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            matching: mouseDownMask) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, self.showGeneration == generation else { return }
                 self.dismiss()
@@ -381,22 +382,20 @@ extension FloatingMenuController {
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+            matching: mouseDownMask.union(.keyDown)) { [weak self] event in
             guard let self else { return event }
 
-            if event.type == .keyDown && event.keyCode == AppConstants.escKeyCode {
+            switch event.type {
+            case .keyDown where event.keyCode == AppConstants.escKeyCode:
                 // 他の編集画面や確認ダイアログの Esc は横取りしない。
                 let target = event.window
                 let isMenuEvent = target == nil || target === self.panel || target === self.ownerWindow
                 self.dismiss()
                 return isMenuEvent ? nil : event
-            }
-
-            if event.type == .leftMouseDown || event.type == .rightMouseDown {
-                if event.window == self.panel {
-                    return event
-                }
-                self.dismiss()
+            case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+                if event.window !== self.panel { self.dismiss() }
+            default:
+                break
             }
 
             return event
