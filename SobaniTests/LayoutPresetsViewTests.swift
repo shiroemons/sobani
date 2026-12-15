@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sobani
 
@@ -122,6 +123,56 @@ extension WindowSessionTests {
 }
 
 extension LayoutPresetManagerTests {
+    @Test func layoutDetailFollowsPresetAndImageNotificationsWhileVisible() throws {
+        let images = ImageManager(baseDirectory: tempDirectory)
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager, imageManager: images)
+        let data = try createTestPNGData()
+        let name = try #require(images.registerPNGData(data, name: "test.png"))
+        let front = makeState(imageName: name, rotationAngle: 90)
+        try #require(presetManager.savePreset(name: "Work", states: [makeState(), front]))
+        model.selectedTab = .layouts
+        model.setPanelVisible(true)
+        let host = NSHostingController(rootView: LayoutPresetsView(viewModel: model))
+        let panel = NSPanel(contentViewController: host)
+        defer {
+            model.setPanelVisible(false)
+            panel.orderOut(nil)
+        }
+        panel.setContentSize(CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight))
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        let browser = model.presetBrowser
+        let preset = try #require(browser.presets.first)
+        try #require(images.removeRegisteredImage(named: name))
+        host.view.layoutSubtreeIfNeeded()
+        #expect(browser.selected == nil)
+        browser.openPreset(preset)
+        browser.selectWindow(0)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
+        let back = try #require(browser.previews.last?.image)
+        try #require(images.registerPNGData(data, name: name) == name)
+        #expect(browser.previews.map(\.displayName) == [name, AppConstants.defaultImageName])
+        #expect(browser.states.first?.rotationAngle == 90)
+        #expect(browser.previews.last?.image === back)
+
+        try #require(presetManager.renamePreset(preset, to: "Office"))
+        let renamed = try #require(browser.selected)
+        #expect(renamed.name == "Office")
+        #expect(browser.selectedIndex == 0)
+        try #require(images.removeRegisteredImage(named: name))
+        #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
+
+        model.setPanelVisible(false)
+        try #require(presetManager.deletePreset(renamed) != nil)
+        #expect(browser.selected == renamed)
+        #expect(browser.previews.isEmpty)
+        model.setPanelVisible(true)
+        #expect(browser.presets.isEmpty)
+        #expect(browser.selected == nil)
+    }
+
     @Test func openingAnOldRowUsesUpdatedContentsAndIgnoresAReplacement() {
         let browser = LayoutPresetBrowser(images: ImageManager(baseDirectory: tempDirectory))
         let row = LayoutPreset(name: "Work", createdAt: Date(), states: [makeState()])

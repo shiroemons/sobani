@@ -65,7 +65,7 @@ final class LayoutPresetBrowser {
         }
         guard !sameWindows || previews.isEmpty else { return }
         previews = CroppedImageHelper.previews(
-            for: Array(preset.frontToBackStates), selectedIndex: selectedIndex, in: images
+            for: preset.frontToBackStates, selectedIndex: selectedIndex, in: images
         )
         updateScreens(ScreenInfo.current())
     }

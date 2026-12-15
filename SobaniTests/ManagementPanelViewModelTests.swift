@@ -382,52 +382,6 @@ import Testing
         #expect(manager.loadPresets() == [saved])
     }
 
-    @Test func layoutDetailFollowsPresetAndImageNotificationsWhileVisible() throws {
-        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let manager = LayoutPresetManager(baseDirectory: directory)
-        let images = ImageManager(baseDirectory: directory)
-        let delegate = AppDelegate()
-        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: manager, imageManager: images)
-        let data = try createTestPNGData()
-        let name = try #require(images.registerPNGData(data, name: "test.png"))
-        let state = WindowState(
-            imageName: name, originX: 20, originY: 20, width: 100, height: 100, isFlippedHorizontally: false
-        )
-        try #require(manager.savePreset(name: "Work", states: [state]))
-        model.selectedTab = .layouts
-        model.setPanelVisible(true)
-        let host = NSHostingController(rootView: LayoutPresetsView(viewModel: model))
-        let panel = NSPanel(contentViewController: host)
-        defer {
-            model.setPanelVisible(false)
-            panel.orderOut(nil)
-        }
-        panel.orderFront(nil)
-        host.view.layoutSubtreeIfNeeded()
-        let browser = model.presetBrowser
-        let preset = try #require(browser.presets.first)
-        browser.select(preset)
-        browser.selectWindow(0)
-        host.view.layoutSubtreeIfNeeded()
-        #expect(browser.states.first?.imageName == name)
-
-        try #require(manager.renamePreset(preset, to: "Office"))
-        let renamed = try #require(browser.selected)
-        #expect(renamed.name == "Office")
-        #expect(browser.selectedIndex == 0)
-        try #require(images.removeRegisteredImage(named: name))
-        #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
-
-        model.setPanelVisible(false)
-        try #require(manager.deletePreset(renamed) != nil)
-        #expect(browser.selected == renamed)
-        #expect(browser.previews.isEmpty)
-        model.setPanelVisible(true)
-        #expect(browser.presets.isEmpty)
-        #expect(browser.selected == nil)
-    }
-
     @Test func logDetailsIncludeWindowsOutsideTheScreenAndAllowLegacyIds() {
         let screen = PositionLogger.ScreenSnapshot(displayID: 1, originX: -800, originY: 0, width: 800, height: 600, isMain: true)
         let windows = [-500, 100].map { x in

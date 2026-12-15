@@ -84,7 +84,7 @@ enum CroppedImageHelper {
         }
         guard !indices.isEmpty else { return [] }
         let updates = Self.previews(
-            for: indices.map { preset.state(atFrontIndex: $0) }, maxPixelSize: size,
+            for: indices.lazy.map { preset.state(atFrontIndex: $0) }, maxPixelSize: size,
             selectedIndex: selectedIndex.flatMap { indices.firstIndex(of: $0) }, in: manager
         )
         var changed: [Int] = []
@@ -96,12 +96,17 @@ enum CroppedImageHelper {
     }
 
     static func previews(
-        for states: [WindowState], maxPixelSize: CGFloat? = nil, selectedIndex: Int? = nil, in manager: ImageManager = .shared
+        for states: some RandomAccessCollection<WindowState>, maxPixelSize: CGFloat? = nil,
+        selectedIndex: Int? = nil, in manager: ImageManager = .shared
     ) -> [Preview] {
+        func state(at offset: Int) -> WindowState {
+            states[states.index(states.startIndex, offsetBy: offset)]
+        }
+
         let overviewSize = maxPixelSize ?? previewPixelSize(forCount: states.count)
         // 同じ画像の窓をまとめ、元画像はその画像のクロップを作り終えるまでだけ保持する。
         var results = Array(repeating: Preview(displayName: AppConstants.defaultImageName, image: nil), count: states.count)
-        for (name, indices) in Dictionary(grouping: states.indices, by: { states[$0].imageName }) {
+        for (name, indices) in Dictionary(grouping: results.indices, by: { state(at: $0).imageName }) {
             autoreleasepool {
                 let file = name == AppConstants.defaultImageName ? nil : manager.registeredFile(named: name)
                 let version = file ?? manager.customDefaultURL.flatMap(ImageManager.ImageFile.init)
@@ -114,7 +119,7 @@ enum CroppedImageHelper {
                 var fallbacks: [CGFloat: Preview] = [:]
                 for index in indices {
                     let size = index == selectedIndex ? thumbnailMaxPixelSize : overviewSize
-                    let crop = states[index].forDisplayedImage(named: displayName).cropRect
+                    let crop = state(at: index).forDisplayedImage(named: displayName).cropRect
                     if let crop, !crop.isEffectivelyEqual(to: .full),
                        let image = thumbnail(named: displayName, crop: crop, maxPixelSize: size, file: version, load: { pixels }) {
                         results[index] = Preview(displayName: displayName, image: image)
