@@ -7,24 +7,10 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
     private let logger = Logger(category: "ManagementPanelController")
     private var panel: NSPanel?
     private let viewModel: ManagementPanelViewModel
-    private var languageObserver: NSObjectProtocol?
 
     init(appDelegate: AppDelegate) {
         self.viewModel = ManagementPanelViewModel(appDelegate: appDelegate)
         super.init()
-        languageObserver = NotificationCenter.default.addObserver(
-            forName: .languageDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.panel?.title = L("management.title")
-            }
-        }
-    }
-
-    isolated deinit {
-        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
     }
 
     func show() {

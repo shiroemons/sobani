@@ -12,7 +12,7 @@ struct ManagementPanelView: View {
             detailContent
         }
         .id(viewModel.languageRefreshId)
-        .environment(\.locale, currentLocale)
+        .environment(\.locale, viewModel.currentLocale)
         .navigationSplitViewStyle(.balanced)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -30,14 +30,6 @@ struct ManagementPanelView: View {
             minWidth: AppConstants.managementPanelWidth,
             minHeight: AppConstants.managementPanelHeight
         )
-    }
-
-    private var currentLocale: Locale {
-        switch LanguageManager.shared.currentLanguage {
-        case .system: return .autoupdatingCurrent
-        case .japanese: return Locale(identifier: "ja")
-        case .english: return Locale(identifier: "en")
-        }
     }
 
     @ViewBuilder

@@ -27,12 +27,47 @@ import Testing
         settings.defaults.removePersistentDomain(forName: suite)
     }
 
-    private func showSettings() -> ManagementPanelTestHost {
+    private func configurePreferences() {
         let language = LanguageManager(defaults: settings.defaults, updatesSharedBundle: false)
         session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+    }
+
+    private func showSettings() -> ManagementPanelTestHost {
+        configurePreferences()
         model.setPanelVisible(true)
         let view = SettingsView(viewModel: model, hotkeys: editor)
         return ManagementPanelTestHost(view, size: CGSize(width: 640, height: 1000))
+    }
+
+    @Test func languageChangeUpdatesOnlyThePanelUsingThosePreferences() throws {
+        configurePreferences()
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.show()
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let panelModel = host.rootView.viewModel
+        panel.title = "変更前"
+        let initial = panelModel.languageRefreshId
+        let other = LanguageManager(defaults: settings.defaults, updatesSharedBundle: false)
+        NotificationCenter.default.post(name: .languageDidChange, object: other)
+        #expect(panelModel.languageRefreshId == initial)
+        #expect(panel.title == "変更前")
+        panelModel.selectedTab = .registeredImages
+        session.preferences.language = .english
+        host.view.layoutSubtreeIfNeeded()
+        #expect(panelModel.languageRefreshId != initial)
+        #expect(panel.title == L("management.title"))
+        #expect(panelModel.currentLocale == Locale(identifier: "en"))
+        #expect(panelModel.selectedTab == .registeredImages)
+        controller.close()
+        session.preferences.language = .japanese
+        #expect(panelModel.currentLocale == Locale(identifier: "ja"))
+        #expect(!panel.isVisible)
+        controller.show()
+        #expect(panelModel.selectedTab == .registeredImages)
+        session.preferences.language = .system
+        #expect(panelModel.currentLocale == .autoupdatingCurrent)
     }
 
     @Test func resetButtonsRestoreOneShortcutOrAllShortcuts() async throws {

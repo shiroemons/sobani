@@ -75,7 +75,7 @@ final class LanguageManager {
                 defaults.set([newValue.rawValue], forKey: AppConstants.appleLanguagesKey)
             }
             updateBundle()
-            NotificationCenter.default.post(name: .languageDidChange, object: nil)
+            NotificationCenter.default.post(name: .languageDidChange, object: self)
         }
     }
 

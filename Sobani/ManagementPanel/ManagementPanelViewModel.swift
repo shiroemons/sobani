@@ -4,6 +4,12 @@ import Observation
 @MainActor @Observable
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
+    var preferences: AppPreferences { appDelegate?.preferences ?? .shared }
+    var currentLocale: Locale {
+        let language = preferences.language
+        return language == .system ? .autoupdatingCurrent : Locale(identifier: language.rawValue)
+    }
+
     let presetManager: LayoutPresetManager
     let imageManager: ImageManager
     let presetBrowser: LayoutPresetBrowser
@@ -337,10 +343,14 @@ extension ManagementPanelViewModel {
             forName: .languageDidChange,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            let sender = note.object as? LanguageManager
             MainActor.assumeIsolated {
-                self?.languageRefreshId = UUID()
-                self?.triggerRefresh()
+                guard let self else { return }
+                if let sender, sender !== self.preferences.languageManager { return }
+                self.presentingWindow?.title = L("management.title")
+                self.languageRefreshId = UUID()
+                self.triggerRefresh()
             }
         }
         // 画面復元などのプログラムによる移動・リサイズは状態変更通知を伴わないため、NSWindow の通知も監視する

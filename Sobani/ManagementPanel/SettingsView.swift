@@ -17,7 +17,7 @@ struct SettingsView: View {
     @State private var hotkeys: HotkeyEditor
 
     init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor = HotkeyEditor()) {
-        let preferences = viewModel.appDelegate?.preferences ?? .shared
+        let preferences = viewModel.preferences
         self.viewModel = viewModel
         self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
         self.preferences = preferences
