@@ -32,19 +32,44 @@ enum ImageFileDialog {
     }
 }
 
+// MARK: - Registered Image Deletion
+
+@MainActor
+struct RegisteredImageDeletion {
+    private let file: ImageManager.ImageFile
+    private let images: ImageManager
+    let message: String
+
+    init?(
+        name: String, windows: [ImageWindow],
+        presets: LayoutPresetManager = .shared, images: ImageManager = .shared
+    ) {
+        guard let file = images.registeredFile(named: name) else { return nil }
+        self.file = file
+        self.images = images
+        let filename = file.url.lastPathComponent
+        // 確認画面の再描画ごとに全レイアウトを読み直さない。
+        message = String(
+            format: L("registered_images.delete_usage"),
+            filename, windows.count(where: { $0.displayName == filename }),
+            presets.countPresets(using: filename, in: images)
+        )
+    }
+
+    func perform(notifying delegate: ImageWindowDelegate?) {
+        let name = file.url.lastPathComponent
+        guard images.removeRegisteredImage(named: name, matching: file) else {
+            AlertFactory.showImageDeletionError()
+            return
+        }
+        delegate?.imageWindowDidDeleteImage(named: name, in: images)
+    }
+}
+
 // MARK: - Alert Factory
 
 @MainActor
 enum AlertFactory {
-    static func imageDeletionMessage(
-        name: String, windowCount: Int, presets: LayoutPresetManager = .shared, images: ImageManager = .shared
-    ) -> String {
-        String(
-            format: L("registered_images.delete_usage"),
-            name, windowCount, presets.countPresets(using: name, in: images)
-        )
-    }
-
     static func showImageDeletionError() {
         make(style: .warning, messageText: L("registered_images.delete_failed")).runModal()
     }

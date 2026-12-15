@@ -5,23 +5,18 @@ import Cocoa
 extension ImageWindow {
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        guard let file = ImageManager.shared.registeredFile(named: name) else {
+        guard let deletion = RegisteredImageDeletion(name: name, windows: delegate?.allImageWindows ?? []) else {
             AlertFactory.showImageDeletionError()
             return
         }
-        let count = delegate?.allImageWindows.lazy.filter { $0.displayName == name }.count ?? 0
         NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("registered_images.delete_confirm_title"),
-            informativeText: AlertFactory.imageDeletionMessage(name: name, windowCount: count),
+            informativeText: deletion.message,
             okTitle: L("registered_images.delete")
         )
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard ImageManager.shared.removeRegisteredImage(named: name, matching: file) else {
-            AlertFactory.showImageDeletionError()
-            return
-        }
-        delegate?.imageWindowDidDeleteImage(named: name, in: .shared)
+        deletion.perform(notifying: delegate)
     }
 
     func populateOtherSubmenu(_ otherSubmenu: NSMenu, names: [String]) {

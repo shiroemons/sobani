@@ -66,15 +66,10 @@ extension ManagementPanelViewModel {
         return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
     }
 
-    func removeRegisteredImage(_ file: ImageManager.ImageFile) {
-        let name = file.url.lastPathComponent
-        guard imageManager.removeRegisteredImage(named: name, matching: file) else {
-            AlertFactory.showImageDeletionError()
-            return
-        }
-        // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
-        // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
-        appDelegate?.imageWindowDidDeleteImage(named: name, in: imageManager)
+    func imageDeletion(named name: String) -> RegisteredImageDeletion? {
+        RegisteredImageDeletion(
+            name: name, windows: appDelegate?.allImageWindows ?? [], presets: presetManager, images: imageManager
+        )
     }
 
     func windowCountUsingImage(named name: String) -> Int {

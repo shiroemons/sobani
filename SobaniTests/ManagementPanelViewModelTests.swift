@@ -275,9 +275,10 @@ import Testing
     @Test func registeredImagesFollowSelectionUsageAndDeletion() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let images = ImageManager(baseDirectory: directory)
+        let presets = LayoutPresetManager(baseDirectory: directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let delegate = AppDelegate()
-        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: images)
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presets, imageManager: images)
         model.setPanelVisible(true)
         defer {
             model.setPanelVisible(false)
@@ -307,8 +308,11 @@ import Testing
         let url = try #require(images.registeredImageURL(named: name))
         try #require(images.setCustomDefault(from: url))
         let fallback = try #require(images.defaultImage())
-        let confirmed = try #require(images.registeredFile(named: name))
-        model.removeRegisteredImage(confirmed)
+        try #require(presets.savePreset(name: "Work", states: model.windowStates))
+        let confirmed = try #require(model.imageDeletion(named: name))
+        #expect(confirmed.message == String(format: L("registered_images.delete_usage"), name, 1, 1))
+        confirmed.perform(notifying: delegate)
+        #expect(model.imageDeletion(named: name) == nil)
         #expect(model.registeredImageNames.isEmpty)
         #expect(model.selectedRegisteredImageName == nil)
         #expect(delegate.zOrderedWindows.first?.displayName == AppConstants.defaultImageName)
