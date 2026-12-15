@@ -362,6 +362,7 @@ extension AdjustmentPanelControllerTests {
         #expect(field.stringValue == "0" && dial.angle == 0)
         #expect(window.imageView.rotationAngle == 0)
         panel.close()
+        controller.close()
         #expect(window.adjustmentPanelController == nil)
         dial.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
         #expect(window.imageView.rotationAngle == 0)

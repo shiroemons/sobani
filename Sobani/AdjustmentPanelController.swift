@@ -122,7 +122,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         currentPosition = state.position
         currentSize = state.size
         currentAspectRatio = state.aspectRatio
-        currentScreen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
+        currentScreen = NSScreen.orMain(NSScreen.screen(containing: window.frame))
 
         let newPanel = makePanel(angle: state.angle)
         panel = newPanel
@@ -227,7 +227,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
 
     @objc private func screensChanged() {
         guard let imageWindow else { return }
-        currentScreen = NSScreen.screen(containing: imageWindow.frame) ?? NSScreen.main
+        currentScreen = NSScreen.orMain(NSScreen.screen(containing: imageWindow.frame))
         populateMonitorPopup()
         updateResolutionLabel()
         updatePositionFields()

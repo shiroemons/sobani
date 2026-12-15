@@ -698,6 +698,11 @@ struct ImageWindowNotificationTests {
         imageWindow.setPositionAndSize(origin: NSPoint(x: 10, y: 20), size: currentSize)
 
         #expect(capture.triggers == [AppConstants.SnapshotTrigger.position.rawValue])
+        // 高さを優先して縦横比を維持する場合、要求幅だけが異なってもサイズは変わらない。
+        let wider = CGSize(width: currentSize.width + 1, height: currentSize.height)
+        imageWindow.setPositionAndSize(origin: NSPoint(x: 15, y: 25), size: wider)
+        #expect(imageWindow.imageView.frame.size == currentSize)
+        #expect(capture.triggers == Array(repeating: AppConstants.SnapshotTrigger.position.rawValue, count: 2))
     }
 
     @Test("位置・サイズのリセットは回転・反転・不透明度を保ち、既定の高さで画面中央に置く")

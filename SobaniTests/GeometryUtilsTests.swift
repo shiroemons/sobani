@@ -4,6 +4,19 @@ import Testing
 
 /// 回転バウンディングボックス計算と角度正規化の正確性を検証するテスト
 @Suite @MainActor struct GeometryUtilsTests {
+    @Test func screenLookupUsesTheCurrentMainScreenOnlyWhenNoCandidateMatches() throws {
+        let screen = try #require(NSScreen.screens.first)
+        #expect(NSScreen.orMain(screen) === screen)
+        #expect(NSScreen.orMain(nil) === NSScreen.main)
+        let unknown = ScreenInfo(frame: screen.frame, displayID: nil, isMain: false)
+        #expect(unknown.displayID == AppConstants.unknownDisplayID)
+        #expect(unknown.displayUUID == nil)
+        #expect(ScreenInfo.mainFrame(from: [unknown]) == screen.frame)
+        let info = ScreenInfo.current()
+        #expect(info.map(\.frame) == NSScreen.screens.map(\.frame))
+        #expect(info.first(where: \.isMain)?.frame == NSScreen.main?.frame)
+    }
+
     @Test func mainFrameUsesPrimaryThenFirstThenFallback() {
         let left = ScreenInfo(frame: CGRect(x: -800, y: 0, width: 800, height: 600), displayID: 2, isMain: false)
         let primary = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1280, height: 900), displayID: 1, isMain: true)

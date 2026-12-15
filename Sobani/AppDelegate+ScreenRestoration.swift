@@ -591,9 +591,8 @@ extension NSScreen {
     }
 
     /// 再起動をまたいでも変わらないディスプレイ UUID（ベンダー・モデル・シリアル由来）
-    var displayUUID: String? {
-        guard let displayID,
-              let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue()
+    static func displayUUID(for displayID: CGDirectDisplayID) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue()
         else { return nil }
         return CFUUIDCreateString(nil, uuid) as String?
     }
@@ -608,7 +607,7 @@ extension NSScreen {
     /// マウス座標などの点を含むスクリーンを返す（最上端 `maxY` も含む。`indexOfScreen(containingMouseLocation:in:)` 参照）。
     static func screen(containingPoint point: NSPoint) -> NSScreen? {
         let screens = screens
-        return ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: screens.map(\.frame))
+        return ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: screens.lazy.map(\.frame))
             .map { screens[$0] }
     }
 }

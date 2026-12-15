@@ -151,7 +151,7 @@ extension AdjustmentPanelController {
     // MARK: Position/Size Field Handlers
 
     private func handlePositionFieldChanged(_ sender: NSTextField, isXField: Bool) {
-        guard let screen = currentScreen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(currentScreen) else { return }
         guard let value = FormatUtils.parseFiniteNumber(sender.stringValue) else {
             updatePositionFields()
             return
@@ -217,7 +217,7 @@ extension AdjustmentPanelController {
     /// ディスプレイが変わったとき（または接続数が変わったとき）だけ行う。
     func updatePosition(of imageWindow: ImageWindow) {
         let position = imageWindow.imageFrameInScreen.origin
-        let screen = NSScreen.screen(containing: imageWindow.window.frame) ?? NSScreen.main
+        let screen = NSScreen.orMain(NSScreen.screen(containing: imageWindow.window.frame))
         if screen != currentScreen || monitorPopup?.numberOfItems != NSScreen.screens.count {
             currentScreen = screen
             populateMonitorPopup()
@@ -232,7 +232,7 @@ extension AdjustmentPanelController {
     // MARK: Field Update Helpers
 
     func updatePositionFields() {
-        guard let screen = currentScreen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(currentScreen) else { return }
         let relative = Self.globalToMonitorRelative(
             currentPosition, screenOrigin: screen.frame.origin)
         xField?.stringValue = FormatUtils.integerString(relative.x)

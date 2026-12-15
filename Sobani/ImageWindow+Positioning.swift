@@ -7,7 +7,7 @@ extension ImageWindow {
     ///
     /// UI 操作のため `.position` を通知する（通知しないと起動時・スリープ復帰の復元で元の位置に戻される）。
     func centerOnScreen() {
-        guard let screen = window.screen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(window.screen) else { return }
         let visibleFrame = screen.visibleFrame
         placeImage(center: CGPoint(x: visibleFrame.midX, y: visibleFrame.midY), size: imageView.frame.size)
         notifyStateDidChange(.position)

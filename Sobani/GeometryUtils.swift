@@ -9,29 +9,33 @@ struct ScreenInfo: Sendable {
     /// 再起動をまたいでも変わらないディスプレイ識別子（`displayID` は再起動で変わる）。
     let displayUUID: String?
 
-    init(frame: NSRect, displayID: CGDirectDisplayID, isMain: Bool, displayUUID: String? = nil) {
+    init(frame: NSRect, displayID: CGDirectDisplayID?, isMain: Bool, displayUUID: String? = nil) {
         self.frame = frame
-        self.displayID = displayID
+        self.displayID = displayID ?? AppConstants.unknownDisplayID
         self.isMain = isMain
         self.displayUUID = displayUUID
     }
 
     @MainActor
     static func current() -> [Self] {
-        NSScreen.screens.map { screen in
-            Self(
+        let main = NSScreen.main
+        return NSScreen.screens.map { screen in
+            let id = screen.displayID
+            return Self(
                 frame: screen.frame,
-                displayID: screen.displayID ?? AppConstants.unknownDisplayID,
-                isMain: screen == NSScreen.main,
-                displayUUID: screen.displayUUID
+                displayID: id,
+                isMain: screen == main,
+                displayUUID: id.flatMap(NSScreen.displayUUID(for:))
             )
         }
     }
 
     static func mainFrame(from screens: [Self]) -> NSRect {
-        screens.first(where: { $0.isMain })?.frame
-            ?? screens.first?.frame
-            ?? fallbackFrame
+        frameOrFallback((screens.first(where: { $0.isMain }) ?? screens.first)?.frame)
+    }
+
+    static func frameOrFallback(_ frame: NSRect?) -> NSRect {
+        frame ?? fallbackFrame
     }
 }
 
@@ -98,12 +102,16 @@ enum GeometryUtils {
 
 extension NSWindow {
     var visibleScreenFrame: NSRect {
-        (screen ?? NSScreen.main)?.visibleFrame ?? ScreenInfo.fallbackFrame
+        ScreenInfo.frameOrFallback(NSScreen.orMain(screen)?.visibleFrame)
     }
 }
 
 extension NSScreen {
+    static func orMain(_ candidate: NSScreen?) -> NSScreen? {
+        candidate ?? main
+    }
+
     static var mainFrameOrFallback: NSRect {
-        main?.frame ?? ScreenInfo.fallbackFrame
+        ScreenInfo.frameOrFallback(main?.frame)
     }
 }

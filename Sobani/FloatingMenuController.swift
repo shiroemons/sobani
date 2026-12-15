@@ -128,7 +128,7 @@ final class FloatingMenuController {
         guard let panel else { return }
         let size = panel.frame.size
         var origin = NSPoint(x: screenPoint.x - size.width / 2, y: screenPoint.y + Self.aboveOffset)
-        if let screen = NSScreen.screen(containingPoint: screenPoint) ?? NSScreen.main {
+        if let screen = NSScreen.orMain(NSScreen.screen(containingPoint: screenPoint)) {
             let frame = screen.visibleFrame
             if origin.y + size.height > frame.maxY {
                 origin.y = screenPoint.y - size.height - Self.aboveOffset
