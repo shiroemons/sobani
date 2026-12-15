@@ -34,10 +34,10 @@ import Testing
     }
 
     @Test("確認ダイアログで選択したキャンセルを呼び出し元に返す")
-    func cancelConfirmation() throws {
+    func cancelConfirmation() async throws {
         let alert = AlertFactory.confirmation(messageText: "確認")
         let cancel = try #require(alert.buttons.last)
-        let response = try present(window: alert.window) { _ in
+        let response = try await present(window: alert.window) { _ in
             cancel.performClick(nil)
         } using: {
             AlertFactory.present(alert)
@@ -46,9 +46,9 @@ import Testing
     }
 
     @Test("画像選択をキャンセルするとファイルを返さない")
-    func cancelImageSelection() throws {
+    func cancelImageSelection() async throws {
         let panel = ImageFileDialog.makeOpenPanel()
-        let selection = try present(window: panel) { _ in
+        let selection = try await present(window: panel) { _ in
             panel.cancel(nil)
         } using: {
             ImageFileDialog.selectFile(panel)
@@ -56,23 +56,38 @@ import Testing
         #expect(selection == nil)
     }
 
-    @Test func failedLoginRegistrationShowsTheErrorAndKeepsThePreviousState() throws {
+    @Test func failedLoginRegistrationShowsTheErrorAndKeepsThePreviousState() async throws {
         let service = MockLoginItemService(mockStatus: .notRegistered, shouldThrow: true)
         let manager = LaunchAtLoginManager(service: service) { Issue.record("設定画面を開いた") }
-        let status = try presentAlert(message: MockLoginItemService.MockError.testError.localizedDescription) {
+        let status = try await presentAlert(message: MockLoginItemService.MockError.testError.localizedDescription) {
             manager.applySelection(true)
         }
         #expect(status == .notRegistered)
         #expect(!manager.isRegistered)
     }
 
-    @Test func standaloneImageWindowPreservesTheOriginalOnCancellationAndLoadFailure() throws {
+    @Test func standaloneBackgroundRemovalReportsFailureAndKeepsTheImage() async throws {
+        let original = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+        let window = ImageWindow(image: original)
+        defer { window.dismiss() }
+        let error = BackgroundRemovalError.noForegroundDetected
+        let processor = BackgroundRemovalManager { _, _ in throw error }
+        try await presentAlert(message: L("background_removal.error.title"), detail: error.localizedDescription) {
+            await withCheckedContinuation { continuation in
+                window.removeBackground(using: processor) { continuation.resume() }
+            }
+        }
+        #expect(window.imageView.sourceImage === original)
+        #expect(!window.isRemovingBackground && window.spinnerOverlay == nil)
+    }
+
+    @Test func standaloneImageWindowPreservesTheOriginalOnCancellationAndLoadFailure() async throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let original = try DraggableImageViewImageReplacementTests.makeImage(width: 12, height: 12)
         let window = ImageWindow(image: original, imageManager: ImageManager(baseDirectory: directory))
         defer { window.dismiss() }
-        try present { modal in
+        try await present { modal in
             guard let picker = modal as? NSOpenPanel else {
                 Issue.record("画像選択画面が表示されなかった")
                 NSApp.abortModal()
@@ -84,13 +99,13 @@ import Testing
         }
         #expect(window.imageView.sourceImage === original)
         let missing = directory.appendingPathComponent("missing.png")
-        try presentAlert(message: L("image.error.load_failed"), detail: missing.lastPathComponent) {
+        try await presentAlert(message: L("image.error.load_failed"), detail: missing.lastPathComponent) {
             window.loadAndApplyImage(from: missing)
         }
         #expect(window.imageView.sourceImage === original)
     }
 
-    @Test func standaloneImageDeletionRequiresConfirmationAndReportsMissingFiles() throws {
+    @Test func standaloneImageDeletionRequiresConfirmationAndReportsMissingFiles() async throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let images = ImageManager(baseDirectory: directory)
@@ -100,21 +115,21 @@ import Testing
         defer { window.dismiss() }
         let sender = NSMenuItem()
         sender.representedObject = name
-        try presentAlert(message: L("registered_images.delete_confirm_title"), detail: name, button: L("common.cancel")) {
+        try await presentAlert(message: L("registered_images.delete_confirm_title"), detail: name, button: L("common.cancel")) {
             window.deleteRegisteredImage(sender)
         }
         #expect(images.registeredImageNames() == [name])
         try #require(images.removeRegisteredImage(named: name))
-        try presentAlert(message: L("registered_images.delete_failed")) {
+        try await presentAlert(message: L("registered_images.delete_failed")) {
             window.deleteRegisteredImage(sender)
         }
         #expect(window.imageView.sourceImage === original)
     }
 
     private func presentAlert<Result>(
-        message: String, detail: String? = nil, button: String = L("common.ok"), using show: () -> Result
-    ) throws -> Result {
-        try present { window in
+        message: String, detail: String? = nil, button: String = L("common.ok"), using show: () async -> Result
+    ) async throws -> Result {
+        try await present { window in
             let labels = window.contentView?.descendants(of: NSTextField.self).map(\.stringValue) ?? []
             #expect(labels.contains(message))
             if let detail { #expect(labels.contains { $0.contains(detail) }) }
@@ -124,12 +139,12 @@ import Testing
                 return
             }
             target.performClick(nil)
-        } using: { show() }
+        } using: { await show() }
     }
 
     private func present<Result>(
-        window: NSWindow? = nil, action: @escaping @MainActor (NSWindow) -> Void, using show: () -> Result
-    ) throws -> Result {
+        window: NSWindow? = nil, action: @escaping @MainActor (NSWindow) -> Void, using show: () async -> Result
+    ) async throws -> Result {
         try #require(NSApp.modalWindow == nil)
         let deadline = ContinuousClock.now + .seconds(4)
         var handled: NSWindow?
@@ -146,7 +161,7 @@ import Testing
         }
         RunLoop.main.add(timer, forMode: .modalPanel)
         defer { timer.invalidate() }
-        let result = show()
+        let result = await show()
         #expect(handled?.isVisible == false)
         return result
     }
