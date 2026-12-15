@@ -399,16 +399,57 @@ struct CropEditorInteractionTests {
         canvas.mouseDown(with: try mouse(.leftMouseDown, x: 180, y: 100, in: window))
         canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 140, y: 100, in: window))
         let preview = canvas.computeFinalCropRect()
+        let bitmap = try render(canvas)
+        let inside = try #require(bitmap.colorAt(x: 90, y: 80)).redComponent
+        let outside = try #require(bitmap.colorAt(x: 165, y: 80)).redComponent
+        #expect(outside < inside - 0.2)
         canvas.mouseUp(with: try mouse(.leftMouseUp, x: 140, y: 100, in: window))
         #expect(preview.width == 0.75)
         #expect(preview.height == (locked ? 0.75 : 1))
         #expect(preview.x == 0)
         #expect(canvas.computeFinalCropRect().isEffectivelyEqual(to: preview))
     }
-
 }
 
 extension CropEditorInteractionTests {
+    @Test("角丸とサイズ変更のハンドルが重なる場合は枠の内外で操作を分ける", arguments: [true, false])
+    func overlappingCornerHandles(inside: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        let initial = CropRect.full.with(shape: .roundedRectangle, cornerRadii: .uniform(0))
+        canvas.initializeFromCropRect(initial)
+        let delta: CGFloat = inside ? 2 : -2
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 20 + delta, y: 180 - delta, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 40 + delta, y: 160 - delta, in: window))
+        let result = canvas.computeFinalCropRect()
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 40 + delta, y: 160 - delta, in: window))
+        if inside {
+            #expect(result == initial.with(cornerRadii: .uniform(0.25)))
+        } else {
+            #expect(result.width == 0.875)
+            #expect(result.height == 0.875)
+            #expect(result.cornerRadii == initial.cornerRadii)
+        }
+    }
+
+    @Test("画像がないときのドラッグや遅れて届くイベントで編集を確定しない")
+    func ignoreUnmatchedDragEvents() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        var commits = 0
+        canvas.onDragEnded = { commits += 1 }
+        canvas.initializeFromCropRect(.full)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 140, y: 100, in: window))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 140, y: 100, in: window))
+        #expect(!canvas.isInteracting)
+        #expect(canvas.computeFinalCropRect() == .full)
+        #expect(commits == 0)
+    }
+
     @Test("キャンセルとウィンドウを閉じる操作は編集を破棄し一度だけ通知する", arguments: [true, false])
     func cancelEdit(closeWindow: Bool) throws {
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)

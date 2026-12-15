@@ -5,26 +5,31 @@ import Cocoa
 extension CropEditorCanvasView {
 
     override func mouseDown(with event: NSEvent) {
+        guard dragState.isIdle else { return }
         onInteractionBegan?()
         // 直前のスクロールズームを先に履歴へ確定させ、操作順を保つ
         scrollEndDebouncer.flush()
 
         let point = convert(event.locationInWindow, from: nil)
-        let target = hitTestDragTarget(point: point, cropFrame: calculateCropFrameRect())
+        let frame = calculateCropFrameRect()
+        guard !frame.isEmpty else { return }
+        let target = hitTestDragTarget(point: point, cropFrame: frame)
+        dragStartPoint = point
+        if target.isMovingImage {
+            dragStartImageOffset = imageOffset
+            dragState = target
+            return
+        }
 
         // ハンドル操作はズーム 1 の cropRect を基準に計算するため、パン・ズームを先に取り込む
         // （取り込まないとズームが二重に掛かったり、パン前の位置からリサイズが始まったりする）
-        if !target.isMovingImage {
-            commitViewTransformToCropRect()
-        }
-
-        dragStartPoint = point
-        dragStartCropRect = cropRect
-        dragStartImageOffset = imageOffset
-        let cropFrame = calculateCropFrameRect()
-        dragStartCropFrame = cropFrame
-        dragStartImageDrawRect = calculateImageDrawRect(cropFrame: cropFrame)
+        commitViewTransformToCropRect()
         dragState = target
+        dragStartCropRect = cropRect
+        dragStartCropFrame = calculateCropFrameRect()
+        if case .resizingHandle = target {
+            dragStartImageDrawRect = calculateImageDrawRect(cropFrame: dragStartCropFrame)
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -100,10 +105,15 @@ extension CropEditorCanvasView {
 
     /// クリック位置から開始するドラッグ操作を決める
     func hitTestDragTarget(point: NSPoint, cropFrame: NSRect) -> DragState {
-        let handleHit = hitTestHandle(point: point, cropFrame: cropFrame)
-        let cornerHit = cropShape == .roundedRectangle
-            ? hitTestCornerRadiusHandle(point: point, cropFrame: cropFrame)
-            : nil
+        let handleHit = nearestHandle(in: HandlePosition.allCases, to: point) {
+            handleCornerPoint(for: $0, cropFrame: cropFrame)
+        }
+        let corners = cropShape == .roundedRectangle ? CropGeometry.Corner.allCases : []
+        let cornerHit = nearestHandle(in: corners, to: point) { corner in
+            CropGeometry.cornerRadiusHandlePosition(
+                corner: corner, cropFrame: cropFrame, normalizedRadius: cornerRadii.radius(for: corner)
+            )
+        }
 
         switch (handleHit, cornerHit) {
         case let (handleHit?, cornerHit?):
@@ -113,28 +123,28 @@ extension CropEditorCanvasView {
                 isInsideCropFrame: cropFrame.contains(point)
             )
             return prefersRadius
-                ? .adjustingCornerRadius(cornerHit.corner) : .resizingHandle(handleHit.position)
+                ? .adjustingCornerRadius(cornerHit.handle) : .resizingHandle(handleHit.handle)
         case let (handleHit?, nil):
-            return .resizingHandle(handleHit.position)
+            return .resizingHandle(handleHit.handle)
         case let (nil, cornerHit?):
-            return .adjustingCornerRadius(cornerHit.corner)
+            return .adjustingCornerRadius(cornerHit.handle)
         case (nil, nil):
             return .movingImage
         }
     }
 
-    /// ヒット範囲内で最も近いリサイズハンドルとその距離を返す
-    func hitTestHandle(
-        point: NSPoint, cropFrame: NSRect
-    ) -> (position: HandlePosition, distance: CGFloat)? {
-        let tolerance = AppConstants.cornerRadiusHandleHitTolerance
-        return HandlePosition.allCases
-            .map { position -> (position: HandlePosition, distance: CGFloat) in
-                let handlePoint = handleCornerPoint(for: position, cropFrame: cropFrame)
-                return (position, hypot(point.x - handlePoint.x, point.y - handlePoint.y))
-            }
-            .filter { $0.distance <= tolerance }
-            .min { $0.distance < $1.distance }
+    private func nearestHandle<Handle>(
+        in handles: [Handle], to point: NSPoint, center: (Handle) -> NSPoint
+    ) -> (handle: Handle, distance: CGFloat)? {
+        var nearest: (handle: Handle, distance: CGFloat)?
+        for handle in handles {
+            let position = center(handle)
+            let distance = hypot(point.x - position.x, point.y - position.y)
+            guard distance <= AppConstants.cornerRadiusHandleHitTolerance else { continue }
+            if let nearest, nearest.distance <= distance { continue }
+            nearest = (handle, distance)
+        }
+        return nearest
     }
 
     // MARK: - Aspect Ratio Resolution
