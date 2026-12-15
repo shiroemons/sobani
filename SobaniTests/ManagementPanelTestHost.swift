@@ -38,6 +38,15 @@ import Testing
         try send(.leftMouseUp, in: target)
     }
 
+    func click(at point: CGPoint) throws {
+        let offset = CGSize(
+            width: point.x - view.bounds.midX,
+            height: view.isFlipped ? point.y - view.bounds.midY : view.bounds.midY - point.y
+        )
+        try send(.leftMouseDown, offset: offset)
+        try send(.leftMouseUp, offset: offset)
+    }
+
     func pressConfirmationButton(_ title: String) async throws {
         try await waitForLayout { panel.attachedSheet != nil }
         let sheet = try #require(panel.attachedSheet?.contentView)
