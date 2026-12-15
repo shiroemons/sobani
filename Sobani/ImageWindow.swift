@@ -539,10 +539,6 @@ extension ImageWindow: AdjustmentPanelDelegate {
         applyRotation(angle)
     }
 
-    func rotationPanelDidReset(_ panel: AdjustmentPanelController) {
-        applyRotation(0)
-    }
-
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangePosition position: CGPoint) {
         setImageOrigin(position)
         notifyStateDidChange(.position)

@@ -561,7 +561,7 @@ struct ImageWindowNotificationTests {
         #expect(window.imageView.isAdjustmentPanelActive)
         window.imageView.scrollRotationHandler?(10)
         #expect(window.imageView.rotationAngle == 10 * AppConstants.dialScrollSensitivity)
-        window.rotationPanelDidReset(panel)
+        window.rotationPanel(panel, didChangeAngle: 0)
         #expect(window.imageView.rotationAngle == 0)
         let screen = try #require(NSScreen.main)
         window.window.setFrameOrigin(screen.visibleFrame.origin)

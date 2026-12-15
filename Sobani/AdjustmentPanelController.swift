@@ -7,8 +7,6 @@ import Cocoa
 protocol AdjustmentPanelDelegate: AnyObject {
     /// 回転角度が変更された
     func rotationPanel(_ panel: AdjustmentPanelController, didChangeAngle angle: CGFloat)
-    /// 回転角度がリセットされた
-    func rotationPanelDidReset(_ panel: AdjustmentPanelController)
     /// 位置が変更された（グローバル座標）
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangePosition position: CGPoint)
     /// サイズが変更された（回転前 imageView サイズ）
@@ -238,6 +236,8 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     private func performClose() {
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         imageWindow = nil
+        // 閉じたパネルから遅れて届く入力で画像を変更しない。
+        delegate = nil
         let savedOnClose = onClose
         onClose = nil
         panel?.delegate = nil
@@ -262,17 +262,20 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     // MARK: - Existing Update Methods
 
     func updateAngle(_ angle: CGFloat) {
-        guard !GeometryUtils.isApproximatelyEqual(currentAngle, angle) else { return }
+        guard angle.isFinite, currentAngle != angle else { return }
         currentAngle = angle
-        dialView?.angle = angle
+        if dialView?.angle != angle { dialView?.angle = angle }
         textField?.stringValue = Self.formatAngle(angle)
     }
 
     // MARK: - Rotation Handlers
 
     private func angleChanged(_ newAngle: CGFloat) {
-        currentAngle = newAngle
-        textField?.stringValue = Self.formatAngle(newAngle)
+        guard currentAngle != newAngle else {
+            textField?.stringValue = Self.formatAngle(currentAngle)
+            return
+        }
+        updateAngle(newAngle)
         delegate?.rotationPanel(self, didChangeAngle: newAngle)
     }
 
@@ -281,18 +284,11 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
             sender.stringValue = Self.formatAngle(currentAngle)
             return
         }
-        let angle = GeometryUtils.normalizeAngle(degrees)
-        currentAngle = angle
-        dialView?.angle = angle
-        sender.stringValue = Self.formatAngle(angle)
-        delegate?.rotationPanel(self, didChangeAngle: angle)
+        angleChanged(GeometryUtils.normalizeAngle(degrees))
     }
 
     @objc private func resetAngle() {
-        currentAngle = 0
-        dialView?.angle = 0
-        textField?.stringValue = Self.formatAngle(0)
-        delegate?.rotationPanelDidReset(self)
+        angleChanged(0)
     }
 
     // MARK: - Static Helpers

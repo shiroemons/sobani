@@ -42,7 +42,7 @@ import Testing
         #expect(window.imageView.rotationAngle == 270)
         #expect(panel.currentPosition == window.imageFrameInScreen.origin)
         #expect(panel.currentSize == window.imageFrameInScreen.size)
-        window.rotationPanelDidReset(panel)
+        window.rotationPanel(panel, didChangeAngle: 0)
         #expect(window.imageView.rotationAngle == 0)
         window.hideThisWindow()
         #expect(!panel.isVisible)
@@ -98,6 +98,7 @@ import Testing
     /// 負のゼロ・非有限値が "-0" やクラッシュにならないことを検証
     @Test func formatAngle_negativeZeroAndNonFinite() {
         #expect(AdjustmentPanelController.formatAngle(-0.001) == "0")
+        #expect(AdjustmentPanelController.formatAngle(-0.04) == "0")
         #expect(AdjustmentPanelController.formatAngle(.nan) == "0")
         #expect(AdjustmentPanelController.formatAngle(.infinity) == "0")
     }
@@ -309,19 +310,6 @@ import Testing
         #expect(abs(result.x - 50) < AppConstants.floatingPointTolerance)
     }
 
-    // MARK: - Change Detection Guard Tests
-
-    /// 同じ角度値で updateAngle を呼び出しても問題が起きないことを検証
-    @Test func testUpdateAngleNoOpWhenSameValue() {
-        let controller = AdjustmentPanelController()
-        // 最初に 45.0 を設定
-        controller.updateAngle(45.0)
-        // 同じ値で再度呼び出してもクラッシュしないことを検証
-        controller.updateAngle(45.0)
-        // formatAngle を通じて期待値が正しいことを確認
-        #expect(AdjustmentPanelController.formatAngle(45.0) == "45")
-    }
-
     // MARK: - AdjustmentPanelState Tests
 
     /// AdjustmentPanelState の初期化を検証
@@ -338,5 +326,72 @@ import Testing
         #expect(abs(state.size.width - 300) < AppConstants.floatingPointTolerance)
         #expect(abs(state.size.height - 400) < AppConstants.floatingPointTolerance)
         #expect(abs(state.aspectRatio - 0.75) < AppConstants.floatingPointTolerance)
+    }
+}
+
+extension AdjustmentPanelControllerTests {
+    @Test func dialAndAngleFieldStayInSyncAndIgnoreEventsAfterClose() throws {
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 200, height: 100)))
+        defer { window.dismiss() }
+        window.showAdjustmentPanel()
+        let controller = try #require(window.adjustmentPanelController)
+        let panel = try #require(controller.xField?.window)
+        let controls = try #require(panel.contentView?.subviews)
+        let dial = try #require(controls.compactMap { $0 as? RotationDialView }.first)
+        let field = try #require(controls.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+        let reset = try #require(controls.compactMap { $0 as? NSButton }.first {
+            $0.title == L("adjust.reset") && $0.action != #selector(AdjustmentPanelController.resetPositionAndSize)
+        })
+        let action = try #require(field.action)
+        for input in ["-90", "630", "nan"] {
+            field.stringValue = input
+            try #require(NSApp.sendAction(action, to: field.target, from: field))
+            #expect(field.stringValue == "270")
+            #expect(dial.angle == 270)
+            #expect(window.imageView.rotationAngle == 270)
+        }
+        field.stringValue = "編集中"
+        controller.updateAngle(270)
+        #expect(field.stringValue == "編集中")
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 2, wheel2: 0, wheel3: 0))
+        dial.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
+        #expect(dial.angle != 270)
+        #expect(window.imageView.rotationAngle == dial.angle)
+        #expect(field.stringValue == AdjustmentPanelController.formatAngle(dial.angle))
+        reset.performClick(nil)
+        #expect(field.stringValue == "0" && dial.angle == 0)
+        #expect(window.imageView.rotationAngle == 0)
+        panel.close()
+        #expect(window.adjustmentPanelController == nil)
+        dial.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
+        #expect(window.imageView.rotationAngle == 0)
+    }
+
+    @Test func monitorChangesRebuildChoicesAndInvalidCoordinatesRevert() throws {
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 100, height: 100)))
+        defer { window.dismiss() }
+        window.showAdjustmentPanel()
+        let controller = try #require(window.adjustmentPanelController)
+        let popup = try #require(controller.monitorPopup)
+        let xField = try #require(controller.xField)
+        let previous = xField.stringValue
+        xField.stringValue = "NaN"
+        controller.xFieldChanged(xField)
+        #expect(xField.stringValue == previous)
+        controller.currentScreen = nil
+        controller.updateResolutionLabel()
+        #expect(controller.resolutionLabel?.stringValue.isEmpty == true)
+        popup.removeAllItems()
+        controller.updatePosition(of: window)
+        #expect(popup.numberOfItems == NSScreen.screens.count)
+        popup.removeAllItems()
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        try #require(popup.numberOfItems == NSScreen.screens.count && popup.numberOfItems > 0)
+        popup.selectItem(at: popup.numberOfItems - 1)
+        let screen = try #require(popup.selectedItem?.representedObject as? NSScreen)
+        controller.monitorPopupChanged(popup)
+        #expect(controller.currentScreen == screen)
+        #expect(screen.visibleFrame.intersects(window.window.frame))
+        #expect(controller.currentPosition == window.imageFrameInScreen.origin)
     }
 }
