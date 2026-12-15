@@ -348,6 +348,38 @@ import Testing
 }
 
 extension WindowSessionTests {
+    @Test func unnamedScreensKeepSeparateFramesAcrossWake() throws {
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let left = ScreenInfo(frame: frame, displayID: nil, isMain: true)
+        let right = ScreenInfo(frame: frame.offsetBy(dx: 1200, dy: 0), displayID: nil, isMain: false)
+        let states = [state(), state(id: 2, x: 1300)]
+        session.restoreWindows(states, screens: [left, right], images: images)
+        let first = try #require(session.imageWindow(forWindowId: 1))
+        let second = try #require(session.imageWindow(forWindowId: 2))
+        session.prepareForSleep(screens: [left, right])
+        #expect(session.wakeContext.capturedDisplayIDs == [AppConstants.unknownDisplayID])
+        second.setImageOrigin(CGPoint(x: 250, y: 100))
+        session.handleDidWake()
+        session.attemptWakeRestoration(screens: [right, left])
+        #expect(first.imageFrameInScreen.origin == states[0].frame.origin)
+        #expect(second.imageFrameInScreen.origin == states[1].frame.origin)
+    }
+
+    @Test func wakeRestoresByAnchorWhenTheDisplayNumberIsMissing() throws {
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let before = ScreenInfo(frame: frame, displayID: 1, isMain: true, displayUUID: "main")
+        let shifted = ScreenInfo(frame: frame.offsetBy(dx: 1200, dy: 0), displayID: 2, isMain: true, displayUUID: "main")
+        session.restoreWindows([state()], screens: [before], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let origin = window.imageFrameInScreen.origin
+        session.prepareForSleep(screens: [before])
+        session.wakeContext.displayIDs.removeAll()
+        session.handleDidWake()
+        session.attemptWakeRestoration(screens: [shifted])
+        #expect(window.imageFrameInScreen.origin == CGPoint(x: origin.x + 1200, y: origin.y))
+        #expect(!session.screenRestorationManager.hasPending)
+    }
+
     @Test func wakeCompletionFinishesExpiredLaunchRestoration() throws {
         let screen = ScreenInfo(
             frame: NSRect(x: 0, y: 0, width: 1200, height: 900),

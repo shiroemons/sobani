@@ -93,8 +93,8 @@ extension AppDelegate {
                 )
             } else if !screenSnapshot.states.isEmpty {
                 // ディスプレイスリープ等で willSleep が発火しない場合
-                let disconnectedScreens = Set(screenSnapshot.screenFrames.keys)
-                    .subtracting(screens.map(\.displayID))
+                let disconnectedScreens = screenSnapshot.capturedDisplayIDs
+                    .subtracting(screens.lazy.map(\.displayID))
                     .sorted()
                 if !disconnectedScreens.isEmpty {
                     wakeContext = screenSnapshot
@@ -161,8 +161,8 @@ extension AppDelegate {
             "[ScreenRestoration] willSleep: saved \(self.wakeContext.states.count, privacy: .public) windows"
         )
         for (windowId, origin) in wakeContext.windowOrigins {
-            let displayID = wakeContext.displayIDs[windowId] ?? AppConstants.unknownDisplayID
-            let screenFrame = wakeContext.screenFrames[displayID]
+            let displayID = wakeContext.displayID(for: windowId)
+            let screenFrame = wakeContext.screenFrame(for: windowId, displayID: displayID)
             Self.screenRestorationLogger.debug("""
                   #\(windowId, privacy: .public): origin=\(NSStringFromPoint(origin), privacy: .public), \
                 displayID=\(displayID, privacy: .public), sf=\(screenFrame.debugDescription, privacy: .public)
@@ -253,19 +253,15 @@ extension AppDelegate {
             guard let state = wakeContext.states[windowId],
                   let savedOrigin = wakeContext.windowOrigins[windowId] else { continue }
 
-            let savedDisplayID = wakeContext.displayIDs[windowId]
-            let savedDisplayUUID = state.displayAnchor?.displayUUID
-            guard let screen = findWakeTargetScreen(
-                displayID: savedDisplayID, displayUUID: savedDisplayUUID, screens: screens
-            ) else {
+            let display = wakeContext.resolveDisplay(for: state, on: screens)
+            guard let screen = display.target else {
                 restoredAll = false
-                let missingID = savedDisplayID ?? AppConstants.unknownDisplayID
                 Self.screenRestorationLogger.error(
-                    "restore #\(windowId, privacy: .public): screen not found (displayID=\(missingID, privacy: .public))"
+                    "restore #\(windowId, privacy: .public): screen not found (displayID=\(display.id, privacy: .public))"
                 )
                 continue
             }
-            let oldFrame = savedDisplayID.flatMap { wakeContext.screenFrames[$0] }
+            let oldFrame = display.frame
             let windowSize = imageWindow.window.frame.size
             let restored = ScreenRestorationUtils.restoredOrigin(
                 of: NSRect(origin: savedOrigin, size: windowSize),
@@ -275,7 +271,7 @@ extension AppDelegate {
                 restore #\(windowId, privacy: .public): saved=\(NSStringFromPoint(savedOrigin), privacy: .public) \
                 -> \(NSStringFromPoint(restored), privacy: .public), \
                 currentPos=\(NSStringFromPoint(imageWindow.window.frame.origin), privacy: .public), \
-                displayID saved=\(savedDisplayID ?? AppConstants.unknownDisplayID, privacy: .public) \
+                displayID saved=\(display.id, privacy: .public) \
                 current=\(screen.displayID, privacy: .public), oldFrame=\(oldFrame.debugDescription, privacy: .public), \
                 screen=\(NSStringFromRect(screen.frame), privacy: .public), winSize=\(NSStringFromSize(windowSize), privacy: .public)
                 """)
@@ -301,15 +297,9 @@ extension AppDelegate {
     private func moveUnrestoredToPendingQueue(screens: [ScreenInfo]) {
         for imageWindow in zOrderedWindows {
             let windowId = imageWindow.windowId
-            let savedDisplayID = wakeContext.displayIDs[windowId]
-            guard let savedState = wakeContext.states[windowId],
-                  findWakeTargetScreen(
-                      displayID: savedDisplayID,
-                      displayUUID: savedState.displayAnchor?.displayUUID,
-                      screens: screens
-                  ) == nil else { continue }
-
-            let screenFrame = savedDisplayID.flatMap { wakeContext.screenFrames[$0] }
+            guard let savedState = wakeContext.states[windowId] else { continue }
+            let display = wakeContext.resolveDisplay(for: savedState, on: screens)
+            guard display.target == nil else { continue }
             let adjusted = savedState.adjustedToVisibleArea(on: screens)
 
             // WindowState の原点は画像基準のため、回転中のウィンドウはウィンドウ原点へ変換して配置する
@@ -317,18 +307,18 @@ extension AppDelegate {
             if positionLogger.isEnabled {
                 positionLogger.log(
                     event: "pending.add",
-                    windows: [positionLogger.windowSnapshot(from: adjusted, displayID: savedDisplayID)],
+                    windows: [positionLogger.windowSnapshot(from: adjusted, displayID: display.id)],
                     context: [
                         "originalOrigin": "\(savedState.originX),\(savedState.originY)",
                         "adjustedOrigin": "\(adjusted.originX),\(adjusted.originY)",
-                        "displayID": "\(savedDisplayID ?? AppConstants.unknownDisplayID)",
+                        "displayID": "\(display.id)",
                     ]
                 )
             }
             screenRestorationManager.addPending(
                 windowId: windowId, originalState: savedState,
-                displayID: savedDisplayID ?? AppConstants.unknownDisplayID,
-                preSleepScreenFrame: screenFrame
+                displayID: display.id,
+                preSleepScreenFrame: display.frame
             )
         }
     }
@@ -379,12 +369,12 @@ extension AppDelegate {
             // 起動追従の期限切れや退避先の切断で再び画面外になっても、復元先と期限は変えない。
             guard !screenRestorationManager.isPending(windowId: imageWindow.windowId) else { continue }
             // UUID のないモニターでも配置変更後に追跡できるよう、切断前の ID と座標系を引き継ぐ。
-            let displayID = screenSnapshot.displayIDs[imageWindow.windowId]
+            let displayID = screenSnapshot.displayID(for: imageWindow.windowId)
             screenRestorationManager.addPending(
                 windowId: imageWindow.windowId,
                 originalState: currentState,
-                displayID: displayID ?? AppConstants.unknownDisplayID,
-                preSleepScreenFrame: displayID.flatMap { screenSnapshot.screenFrames[$0] }
+                displayID: displayID,
+                preSleepScreenFrame: screenSnapshot.screenFrame(for: imageWindow.windowId, displayID: displayID)
             )
         }
     }
@@ -504,22 +494,6 @@ extension AppDelegate {
         screenChangeDebouncer.cancel()
         wakeContext.clear()
         screenSnapshot.clear()
-    }
-
-    /// Wake 復元時のモニタ検索: ① displayUUID 一致 → ② displayID 完全一致 → ③ ジオメトリ一致
-    private func findWakeTargetScreen(
-        displayID: CGDirectDisplayID?,
-        displayUUID: String?,
-        screens: [ScreenInfo]
-    ) -> ScreenInfo? {
-        guard let displayID else { return nil }
-        return ScreenRestorationUtils.findTargetScreen(
-            savedDisplayID: displayID,
-            savedDisplayUUID: displayUUID,
-            savedScreenFrame: wakeContext.screenFrames[displayID],
-            availableScreens: screens,
-            tolerance: AppConstants.screenMatchTolerance
-        )
     }
 
     // MARK: - Diagnostics

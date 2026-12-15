@@ -444,6 +444,16 @@ struct ScreenRestorationUtilsScreenSearchTests {
 
     // MARK: - findTargetScreenForPending Tests
 
+    @Test func unknownDisplayIdentifierDoesNotMatchAnUnrelatedScreen() {
+        let unknown = AppConstants.unknownDisplayID
+        let first = ScreenInfo(frame: mainScreen.frame, displayID: unknown, isMain: true)
+        let second = ScreenInfo(frame: secondaryScreen.frame, displayID: unknown, isMain: false)
+        let result = ScreenRestorationUtils.findTargetScreen(
+            savedDisplayID: unknown, savedScreenFrame: second.frame, availableScreens: [first, second], tolerance: 100
+        )
+        #expect(result?.frame == second.frame)
+    }
+
     @Test func unknownDisplayPrefersSavedFrameOverCurrentOverlapOnlyWhenVisible() {
         let screens = [mainScreen, secondaryScreen]
         func target(x: CGFloat) -> ScreenInfo? {

@@ -154,11 +154,10 @@ enum ScreenRestorationUtils {
         }
         // savedDisplayUUID がある場合は、物理的に別ディスプレイと確定している別 UUID モニタへ誤マッチしないよう
         // UUID 未取得のスクリーンだけをフォールバック対象にする
-        let fallbackScreens = savedDisplayUUID == nil
-            ? availableScreens
-            : availableScreens.filter { $0.displayUUID == nil }
+        let fallbackScreens = availableScreens.lazy.filter { savedDisplayUUID == nil || $0.displayUUID == nil }
         // Phase 1: displayID 完全一致
-        if let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
+        if savedDisplayID != AppConstants.unknownDisplayID,
+           let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
             return match
         }
         // Phase 2: ジオメトリベースのフォールバック
