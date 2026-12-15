@@ -229,6 +229,15 @@ import os.log
 
     // MARK: - SFSymbolUtils テスト
 
+    @Test func symbolConfigurationFailurePreservesTheOriginalIcon() {
+        final class UnsupportedIcon: NSImage {
+            override func withSymbolConfiguration(_ configuration: NSImage.SymbolConfiguration) -> NSImage? { nil }
+        }
+        let image = UnsupportedIcon(size: CGSize(width: 16, height: 16))
+        let icon = SFSymbolUtils.configuredIcon(image, pointSize: 20, weight: .medium, color: .red)
+        #expect(icon === image)
+    }
+
     /// 有効なSF Symbol名でnon-nilが返されることを検証
     @Test func sfSymbolUtils_ValidSymbolReturnsImage() {
         let image = SFSymbolUtils.icon("photo")

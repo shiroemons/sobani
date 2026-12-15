@@ -429,20 +429,13 @@ private final class ModeButtonView: NSButton {
     }
 
     private func drawIcon(at center: CGPoint) {
-        let iconColor: NSColor = isSelected ? .labelColor : .secondaryLabelColor
-        let icon: NSImage
-        if let cached = cachedIcon {
-            icon = cached
-        } else {
-            guard let baseImage = NSImage(
-                systemSymbolName: symbolName, accessibilityDescription: nil) else { return }
-            let colorConfig = NSImage.SymbolConfiguration(paletteColors: [iconColor])
-            let sizeConfig = NSImage.SymbolConfiguration(
-                pointSize: Self.iconPointSize, weight: .medium)
-            let config = sizeConfig.applying(colorConfig)
-            icon = baseImage.withSymbolConfiguration(config) ?? baseImage
-            cachedIcon = icon
+        if cachedIcon == nil {
+            cachedIcon = SFSymbolUtils.icon(
+                symbolName, pointSize: Self.iconPointSize, weight: .medium,
+                color: isSelected ? .labelColor : .secondaryLabelColor
+            )
         }
+        guard let icon = cachedIcon else { return }
         let imageSize = icon.size
         let imageRect = NSRect(
             x: center.x - imageSize.width / 2,

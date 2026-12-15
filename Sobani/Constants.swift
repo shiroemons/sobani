@@ -368,11 +368,19 @@ enum SFSymbolUtils {
     static func icon(
         _ name: String,
         pointSize: CGFloat = AppConstants.menuIconPointSize,
-        weight: NSFont.Weight = .regular
+        weight: NSFont.Weight = .regular,
+        color: NSColor? = nil
     ) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        return configuredIcon(image, pointSize: pointSize, weight: weight, color: color)
+    }
+
+    static func configuredIcon(_ image: NSImage, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor?) -> NSImage {
+        var config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        if let color {
+            config = config.applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        }
+        return image.withSymbolConfiguration(config) ?? image
     }
 }
 
