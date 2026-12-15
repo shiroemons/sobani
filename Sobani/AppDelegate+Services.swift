@@ -47,7 +47,7 @@ extension AppDelegate {
     }
     // swiftlint:enable legacy_objc_type
 
-    func registerServiceImages(_ urls: [URL]?, in manager: ImageManager = .shared) -> String? {
+    func registerServiceImages(_ urls: [URL]?) -> String? {
         let result = Self.extractImageURLsFromService(urls)
         guard let imageURLs = result.imageURLs else { return result.errorMessage }
         if result.skippedCount > 0 {
@@ -56,7 +56,7 @@ extension AppDelegate {
             )
         }
         NSApp.activate()
-        let failedNames = registerImages(at: imageURLs, in: manager)
+        let failedNames = registerImages(at: imageURLs, in: imageManager)
         if failedNames.count == imageURLs.count { return L("service.error.registration_failed") }
         ImageFileDialog.showLoadFailedAlert(fileNames: failedNames, using: presentAlert)
         return nil

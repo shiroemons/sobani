@@ -111,7 +111,43 @@ struct AppDelegateServicesTests {
 }
 
 extension WindowSessionTests {
+    @Test func serviceAndNewWindowMenuUseTheSameImageLibrary() throws {
+        session.imageManager = images
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let source = directory.appendingPathComponent("service.png")
+        try createTestPNGData().write(to: source)
+        board.declareTypes([.fileURL], owner: nil)
+        try #require(board.setString(source.absoluteString, forType: .fileURL))
+        session.openImageInSobani(board, userData: nil, error: nil)
+        #expect(session.zOrderedWindows.map(\.displayName) == ["service.png"])
+        #expect(images.registeredImageNames() == ["service.png"])
+
+        let menu = NSMenu()
+        let add = session.buildNewWindowMenuItem()
+        menu.addItem(add)
+        let submenu = try #require(add.submenu)
+        session.menuNeedsUpdate(submenu)
+        let item = try #require(submenu.items.first { $0.representedObject as? String == "service.png" })
+        submenu.performActionForItem(at: submenu.index(of: item))
+        #expect(session.zOrderedWindows.map(\.displayName) == ["service.png", "service.png"])
+        #expect(session.zOrderedWindows.allSatisfy { $0.imageManager === images })
+        #expect(images.registeredImageNames() == ["service.png"])
+    }
+
+    @Test func serviceDoesNotRegisterFilesBeyondTheLimitWhenEarlierImagesFail() throws {
+        session.imageManager = images
+        let skipped = directory.appendingPathComponent("skipped.png")
+        try createTestPNGData().write(to: skipped)
+        let missing = (0..<AppConstants.maxServiceImageCount).map { directory.appendingPathComponent("missing-\($0).png") }
+        let result = session.registerServiceImages(missing + [skipped])
+        #expect(result == L("service.error.registration_failed"))
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(session.zOrderedWindows.isEmpty)
+    }
+
     @Test func serviceReportsFailuresWithoutOpeningExtraWindows() throws {
+        session.imageManager = images
         let source = directory.appendingPathComponent("valid.png")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try createTestPNGData().write(to: source)
@@ -121,10 +157,10 @@ extension WindowSessionTests {
             warnings.append(alert.informativeText)
             return .alertFirstButtonReturn
         }
-        #expect(session.registerServiceImages([missing], in: images) == L("service.error.registration_failed"))
+        #expect(session.registerServiceImages([missing]) == L("service.error.registration_failed"))
         #expect(warnings.isEmpty)
         #expect(session.zOrderedWindows.isEmpty)
-        #expect(session.registerServiceImages([source, missing], in: images) == nil)
+        #expect(session.registerServiceImages([source, missing]) == nil)
         #expect(session.zOrderedWindows.map(\.displayName) == ["valid.png"])
         #expect(warnings.count == 1)
         #expect(warnings.first?.hasPrefix("missing.png\n\n") == true)

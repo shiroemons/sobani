@@ -31,10 +31,11 @@ extension AppDelegate {
         }
     }
 
-    func updateStatusSubmenu(
-        _ menu: NSMenu,
-        imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
-    ) {
+    func updateStatusSubmenu(_ menu: NSMenu) {
+        updateStatusSubmenu(menu, imageNames: imageManager.registeredImageNames)
+    }
+
+    func updateStatusSubmenu(_ menu: NSMenu, imageNames: () -> [String]) {
         // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
         guard let supermenu = menu.supermenu else { return }
         let parentIndex = supermenu.indexOfItem(withSubmenu: menu)

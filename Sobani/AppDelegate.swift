@@ -210,11 +210,11 @@ extension AppDelegate {
         toggleWindows(windowsOnCurrentScreen())
     }
 
-    @objc func addNewWindowFromMenu() { createNewWindow() }
+    @objc func addNewWindowFromMenu() { createNewWindow(in: imageManager) }
 
     @objc func addNewWindowWithImageFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        createNewWindow(imageName: name)
+        createNewWindow(imageName: name, in: imageManager)
     }
 
     /// zOrderedWindowsの順序をNSWindowに反映する（最背面から順に重ねる）
@@ -331,7 +331,7 @@ extension AppDelegate {
         return true
     }
 
-    private func createNewWindow(registeringImageAt url: URL, in manager: ImageManager = .shared) {
+    private func createNewWindow(registeringImageAt url: URL, in manager: ImageManager) {
         let failed = registerImages(at: [url], in: manager)
         ImageFileDialog.showLoadFailedAlert(fileNames: failed, using: presentAlert)
     }
@@ -363,7 +363,7 @@ extension AppDelegate {
 
     @objc func addNewWindowWithNewImageFromMenu() {
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
-        if let url = selectImageFile(panel) { createNewWindow(registeringImageAt: url) }
+        if let url = selectImageFile(panel) { createNewWindow(registeringImageAt: url, in: imageManager) }
     }
 }
 
