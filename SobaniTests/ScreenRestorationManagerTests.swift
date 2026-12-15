@@ -453,14 +453,25 @@ extension ScreenRestorationManagerTests {
         // 古いフォーマット（screenFrame フィールドなし）のJSONを読み込めることを確認。
         // 旧フォーマットにある adjustedOriginX / adjustedOriginY は現在使わないため無視される
         let createdAt = Date().timeIntervalSinceReferenceDate
-        // swiftlint:disable:next line_length
-        let oldFormatJSON = "[{\"windowId\":1,\"originalState\":{\"imageName\":\"テスト\",\"originX\":100,\"originY\":200,\"width\":300,\"height\":400,\"isFlippedHorizontally\":false,\"windowId\":1},\"displayID\":42,\"adjustedOriginX\":50,\"adjustedOriginY\":60,\"createdAt\":\(createdAt)}]"
+        let oldFormatJSON = """
+        [{
+          "windowId": 1,
+          "originalState": {
+            "imageName": "テスト", "originX": 100, "originY": 200,
+            "width": 300, "height": 400, "isFlippedHorizontally": false, "windowId": 1
+          },
+          "displayID": 42, "adjustedOriginX": 50, "adjustedOriginY": 60, "createdAt": \(createdAt)
+        }]
+        """
         let url = try #require(ioManager.pendingFileURL)
         try Data(oldFormatJSON.utf8).write(to: url, options: .atomic)
         let loader = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
         loader.loadPending()
-        #expect(loader.pendingRestorations.count == 1)
-        #expect(loader.pendingRestorations[0].preSleepScreenFrame == nil)
+        try #require(loader.pendingRestorations.count == 1)
+        let restored = try #require(loader.pendingRestorations.first)
+        #expect(restored.preSleepScreenFrame == nil)
+        #expect(restored.originalState.originX == 100)
+        #expect(restored.originalState.originY == 200)
     }
 
     /// suspendExpiry中はスリープ経過でpurgeExpiredが誤破棄しないことを検証
