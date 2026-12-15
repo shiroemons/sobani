@@ -92,18 +92,20 @@ struct ManagementPanelView: View {
     @ViewBuilder
     private var detailContent: some View {
         switch viewModel.selectedTab {
-        case .images:
+        case .images, .none:
             WindowManagementView(viewModel: viewModel)
         case .layouts:
             LayoutPresetsView(viewModel: viewModel)
         case .registeredImages:
-            RegisteredImagesView(viewModel: viewModel)
+            if viewModel.isPanelVisible {
+                RegisteredImagesView(viewModel: viewModel)
+            }
         case .logs:
             PositionLogView(viewModel: viewModel)
         case .settings:
-            SettingsView(viewModel: viewModel)
-        case .none:
-            WindowManagementView(viewModel: viewModel)
+            if viewModel.isPanelVisible {
+                SettingsView(viewModel: viewModel)
+            }
         }
     }
 }

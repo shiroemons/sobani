@@ -258,20 +258,25 @@ import Testing
         let service = MockLoginItemService(mockStatus: status)
         let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
         let model = ManagementPanelViewModel(appDelegate: delegate)
-        let host = NSHostingController(rootView: SettingsView(
-            viewModel: model,
-            languageManager: language
-        ))
+        model.setPanelVisible(true)
+        let view = SettingsView(viewModel: model, languageManager: language)
+        #expect(service.statusReadCount == 0)
+        let host = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: host)
         model.presentingWindow = panel
         defer { panel.orderOut(nil) }
         panel.orderFront(nil)
         host.view.layoutSubtreeIfNeeded()
         let reads = service.statusReadCount
+        #expect(reads > 0)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: NSPanel())
         #expect(service.statusReadCount == reads)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
         #expect(service.statusReadCount > reads)
+        model.setPanelVisible(false)
+        let hiddenReads = service.statusReadCount
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(service.statusReadCount == hiddenReads)
         #expect(!service.registerCalled)
         #expect(!service.unregisterCalled)
         #expect(language.currentLanguage == .english)

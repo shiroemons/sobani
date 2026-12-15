@@ -7,7 +7,8 @@ struct SettingsView: View {
     private let appVersion = AppConstants.appVersion
     private let loginManager: LaunchAtLoginManager
     private let languageManager: LanguageManager
-    @State private var loginStatus: SMAppService.Status
+    // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
+    @State private var loginStatus: SMAppService.Status = .notRegistered
     @State private var isSnapEnabled = SnapSettings.isEnabled
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
@@ -22,10 +23,8 @@ struct SettingsView: View {
         languageManager: LanguageManager = .shared
     ) {
         self.viewModel = viewModel
-        let loginManager = viewModel.appDelegate?.loginManager ?? .shared
-        self.loginManager = loginManager
+        self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
         self.languageManager = languageManager
-        _loginStatus = State(initialValue: loginManager.status)
         _currentLanguage = State(initialValue: languageManager.currentLanguage)
     }
 
@@ -65,6 +64,7 @@ struct SettingsView: View {
     }
 
     private func syncSettingsFromStorage() {
+        guard viewModel.isPanelVisible else { return }
         loginStatus = loginManager.status
         syncPreferences()
     }
