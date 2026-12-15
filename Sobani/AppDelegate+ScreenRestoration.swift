@@ -44,9 +44,9 @@ extension AppDelegate {
     }
 
     func teardownScreenRestorationObservers() {
-        screenChangeDebounceTimer?.invalidate()
-        screenChangeDebounceTimer = nil
+        screenChangeDebouncer.cancel()
         snapshotDebouncer.cancel()
+        pendingSnapshotTriggers.removeAll()
         NotificationCenter.default.removeObserver(
             self,
             name: NSApplication.didChangeScreenParametersNotification,
@@ -130,17 +130,10 @@ extension AppDelegate {
         } else {
             // 通常時 → ペンディング復元を試行（1秒デバウンス）。
             // 起動直後はディスプレイ認識遅延・プライマリ入れ替わりに追従してアンカー位置を再適用する
-            let interval = AppConstants.screenChangeDebounceInterval
-            screenChangeDebounceTimer?.invalidate()
-            screenChangeDebounceTimer = Timer.scheduledTimer(
-                withTimeInterval: interval,
-                repeats: false
-            ) { @Sendable [weak self] _ in
-                MainActor.assumeIsolated {
-                    let screens = ScreenInfo.current()
-                    self?.attemptLaunchRestoration(screens: screens)
-                    self?.attemptPendingRestorations(screens: screens)
-                }
+            screenChangeDebouncer.schedule { [weak self] in
+                let screens = ScreenInfo.current()
+                self?.attemptLaunchRestoration(screens: screens)
+                self?.attemptPendingRestorations(screens: screens)
             }
         }
     }
@@ -151,7 +144,7 @@ extension AppDelegate {
 
     func prepareForSleep(screens: [ScreenInfo]) {
         // Wake 復元中のタイマーをキャンセル
-        screenChangeDebounceTimer?.invalidate()
+        screenChangeDebouncer.cancel()
         // スリープしている時間はペンディングの期限に含めない（復帰時に resumeExpiry）
         screenRestorationManager.suspendExpiry()
 
@@ -233,6 +226,7 @@ extension AppDelegate {
     /// 最後にスナップショットも更新されるため、スリープ前の古いスナップショットで次の画面構成変更時に
     /// wake モードが再開されることはない。
     private func finishWakeRestoration(screens: [ScreenInfo]) {
+        screenChangeDebouncer.cancel()
         wakeContext.clear()
         // 画面切断時にスナップショットからの復元が優先された間の構成変更も反映する。
         if launchContext.isActive, launchRestoreTimer?.isValid != true {
@@ -340,14 +334,8 @@ extension AppDelegate {
     }
 
     private func scheduleWakeRetry(interval: TimeInterval) {
-        screenChangeDebounceTimer?.invalidate()
-        screenChangeDebounceTimer = Timer.scheduledTimer(
-            withTimeInterval: interval,
-            repeats: false
-        ) { @Sendable [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.attemptWakeRestoration()
-            }
+        screenChangeDebouncer.schedule(after: interval) { [weak self] in
+            self?.attemptWakeRestoration()
         }
     }
 
@@ -445,14 +433,15 @@ extension AppDelegate {
         if let raw = notification.userInfo?[AppConstants.notificationTriggerKey] as? String,
            let trigger = AppConstants.SnapshotTrigger(rawValue: raw) {
             guard trigger != .editing else { return }
-            pendingSnapshotTriggers.insert(trigger)
             if Self.userGeometryTriggers.contains(trigger), let imageWindow = notification.object as? ImageWindow {
+                guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
                 releaseAutomaticRestoration(windowId: imageWindow.windowId)
                 // 間引き中に切断されても、ユーザーが最後に置いた位置を使えるようにする。
                 if !wakeContext.isRestoring {
                     screenSnapshot.capture(imageWindow, screens: ScreenInfo.current())
                 }
             }
+            pendingSnapshotTriggers.insert(trigger)
         }
         schedulePersist()
         snapshotDebouncer.schedule { [weak self] in
@@ -467,6 +456,7 @@ extension AppDelegate {
         releaseLaunchRestoration(windowId: windowId)
         // 最後の窓を外しても、別の窓の保留や起動追従が残る間は復帰タイマーを維持する。
         if wakeContext.isActive, wakeContext.states.isEmpty, !screenRestorationManager.hasPending, !launchContext.isActive {
+            screenChangeDebouncer.cancel()
             wakeContext.clear()
         }
         if !wakeContext.isRestoring, launchContext.isActive, launchRestoreTimer?.isValid == false {
@@ -477,6 +467,7 @@ extension AppDelegate {
     /// 現在のウィンドウ位置をスナップショットに保存する。
     /// ディスプレイ切断時（willSleep なし）の復元に使用される。
     func updateScreenSnapshot(screens: [ScreenInfo] = ScreenInfo.current()) {
+        snapshotDebouncer.cancel()
         guard !wakeContext.isRestoring else {
             pendingSnapshotTriggers.removeAll()
             return
@@ -510,8 +501,7 @@ extension AppDelegate {
 
     /// ウィンドウの全面置換（レイアウト適用・全ウィンドウ終了）時に進行中の Wake 復元を打ち切る。
     func cancelWakeRestoration() {
-        screenChangeDebounceTimer?.invalidate()
-        screenChangeDebounceTimer = nil
+        screenChangeDebouncer.cancel()
         wakeContext.clear()
         screenSnapshot.clear()
     }

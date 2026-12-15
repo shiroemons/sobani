@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let stateManager: WindowStateManager
     let screenRestorationManager: ScreenRestorationManager
     let positionLogger: PositionLogger
-    var screenChangeDebounceTimer: Timer?
+    // ドラッグやメニュー操作の途中では自動再配置しない。
+    let screenChangeDebouncer = Debouncer(delay: AppConstants.screenChangeDebounceInterval, mode: .default)
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
     private static let snapshotDebounceInterval: TimeInterval = 0.3
     let snapshotDebouncer = Debouncer(delay: AppDelegate.snapshotDebounceInterval)

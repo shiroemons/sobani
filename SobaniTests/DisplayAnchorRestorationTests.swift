@@ -3,6 +3,94 @@ import Foundation
 import Testing
 @testable import Sobani
 
+extension WindowSessionTests {
+    @Test func wakeRetriesRestoreDriftAndCancelRedundantSnapshots() throws {
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        session.startWindowMonitoring()
+        let origin = window.window.frame.origin
+        session.handleScreenChange()
+        session.handleWillSleep()
+        #expect(!session.screenChangeDebouncer.isPending)
+        window.window.setFrameOrigin(CGPoint(x: origin.x + 200, y: origin.y))
+        session.handleDidWake()
+        window.toggleFlip()
+        #expect(session.snapshotDebouncer.isPending)
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            session.screenChangeDebouncer.flush()
+        }
+        #expect(window.window.frame.origin == origin)
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.screenChangeDebouncer.isPending)
+        #expect(!session.snapshotDebouncer.isPending)
+        let events = session.positionLogger.loadEntries().map(\.event)
+        #expect(events.contains("sleep.enter"))
+        #expect(events.contains("sleep.wake"))
+        #expect(events.contains("wake.detect"))
+        #expect(events.filter { $0 == "wake.restore" }.count == AppConstants.wakeRetryCountThreshold + 1)
+    }
+
+    @Test func onlyCurrentWindowCanStopWakeRetries() throws {
+        session.restoreWindows([state()], images: images)
+        let previous = try #require(session.zOrderedWindows.first)
+        previous.dismiss()
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        session.startWindowMonitoring()
+        session.handleWillSleep()
+        session.handleDidWake()
+        previous.notifyStateDidChange(.position)
+        #expect(session.wakeContext.isRestoring)
+        #expect(!session.persistDebouncer.isPending)
+        window.setPositionAndSize(origin: CGPoint(x: 300, y: 200), size: state().frame.size)
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.screenChangeDebouncer.isPending)
+        #expect(session.screenSnapshot.windowOrigins[1] == window.window.frame.origin)
+        session.handleScreenChange()
+        session.screenChangeDebouncer.flush()
+        #expect(!session.snapshotDebouncer.isPending)
+        #expect(window.imageFrameInScreen.origin == CGPoint(x: 300, y: 200))
+    }
+
+    @Test(arguments: [true, false])
+    func reconnectAfterLongSleepRestoresPendingWindow(withSnapshot: Bool) throws {
+        let main = ScreenInfo(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), displayID: 1, isMain: true)
+        let external = ScreenInfo(
+            frame: NSRect(x: -1200, y: 0, width: 1200, height: 900), displayID: 2, isMain: false, displayUUID: "external"
+        )
+        let queue = session.screenRestorationManager
+        let start = Date()
+        queue.currentDate = { start }
+        session.restoreWindows([state(x: -900)], screens: [main, external], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        if withSnapshot {
+            session.updateScreenSnapshot(screens: [main, external])
+            session.processScreenChange(screens: [main])
+            for _ in 0..<AppConstants.wakeRetryMaxAttempts {
+                session.attemptWakeRestoration(screens: [main])
+            }
+        } else {
+            session.attemptPendingRestorations(screens: [main])
+        }
+        #expect(!session.screenChangeDebouncer.isPending)
+        #expect(queue.pendingRestorations.first?.originalState.originX == -900)
+        #expect(main.frame.intersects(window.window.frame))
+        session.prepareForSleep(screens: [main])
+        queue.currentDate = { start.addingTimeInterval(86_400) }
+        session.handleDidWake()
+        let returned = ScreenInfo(
+            frame: external.frame.offsetBy(dx: withSnapshot ? 2400 : 0, dy: 0),
+            displayID: 3, isMain: false, displayUUID: "external"
+        )
+        session.attemptWakeRestoration(screens: [main, returned])
+        #expect(!queue.hasPending)
+        #expect(window.imageFrameInScreen.origin == CGPoint(x: returned.frame.minX + 300, y: 100))
+        let events = session.positionLogger.loadEntries().map(\.event)
+        #expect(events.contains(withSnapshot ? "pending.add" : "pending.phase0"))
+        #expect(events.contains(withSnapshot ? "pending.phase2.anchor" : "pending.phase2"))
+    }
+}
+
 /// 再起動後にウィンドウ位置がずれる問題（ディスプレイアンカー復元・常時保存・終了理由判定）の回帰テスト
 @Suite @MainActor struct DisplayAnchorRestorationTests {
     private static let tol = AppConstants.floatingPointTolerance

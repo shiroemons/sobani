@@ -6,11 +6,13 @@ import Foundation
 @MainActor
 final class Debouncer {
     private let delay: TimeInterval
+    private let mode: RunLoop.Mode
     private var timer: Timer?
     private var action: (() -> Void)?
 
-    init(delay: TimeInterval) {
+    init(delay: TimeInterval, mode: RunLoop.Mode = .common) {
         self.delay = delay
+        self.mode = mode
     }
 
     /// 実行待ちの処理があるか
@@ -31,7 +33,7 @@ final class Debouncer {
             }
         }
         self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: mode)
     }
 
     /// 実行待ちの処理があれば今すぐ実行する

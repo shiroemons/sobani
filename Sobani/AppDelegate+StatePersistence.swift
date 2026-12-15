@@ -313,7 +313,6 @@ extension AppDelegate {
         if !launchContext.isActive {
             // 手動移動の直後に画面外判定をすると、解除したばかりのウィンドウが再び退避される。
             cancelLaunchRestoration()
-            updateScreenSnapshot()
         }
     }
 
