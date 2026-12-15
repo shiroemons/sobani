@@ -36,6 +36,24 @@ import Testing
 }
 
 @Suite @MainActor struct ManagementPanelControllerTests {
+    @Test func menuAndShortcutToggleTheSamePanel() throws {
+        let delegate = AppDelegate()
+        let menu = NSMenu()
+        delegate.updateStatusMenu(menu)
+        let item = try #require(menu.item(withMenuTag: .managementPanel))
+        menu.performActionForItem(at: menu.index(of: item))
+        let panel = try #require(NSApp.windows.first { window in
+            let host = window.contentViewController as? NSHostingController<ManagementPanelView>
+            return host?.rootView.viewModel.appDelegate === delegate
+        })
+        defer { panel.performClose(nil) }
+        #expect(panel.isVisible)
+        delegate.performKeyboardAction(.toggleManagement)
+        #expect(!panel.isVisible)
+        menu.performActionForItem(at: menu.index(of: item))
+        #expect(panel.isVisible)
+    }
+
     @Test func closingAndReopeningReusesPanelAndSelectedTab() throws {
         let delegate = AppDelegate()
         let controller = ManagementPanelController(appDelegate: delegate)
