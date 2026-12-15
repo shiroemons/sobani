@@ -382,9 +382,10 @@ extension AppDelegate {
     private func restorePendingWindows(screens: [ScreenInfo]) {
         let matches = screenRestorationManager.restorableEntries(screens: screens)
         guard !matches.isEmpty else { return }
-        let windows = Dictionary(zOrderedWindows.lazy.map { ($0.windowId, $0) }, uniquingKeysWith: { first, _ in first })
-        for (entry, screen) in matches {
-            guard let imageWindow = windows[entry.windowId] else { continue }
+        // 全ウィンドウの索引は作らず、旧データの重複 ID は先頭の復元先だけを一度適用する。
+        var pending = Dictionary(matches.lazy.map { ($0.entry.windowId, $0) }, uniquingKeysWith: { first, _ in first })
+        for imageWindow in zOrderedWindows {
+            guard let (entry, screen) = pending.removeValue(forKey: imageWindow.windowId) else { continue }
             let state = entry.originalState.forDisplayedImage(named: imageWindow.displayName)
             let restored = state.restoredImageOrigin(
                 from: state.displayAnchor?.screenFrame ?? entry.preSleepScreenFrame, to: screen, screens: screens

@@ -348,6 +348,22 @@ import Testing
 }
 
 extension WindowSessionTests {
+    @Test func duplicatePendingEntriesRestoreTheFirstPositionOnly() throws {
+        let screen = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1200, height: 900), displayID: 1, isMain: true)
+        session.restoreWindows([state()], screens: [screen], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let manager = session.screenRestorationManager
+        let file = try #require(manager.pendingFileURL)
+        let entries = [250, 500].map { x in
+            PendingRestoration(windowId: 1, originalState: state(x: CGFloat(x)), displayID: 1, createdAt: Date())
+        }
+        try JSONEncoder().encode(entries).write(to: file, options: .atomic)
+        manager.loadPending()
+        session.attemptPendingRestorations(screens: [screen])
+        #expect(window.imageFrameInScreen.origin == entries[0].originalState.frame.origin)
+        #expect(!manager.hasPending)
+    }
+
     @Test func unnamedScreensKeepSeparateFramesAcrossWake() throws {
         let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
         let left = ScreenInfo(frame: frame, displayID: nil, isMain: true)
@@ -466,6 +482,34 @@ extension WindowSessionTests {
 }
 
 extension ScreenRestorationManagerTests {
+    @Test func unavailablePendingDirectoryPreservesSuppliedStates() throws {
+        let file = tempDirectory.appendingPathComponent("occupied")
+        try Data().write(to: file)
+        let unavailable = ScreenRestorationManager(baseDirectory: file)
+        #expect(unavailable.loadPending().isEmpty)
+        let states = [makeState()]
+        #expect(unavailable.loadPending(matching: states) == states)
+        #expect(!unavailable.savePending())
+    }
+
+    @Test func duplicateFallbackPositionsKeepTheFirstOrigin() throws {
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 250), makeState(originX: 500)])
+        let pending = try #require(manager.pendingRestorations.first)
+        #expect(pending.fallbackOrigin == CGPoint(x: 250, y: 200))
+    }
+
+    @Test func expiredLegacyEntriesWithoutFallbackUseTheVisibleAreaOnce() throws {
+        let file = try #require(manager.pendingFileURL)
+        let state = makeState(originX: 3200)
+        let entry = PendingRestoration(windowId: 1, originalState: state, displayID: 42, createdAt: .distantPast)
+        try JSONEncoder().encode([entry, entry]).write(to: file, options: .atomic)
+        let result = manager.loadPending(matching: [state], screens: Self.singleScreen)
+        try #require(result.count == 1)
+        #expect(Self.singleScreen[0].frame.contains(result[0].frame))
+        #expect(!manager.hasPending)
+    }
+
     /// 空キューの保存で既存の保留情報が空配列に置き換わることを検証
     @Test func saveEmptyQueueProducesEmptyFile() throws {
         let url = try #require(ioManager.pendingFileURL)
