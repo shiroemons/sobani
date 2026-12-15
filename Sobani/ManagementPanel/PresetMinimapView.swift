@@ -20,14 +20,15 @@ struct PresetMinimapView: View {
     @State private var screenFrames: [CGRect] = []
     @State private var totalBounds: CGRect = .null
     @State private var drag: MinimapLayout.Drag?
-    @GestureState private var gestureActive = false
+    @GestureState private var gestureWindowID: Int?
 
     var body: some View {
         minimapCanvas
             .onAppear { updateScreenInfo() }
             .onDisappear { finishDrag() }
-            .onChange(of: gestureActive) { _, active in
-                if !active { finishDrag() }
+            .onChange(of: gestureWindowID) { previous, current in
+                // 置き換え前のウィンドウに届いたキャンセルで、新しいドラッグを確定しない。
+                if current == nil, drag?.windowId == previous { finishDrag() }
             }
             .onChange(of: isDragEnabled) { _, enabled in
                 if !enabled { finishDrag() }
@@ -138,7 +139,7 @@ struct PresetMinimapView: View {
                     minimumDistance: AppConstants.minimapDragMinimumDistance,
                     coordinateSpace: .global
                 )
-                .updating($gestureActive) { _, active, _ in active = true }
+                .updating($gestureWindowID) { _, id, _ in id = state.windowId }
                 .onChanged { value in
                     guard canDrag else { return }
                     var current = drag ?? MinimapLayout.Drag(window: state, layout: layout)
