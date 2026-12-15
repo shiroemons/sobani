@@ -178,6 +178,32 @@ struct ImagePreviewPanelTests {
 
     // MARK: - fallbackPosition Tests
 
+    @Test @MainActor func menuDisplaySuppliesScaleAndPositionWhenPointerIsOutsideDisplays() throws {
+        let screen = try #require(NSScreen.screens.first)
+        let frame = screen.visibleFrame
+        let pointer = NSPoint(x: screen.frame.maxX + 100, y: frame.midY)
+        let menu = frame.midX...(frame.midX + 30)
+        let placement = ImagePreviewPanel.Placement(mouseLocation: pointer, menuX: menu, screens: [screen], main: nil)
+        #expect(placement.screen === screen)
+        #expect(placement.maxPixels == AppConstants.previewMaxDimension * screen.backingScaleFactor)
+        let size = NSSize(width: 80, height: 80)
+        #expect(frame.contains(NSRect(origin: placement.origin(for: size), size: size)))
+        let fallback = ImagePreviewPanel.Placement(mouseLocation: pointer, menuX: nil, screens: [])
+        let main = try #require(NSScreen.main)
+        #expect(fallback.screen === main)
+        #expect(main.visibleFrame.contains(NSRect(origin: fallback.origin(for: size), size: size)))
+    }
+
+    @Test @MainActor func disconnectedDisplayAndInvalidPointerNeverProduceANonfiniteOrigin() {
+        let menus: [ClosedRange<CGFloat>?] = [0...40, nil]
+        for bounds in menus {
+            let point = NSPoint(x: 0, y: CGFloat.nan)
+            let placement = ImagePreviewPanel.Placement(mouseLocation: point, menuX: bounds, screens: [], main: nil)
+            #expect(placement.maxPixels == AppConstants.previewMaxDimension * 2)
+            #expect(placement.origin(for: NSSize(width: 80, height: 80)) == .zero)
+        }
+    }
+
     @Test func invalidCoordinatesDoNotEnterMenuBounds() {
         let frame = NSRect(x: -800, y: -510, width: 800, height: 500)
         let invalid = NSRect(x: CGFloat.nan, y: 0, width: 200, height: 100)

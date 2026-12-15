@@ -40,7 +40,7 @@ final class ImagePreviewPanel {
     }
 
     /// 表示中のメニューの横（入らなければ反対側）に画像のプレビューを出す。
-    private func show(image: NSImage, mouseLocation: NSPoint, mouseScreen: NSScreen?) {
+    private func show(image: NSImage, placement: Placement) {
         let (panelSize, imageFrame) = Self.calculatePanelFrames(imageSize: image.size)
 
         NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -49,10 +49,8 @@ final class ImagePreviewPanel {
         imageView.image = image
         imageView.frame = imageFrame
 
-        let panelOrigin = calculatePosition(panelSize: panelSize, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
-
         panel.setFrame(
-            NSRect(origin: panelOrigin, size: panelSize),
+            NSRect(origin: placement.origin(for: panelSize), size: panelSize),
             display: true
         )
         panel.orderFront(nil)
@@ -89,6 +87,7 @@ final class ImagePreviewPanel {
         menuX: ClosedRange<CGFloat>, mouseY: CGFloat, panelSize: NSSize, visibleFrame: NSRect?,
         gap: CGFloat = AppConstants.previewGap
     ) -> NSPoint {
+        guard mouseY.isFinite else { return visibleFrame?.origin ?? .zero }
         var origin = NSPoint(x: menuX.upperBound + gap, y: mouseY - panelSize.height / 2)
         guard let visibleFrame else { return origin }
         if origin.x + panelSize.width > visibleFrame.maxX {
@@ -146,27 +145,40 @@ final class ImagePreviewPanel {
         return bounds.minX...bounds.maxX
     }
 
-    // MARK: - Private
+    // サムネイルの解像度とパネルの位置を同じ画面から決める。
+    @MainActor struct Placement {
+        let mouseLocation: NSPoint
+        let menuX: ClosedRange<CGFloat>?
+        let screen: NSScreen?
 
-    private func calculatePosition(panelSize: NSSize, mouseLocation: NSPoint, mouseScreen: NSScreen?) -> NSPoint {
-        let visibleWindows = NSApp.windows.lazy.filter { [panel] in $0 !== panel && $0.isVisible }
-        guard let bounds = Self.menuWindowBounds(
-            frames: visibleWindows.map { (frame: $0.frame, level: $0.level.rawValue) },
-            menuLevel: Self.menuLevel
-        ) else {
-            return Self.fallbackPosition(
-                mouseLocation: mouseLocation, panelSize: panelSize,
-                visibleFrame: (mouseScreen ?? NSScreen.main)?.visibleFrame
-            )
+        init(
+            mouseLocation: NSPoint, menuX: ClosedRange<CGFloat>?,
+            screens: [NSScreen] = NSScreen.screens, main: @autoclosure () -> NSScreen? = NSScreen.main
+        ) {
+            self.mouseLocation = mouseLocation
+            self.menuX = menuX
+            screen = NSScreen.screen(containingPoint: mouseLocation, in: screens)
+                ?? menuX.flatMap { NSScreen.screen(containingPoint: NSPoint(x: $0.lowerBound, y: mouseLocation.y), in: screens) }
+                ?? main()
         }
 
-        let screen = mouseScreen
-            ?? NSScreen.screen(containingPoint: NSPoint(x: bounds.lowerBound, y: mouseLocation.y))
-            ?? NSScreen.main
+        var maxPixels: CGFloat { AppConstants.previewMaxDimension * (screen?.backingScaleFactor ?? 2) }
 
-        return Self.calculatePanelPosition(
-            menuX: bounds, mouseY: mouseLocation.y, panelSize: panelSize, visibleFrame: screen?.visibleFrame
+        func origin(for size: NSSize) -> NSPoint {
+            guard let menuX else {
+                return fallbackPosition(mouseLocation: mouseLocation, panelSize: size, visibleFrame: screen?.visibleFrame)
+            }
+            return calculatePanelPosition(menuX: menuX, mouseY: mouseLocation.y, panelSize: size, visibleFrame: screen?.visibleFrame)
+        }
+    }
+
+    private func currentPlacement() -> Placement {
+        let visibleWindows = NSApp.windows.lazy.filter { [panel] in $0 !== panel && $0.isVisible }
+        let bounds = Self.menuWindowBounds(
+            frames: visibleWindows.map { (frame: $0.frame, level: $0.level.rawValue) },
+            menuLevel: Self.menuLevel
         )
+        return Placement(mouseLocation: NSEvent.mouseLocation, menuX: bounds)
     }
 }
 
@@ -196,16 +208,15 @@ extension ImagePreviewPanel {
             return
         }
 
-        let mouseLocation = NSEvent.mouseLocation
-        let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
-        let maxPixels = AppConstants.previewMaxDimension * ((mouseScreen ?? NSScreen.main)?.backingScaleFactor ?? 2)
+        let placement = currentPlacement()
+        let maxPixels = placement.maxPixels
         let image = if let name {
             manager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixels)
         } else {
             CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixels, in: manager)
         }
         if let image {
-            show(image: image, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
+            show(image: image, placement: placement)
         } else {
             hide()
         }
