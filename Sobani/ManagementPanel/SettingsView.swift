@@ -167,7 +167,8 @@ struct SettingsView: View {
     private var hotkeySection: some View {
         Section(L("management.hotkey_section")) {
             Toggle(L("management.hotkey_enabled"), isOn: Binding(
-                get: { hotkeys.isEnabled }, set: hotkeys.setEnabled
+                get: { hotkeys.isEnabled },
+                set: { hotkeys.setEnabled($0) }
             ))
 
             if hotkeys.isEnabled {
