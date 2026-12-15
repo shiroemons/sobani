@@ -3,6 +3,24 @@ import SwiftUI
 import Testing
 @testable import Sobani
 
+private final class AcceptedOpenPanel: NSOpenPanel {
+    var selected: [URL] = []
+    override var urls: [URL] { selected }
+
+    override func beginSheetModal(for window: NSWindow, completionHandler handler: @escaping (NSApplication.ModalResponse) -> Void) {
+        Task { @MainActor in handler(.OK) }
+    }
+}
+
+private final class AcceptedSavePanel: NSSavePanel {
+    var destination: URL?
+    override var url: URL? { destination }
+
+    override func beginSheetModal(for window: NSWindow, completionHandler handler: @escaping (NSApplication.ModalResponse) -> Void) {
+        Task { @MainActor in handler(.OK) }
+    }
+}
+
 extension WindowSessionTests {
     @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
@@ -61,6 +79,29 @@ extension WindowSessionTests {
         try host.send(.leftMouseUp, offset: offset)
         try await host.waitForLayout { model.registeredImageNames == ["new.png"] }
         #expect(session.zOrderedWindows.map(\.displayName) == (createWindow ? ["new.png"] : []))
+    }
+
+    @Test func acceptedSheetsReturnAllSelectedFilesOrOneDestination() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.setPanelVisible(true)
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let open = AcceptedOpenPanel()
+        open.selected = ["first.png", "second.png"].map { directory.appendingPathComponent($0) }
+        let selected = await model.runDialog(open)
+        #expect(selected == open.selected)
+        let save = AcceptedSavePanel()
+        let destination = directory.appendingPathComponent("export.json")
+        save.destination = destination
+        let saved = await model.runDialog(save)
+        #expect(saved == [destination])
+        save.destination = nil
+        let missing = await model.runDialog(save)
+        #expect(missing.isEmpty)
     }
 
     @Test func closingPanelCancelsAttachedSaveDialog() async throws {

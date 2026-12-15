@@ -24,7 +24,8 @@ final class ManagementPanelViewModel {
     @ObservationIgnored var presentFileDialog: @MainActor (NSSavePanel, NSWindow) async -> [URL] = { dialog, window in
         guard await dialog.beginSheetModal(for: window) == .OK else { return [] }
         if let open = dialog as? NSOpenPanel { return open.urls }
-        return dialog.url.map { [$0] } ?? []
+        guard let destination = dialog.url else { return [] }
+        return [destination]
     }
     @ObservationIgnored private var activeFileDialog: NSSavePanel?
     var selectedTab: ManagementTab? = .images
