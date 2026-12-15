@@ -21,6 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
     lazy var imageManager: ImageManager = .shared
     lazy var preferences = AppPreferences.shared
+    lazy var updater = SparkleManager.shared
+    lazy var hotkeyManager = CarbonHotkeyManager.shared
+    var hotkeySettings: HotkeySettings { HotkeySettings(defaults: preferences.defaults) }
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
@@ -85,23 +88,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !Self.isRunningUnitTests else {
-            logger.notice("Running as unit test host; skipping launch sequence")
-            return
-        }
-        NSApp.appearance = preferences.theme.nsAppearance
+        preferences.applyAppearance(preferences.theme.nsAppearance)
         setupStatusBar()
-        SparkleManager.shared.startUpdater()
-        if HotkeySettings.shared.isEnabled {
-            CarbonHotkeyManager.shared.registerAll(config: HotkeySettings.shared.buildConfig())
+        updater.startUpdater()
+        let settings = hotkeySettings
+        if settings.isEnabled {
+            hotkeyManager.registerAll(config: settings.buildConfig())
         }
-        restoreWindowSession()
+        restoreWindowSession(images: imageManager)
         NSApp.activate()
         if stateManager.isSaveBlocked {
-            AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
+            _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("state.save_blocked")))
         }
 
-        presentOnboarding(atLaunch: true)
+        presentOnboarding(atLaunch: true, manager: OnboardingManager(defaults: preferences.defaults))
         startWindowMonitoring()
     }
 
@@ -377,7 +377,7 @@ extension AppDelegate {
             .attributeDescriptor(forKeyword: kAEQuitReason)?.enumCodeValue
         let reply = Self.terminateReply(
             shouldTerminate: quitRequest != nil,
-            isInstallingUpdate: SparkleManager.shared.isInstallingUpdate,
+            isInstallingUpdate: updater.isInstallingUpdate,
             quitReason: quitReason,
             powerOffRequestedAt: powerOffRequestedAt
         )
@@ -388,9 +388,13 @@ extension AppDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        guard !Self.isRunningUnitTests else { return }
         finishWindowSession()
-        CarbonHotkeyManager.shared.teardown()
+        hotkeyManager.teardown()
+        statusMenuCleanup.cancel()
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
     }
 
     func finishWindowSession() {

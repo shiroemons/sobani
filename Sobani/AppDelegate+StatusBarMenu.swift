@@ -132,14 +132,13 @@ extension AppDelegate {
     }
 
     func buildUpdateMenuItem() -> NSMenuItem {
-        let manager = SparkleManager.shared
         let item = NSMenuItem(
             title: L("update.check"),
-            action: manager.checkForUpdatesAction,
+            action: updater.checkForUpdatesAction,
             keyEquivalent: ""
         )
-        item.target = manager.updaterTarget
-        item.isEnabled = manager.canCheckForUpdates
+        item.target = updater.updaterTarget
+        item.isEnabled = updater.canCheckForUpdates
         item.image = menuIcon("arrow.triangle.2.circlepath")
         return item
     }

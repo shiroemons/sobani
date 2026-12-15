@@ -31,7 +31,6 @@ extension AppDelegate {
     /// サービスは Info.plist の `NSServices` で宣言し、`servicesProvider` で受け取る。
     /// （`registerServicesMenuSendTypes` はサービスを「利用する」側の宣言のため、提供側では不要）
     func applicationWillFinishLaunching(_ notification: Notification) {
-        guard !Self.isRunningUnitTests else { return }
         NSApp.servicesProvider = self
     }
 

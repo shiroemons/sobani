@@ -362,6 +362,70 @@ final class WindowSessionTests {
 }
 
 extension WindowSessionTests {
+    @Test("起動時の登録とメニューの表示が一致し、終了時に設定を保護して監視を解除する", arguments: [true, false])
+    func launchAndTerminate(blocked: Bool) throws {
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
+        defaults.set(AppTheme.dark.rawValue, forKey: AppConstants.appThemeKey)
+        var appearances: [NSAppearance.Name?] = []
+        session.preferences = AppPreferences(languageManager: language) { appearances.append($0?.name) }
+        session.imageManager = images
+        let updater = RecordingUpdater.make()
+        var starts = 0
+        updater.onStart = { starts += 1 }
+        session.updater = SparkleManager(updater: updater, defaults: defaults)
+        let recorder = CarbonHotkeyManagerTests.Recorder()
+        session.hotkeyManager = CarbonHotkeyManager(backend: recorder.backend)
+        let settings = HotkeySettings(defaults: defaults)
+        settings.isEnabled = !blocked
+        let url = try #require(session.stateManager.statesFileURL)
+        if blocked {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        } else {
+            try #require(session.stateManager.saveStates([state(id: 1), state(id: Int(Int32.max) - 1)]))
+        }
+        var warnings: [String] = []
+        session.presentAlert = { alert in
+            warnings.append(alert.messageText)
+            return .alertFirstButtonReturn
+        }
+        let previous = NSApp.servicesProvider
+        defer { NSApp.servicesProvider = previous }
+        session.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification, object: NSApp))
+        #expect(NSApp.servicesProvider as? AppDelegate === session)
+        session.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification, object: NSApp))
+        defer { if let item = session.statusItem { NSStatusBar.system.removeStatusItem(item) } }
+        #expect(appearances == [.darkAqua])
+        #expect(starts == 1)
+        #expect(session.buildUpdateMenuItem().target === session.updater)
+        #expect(session.onboardingController == nil)
+        #expect(warnings == (blocked ? [L("state.save_blocked")] : []))
+        let menu = try #require(session.statusItem?.menu)
+        session.menuNeedsUpdate(menu)
+        let shortcut = try #require(menu.item(withMenuTag: .managementPanel))
+        let binding = settings.binding(for: .toggleManagement)
+        let key = try #require(KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode))
+        #expect(shortcut.keyEquivalent == (blocked ? "" : key))
+        if !blocked { #expect(shortcut.keyEquivalentModifierMask == binding.modifiers) }
+        #expect(recorder.ids.count == (blocked ? 0 : settings.buildConfig().bindings.count))
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        if !blocked {
+            #expect(session.issueWindowId() == Int(Int32.max))
+            #expect(session.issueWindowId() == 2)
+        }
+        window.toggleFlip()
+        session.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification, object: NSApp))
+        #expect(session.statusItem == nil)
+        #expect(recorder.unregistered.count == recorder.ids.count)
+        #expect(recorder.removals == (blocked ? 0 : 1))
+        #expect(!session.persistDebouncer.isPending)
+        if blocked {
+            #expect(try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true)
+        } else {
+            #expect(session.stateManager.loadStates().first { $0.windowId == 1 }?.isFlippedHorizontally == true)
+        }
+    }
+
     @Test func imagePickersRespectCancellationAndOpenOnlyTheSelectedFile() throws {
         session.restoreWindowSession(images: images)
         let window = try #require(session.zOrderedWindows.first)

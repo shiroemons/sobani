@@ -127,8 +127,8 @@ extension AppDelegate {
     }
 
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
-        guard HotkeySettings.shared.isEnabled,
-              let binding = CarbonHotkeyManager.shared.registeredBinding(for: action) else { return }
+        guard hotkeySettings.isEnabled,
+              let binding = hotkeyManager.registeredBinding(for: action) else { return }
         item.applyShortcut(binding)
     }
 }

@@ -7,7 +7,16 @@ import Testing
 @testable import Sobani
 
 @MainActor
-private final class RecordingUpdater: SPUUpdater {
+final class RecordingUpdater: SPUUpdater {
+    static func make() -> RecordingUpdater {
+        RecordingUpdater(
+            hostBundle: .main,
+            applicationBundle: .main,
+            userDriver: SPUStandardUserDriver(hostBundle: .main, delegate: nil),
+            delegate: nil
+        )
+    }
+
     var allowsChecking = false
     var onStart: (() throws -> Void)?
     var onCheck: (() -> Void)?
@@ -39,15 +48,6 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
 }
 
 @Suite @MainActor struct SparkleManagerTests {
-    private func makeUpdater() -> RecordingUpdater {
-        RecordingUpdater(
-            hostBundle: .main,
-            applicationBundle: .main,
-            userDriver: SPUStandardUserDriver(hostBundle: .main, delegate: nil),
-            delegate: nil
-        )
-    }
-
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
         let shared = SparkleManager.shared
@@ -88,7 +88,7 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
         defaults.set(Date(), forKey: "SULastCheckTime")
         defaults.set(true, forKey: "SUAutomaticallyUpdate")
         defaults.set(true, forKey: "SUEnableAutomaticChecks")
-        let updater = makeUpdater()
+        let updater = RecordingUpdater.make()
         var starts = 0
         updater.onStart = {
             starts += 1
@@ -108,7 +108,7 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
 
     @Test(arguments: [true, false])
     func settingsButtonDispatchesOnlyAvailableChecks(available: Bool) async throws {
-        let updater = makeUpdater()
+        let updater = RecordingUpdater.make()
         updater.allowsChecking = available
         let application = RecordingUpdateApplication()
         let manager = SparkleManager(updater: updater, application: application)
@@ -126,7 +126,7 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
 
     @Test(arguments: [true, false])
     func manualCheckActivatesAndResetsInstallationOnlyWhenAvailable(available: Bool) {
-        let updater = makeUpdater()
+        let updater = RecordingUpdater.make()
         let application = RecordingUpdateApplication()
         let manager = SparkleManager(updater: updater, application: application)
         manager.updater(updater, willInstallUpdate: .empty())
@@ -150,7 +150,7 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
     @Test(arguments: [true, false])
     func scheduledUpdateActivatesOnlyWhenSparkleShowsIt(showsUpdate: Bool) throws {
         let application = RecordingUpdateApplication()
-        let manager = SparkleManager(updater: makeUpdater(), application: application)
+        let manager = SparkleManager(updater: RecordingUpdater.make(), application: application)
         let archive = NSKeyedArchiver(requiringSecureCoding: true)
         archive.encode(SPUUserUpdateStage.notDownloaded.rawValue, forKey: "SPUUserUpdateStateStage")
         archive.encode(false, forKey: "SPUUserUpdateStateUserInitiated")
@@ -167,7 +167,7 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
 
     @Test(arguments: [true, false])
     func installationAndSessionEndUpdateStateSynchronously(aborted: Bool) {
-        let updater = makeUpdater()
+        let updater = RecordingUpdater.make()
         let application = RecordingUpdateApplication()
         let manager = SparkleManager(updater: updater, application: application)
         #expect(!manager.isInstallingUpdate)
