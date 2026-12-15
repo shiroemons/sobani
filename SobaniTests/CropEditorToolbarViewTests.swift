@@ -587,6 +587,38 @@ extension CropEditorInteractionTests {
         #expect(commits == 0)
     }
 
+    @Test func closedEditorReleasesItsImageAndIgnoresOldControlsAfterReopening() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let editor = CropEditorPanelController()
+        defer { editor.close() }
+        editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 48, height: 48), near: window)
+        let canvas = try #require(editor.canvasView)
+        let toolbar = try #require(editor.toolbarView)
+        let circle = try #require(toolbar.descendants(of: NSButton.self).first { $0.toolTip == L("crop_editor.shape_circle") })
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 3, wheel2: 0, wheel3: 0))
+        canvas.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
+        try #require(canvas.isInteracting && canvas.displayImage != nil)
+        editor.cancelTapped()
+        #expect(!canvas.isInteracting)
+        #expect(canvas.displayImage == nil)
+        editor.handleStraightenAngleChanged(7)
+        #expect(editor.currentCropRect == .full)
+        editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 80, height: 60), near: window)
+        circle.performClick(nil)
+        canvas.onCropRectChanged?(.full.with(width: 0.5))
+        canvas.onDragEnded?()
+        #expect(editor.currentCropRect == .full)
+        #expect(editor.canvasView?.cropShape == .rectangle)
+        #expect(editor.undoButton?.isEnabled == false)
+    }
+
+    @Test func emptyCanvasHasNoSourcePixelsOrCropArea() {
+        let canvas = CropEditorCanvasView(frame: frame)
+        canvas.setImage(NSImage())
+        #expect(canvas.sourcePixels == .zero)
+        #expect(canvas.calculateCropFrameRect().isEmpty)
+    }
+
     @Test("キャンセルとウィンドウを閉じる操作は編集を破棄し一度だけ通知する", arguments: [true, false])
     func cancelEdit(closeWindow: Bool) throws {
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)

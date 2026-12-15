@@ -213,7 +213,7 @@ final class CropEditorPanelController: NSObject {
         redoButton = nil
         modeButtons = nil
         history = nil
-        canvasView?.cancelPendingScroll()
+        canvasView?.cleanup()
         canvasView = nil
         toolbarView?.cleanup()
         toolbarView = nil
@@ -309,8 +309,7 @@ final class CropEditorPanelController: NSObject {
     }
 
     func updateModeButtonsAppearance() {
-        let currentMode = toolbarView?.currentToolbarMode ?? .correction
-        guard let modeButtons else { return }
+        guard let modeButtons, let currentMode = toolbarView?.currentToolbarMode else { return }
         modeButtons.correction.setAccessibilitySelected(currentMode == .correction)
         modeButtons.aspectRatio.setAccessibilitySelected(currentMode == .aspectRatio)
         modeButtons.correction.contentTintColor = currentMode == .correction ? .labelColor : .tertiaryLabelColor
@@ -347,8 +346,9 @@ extension CropEditorPanelController {
     }
 
     func updateUndoRedoButtons() {
-        let canUndo = history?.canUndo ?? false
-        let canRedo = history?.canRedo ?? false
+        guard let history else { return }
+        let canUndo = history.canUndo
+        let canRedo = history.canRedo
         undoButton?.isEnabled = canUndo
         redoButton?.isEnabled = canRedo
         undoButton?.contentTintColor = canUndo ? .labelColor : .tertiaryLabelColor
@@ -387,10 +387,9 @@ extension CropEditorPanelController {
 
     func updateRevertButtonVisibility() {
         let shouldShow = !currentCropRect.isEffectivelyEqual(to: .full)
-        let isCurrentlyHidden = revertButton?.isHidden ?? true
-        if shouldShow == isCurrentlyHidden {
-            revertButton?.isHidden = !shouldShow
-            revertButton?.superview?.isHidden = !shouldShow
+        if let revertButton, shouldShow == revertButton.isHidden {
+            revertButton.isHidden = !shouldShow
+            revertButton.superview?.isHidden = !shouldShow
         }
         updateDoneButtonAppearance()
     }

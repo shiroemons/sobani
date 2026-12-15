@@ -187,9 +187,21 @@ final class CropEditorCanvasView: NSView {
         scrollEndDebouncer.flush()
     }
 
-    /// 待機中のスクロールズーム記録を破棄する（クローズ時用）
-    func cancelPendingScroll() {
+    // パネルを閉じた後も AppKit がビューを保持する間、画像と次の編集を切り離す。
+    func cleanup() {
+        cancelPendingInteraction()
+        onCropRectChanged = nil
+        onInteractionBegan = nil
+        onDragEnded = nil
+        isExternallyAdjusting = false
+        displayImage = nil
+        sourcePixels = .zero
+    }
+
+    private func cancelPendingInteraction() {
         scrollEndDebouncer.cancel()
+        dragState = .idle
+        activeDragCropFrame = nil
     }
 
     /// 幾何座標（x/y/width/height）・ズーム・オフセットを変えずに傾き・パース補正角のみを同期する
@@ -213,10 +225,8 @@ final class CropEditorCanvasView: NSView {
     /// 既存の CropRect からズーム/オフセットの初期状態を復元する
     /// コントローラから CropRect を反映するときは必ずこれを使う（ズームが残ったまま cropRect だけ差し替えると二重に効く）
     func initializeFromCropRect(_ rect: CropRect) {
-        scrollEndDebouncer.cancel()
         // 履歴の復元後に以前のドラッグイベントが届いても、復元した枠を上書きしない。
-        dragState = .idle
-        activeDragCropFrame = nil
+        cancelPendingInteraction()
         cropRect = rect
         imageZoom = Self.minZoom
         recalculateImageOffset()

@@ -212,6 +212,11 @@ final class CropEditorToolbarView: NSView {
 
     func cleanup() {
         sliderView.stopTimers()
+        onStraightenAngleChanged = nil
+        onAspectRatioSelected = nil
+        onSliderDragEnded = nil
+        onShapeSelected = nil
+        onCornersLinkedToggled = nil
     }
 
     override func viewDidChangeEffectiveAppearance() {
