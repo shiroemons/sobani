@@ -347,6 +347,26 @@ extension WindowMinimapTests {
         #expect(fixture.model.finished.isEmpty)
     }
 
+    @Test func replacingTheDraggedWindowCancelsMovementAndAllowsASeparateDrag() async throws {
+        let fixture = try Fixture(windowIds: [7], isDragEnabled: true)
+        defer { fixture.host.panel.close() }
+        try await fixture.host.waitForLayout { fixture.model.requestedImages == [0] }
+        let blocker = try #require(fixture.host.view.descendants(of: DragBlockingView.self).first)
+        #expect(!blocker.mouseDownCanMoveWindow)
+        try fixture.beginDrag()
+        try await fixture.host.waitForLayout { !fixture.model.changed.isEmpty }
+        let count = fixture.model.requestCount
+        let frame = fixture.model.states[0].frame
+        fixture.model.states = [Fixture.state(id: 8, index: 0, frame: frame)]
+        try await fixture.host.waitForLayout { fixture.model.requestCount > count }
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        #expect(fixture.model.finished.isEmpty)
+        try fixture.beginDrag()
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        try await fixture.host.waitForLayout { fixture.model.finished.count == 1 }
+        #expect(fixture.model.finished.first?.id == 8)
+    }
+
     @Test func releasingTheMouseCommitsTheVisiblePositionAfterTheWindowStateChanges() async throws {
         let fixture = try Fixture(windowIds: [7], isDragEnabled: true)
         defer { fixture.host.panel.close() }

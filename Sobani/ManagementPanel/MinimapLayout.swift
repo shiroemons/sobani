@@ -78,25 +78,19 @@ struct MinimapLayout {
         return windowFrames.reduce(screens) { $0.union($1) }
     }
 
-    @MainActor
-    static func computeTotalBounds(states: [WindowState], screenFrames: [CGRect]? = nil) -> CGRect {
-        totalBounds(
-            screenFrames: screenFrames ?? NSScreen.screens.map(\.frame),
-            windowFrames: states.lazy.map(\.displayFrame)
-        )
+    static func computeTotalBounds(states: [WindowState], screenFrames: [CGRect]) -> CGRect {
+        totalBounds(screenFrames: screenFrames, windowFrames: states.lazy.map(\.displayFrame))
     }
 
-    @MainActor
     static func calculate(
         in availableSize: CGSize,
         states: [WindowState] = [],
         precomputedBounds: CGRect? = nil,
-        screenFrames: [CGRect]? = nil
+        screenFrames: [CGRect]
     ) -> Self {
-        let screenFrames = screenFrames ?? NSScreen.screens.map(\.frame)
         guard !screenFrames.isEmpty else { return .empty }
 
-        // Use caller-supplied bounds to avoid redundant computation when available
+        // ドラッグ中は開始時に確定した範囲を使い、座標系が変わらないようにする。
         let totalBounds = precomputedBounds
             ?? computeTotalBounds(states: states, screenFrames: screenFrames)
 

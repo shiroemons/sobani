@@ -203,7 +203,7 @@ private struct WindowDragBlocker: NSViewRepresentable {
     }
 }
 
-private final class DragBlockingView: NSView {
+final class DragBlockingView: NSView {
     var isBlockingEnabled = false
     override var mouseDownCanMoveWindow: Bool { !isBlockingEnabled }
 }
