@@ -65,8 +65,9 @@ extension ManagementPanelViewModel {
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
         panel.allowsMultipleSelection = true
         Task {
-            guard await runDialog(panel) == .OK, let appDelegate else { return }
-            let failedNames = appDelegate.registerImages(at: panel.urls, createWindows: createWindow, in: imageManager)
+            let urls = await runDialog(panel)
+            guard !urls.isEmpty, let appDelegate else { return }
+            let failedNames = appDelegate.registerImages(at: urls, createWindows: createWindow, in: imageManager)
             ImageFileDialog.showLoadFailedAlert(fileNames: failedNames, using: appDelegate.presentAlert)
         }
     }

@@ -4,6 +4,137 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func closingPanelCancelsAttachedSaveDialog() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        let save = NSSavePanel()
+        let request = Task { await model.runDialog(save) }
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { host.panel.attachedSheet != nil }
+        host.panel.orderOut(nil)
+        model.setPanelVisible(false)
+        try await host.waitForLayout { host.panel.attachedSheet == nil }
+        let urls = await request.value
+        #expect(urls.isEmpty)
+    }
+
+    @Test func fileSelectionRequiresAVisiblePanelAndRejectsDuplicateSheets() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let destination = directory.appendingPathComponent("export.json")
+        var requests = 0
+        model.presentFileDialog = { [weak model] _, window in
+            requests += 1
+            #expect(window === model?.presentingWindow)
+            if requests == 1 {
+                let nested = await model?.runDialog(NSOpenPanel())
+                #expect(nested?.isEmpty == true)
+                return []
+            }
+            return [destination]
+        }
+        let save = NSSavePanel()
+        let hidden = await model.runDialog(save)
+        #expect(hidden.isEmpty)
+        #expect(requests == 0)
+        model.setPanelVisible(true)
+        let cancelled = await model.runDialog(save)
+        #expect(cancelled.isEmpty)
+        #expect(requests == 1)
+        let selected = await model.runDialog(save)
+        #expect(selected == [destination])
+        #expect(requests == 2)
+        model.presentFileDialog = { [weak model] _, _ in
+            model?.setPanelVisible(false)
+            model?.setPanelVisible(true)
+            return [destination]
+        }
+        let stale = await model.runDialog(NSOpenPanel())
+        #expect(stale.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func addingMultipleFilesReportsOnlyFailedNames(createWindow: Bool) async throws {
+        let first = directory.appendingPathComponent("first.png")
+        let second = directory.appendingPathComponent("second.png")
+        let missing = directory.appendingPathComponent("missing.png")
+        let data = try createTestPNGData()
+        try data.write(to: first)
+        try data.write(to: second)
+        _ = try #require(images.registerPNGData(data, name: "exists.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.selectedTab = .registeredImages
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(RegisteredImagesView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var failures: [String] = []
+        session.presentAlert = { alert in
+            failures.append(alert.informativeText)
+            return .alertFirstButtonReturn
+        }
+        model.presentFileDialog = { dialog, _ in
+            #expect((dialog as? NSOpenPanel)?.allowsMultipleSelection == true)
+            return [first, missing, second]
+        }
+        if createWindow {
+            model.addImageFromFile()
+        } else {
+            let table = try #require(host.view.descendants(of: NSTableView.self).first)
+            let list = try #require(table.enclosingScrollView)
+            let frame = list.convert(list.bounds, to: host.view)
+            let add = try #require(host.view.descendants(of: NSView.self).first {
+                let button = $0.convert($0.bounds, to: host.view)
+                return !button.isEmpty && button.minX > frame.midX && button.maxX <= frame.maxX && button.maxY <= frame.minY
+            })
+            try host.click(add)
+        }
+        try await host.waitForLayout { !failures.isEmpty }
+        #expect(model.registeredImageNames == ["exists.png", "first.png", "second.png"])
+        #expect(session.zOrderedWindows.count == (createWindow ? 2 : 0))
+        #expect(failures.count == 1)
+        #expect(failures.first?.contains("missing.png") == true)
+        #expect(failures.first?.contains("first.png") == false)
+        #expect(failures.first?.contains("second.png") == false)
+    }
+
+    @Test func cancellingImageSelectionDoesNotOpenWindowsOrReportAnError() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var requested = false
+        model.presentFileDialog = { _, _ in
+            requested = true
+            return []
+        }
+        session.presentAlert = { _ in
+            Issue.record("キャンセル時にエラーが表示された")
+            return .alertFirstButtonReturn
+        }
+        model.addImageFromFile()
+        try await host.waitForLayout { requested }
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(model.registeredImageNames.isEmpty)
+    }
+
     enum PendingCloseAction: CaseIterable {
         case confirm
         case changeLayout

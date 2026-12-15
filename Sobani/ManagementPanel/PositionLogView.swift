@@ -244,7 +244,7 @@ struct PositionLogView: View {
     private func export(_ format: PositionLogger.ExportFormat) {
         Task {
             await browser.export(format) { panel in
-                await viewModel.runDialog(panel) == .OK ? panel.url : nil
+                await viewModel.runDialog(panel).first
             }
         }
     }

@@ -9,6 +9,12 @@ final class ManagementPanelViewModel {
     let presetBrowser: LayoutPresetBrowser
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
+    @ObservationIgnored var presentFileDialog: @MainActor (NSSavePanel, NSWindow) async -> [URL] = { dialog, window in
+        guard await dialog.beginSheetModal(for: window) == .OK else { return [] }
+        if let open = dialog as? NSOpenPanel { return open.urls }
+        return dialog.url.map { [$0] } ?? []
+    }
+    @ObservationIgnored private var activeFileDialog: NSSavePanel?
     var selectedTab: ManagementTab? = .images
     var activeTab: ManagementTab { selectedTab ?? .images }
     var selectedWindowIds: Set<Int> = []
@@ -88,6 +94,8 @@ final class ManagementPanelViewModel {
             refreshRegisteredImageNames()
             if selectedTab == .layouts { presetBrowser.reload(presetManager.loadPresets()) }
         } else {
+            activeFileDialog?.cancel(nil)
+            activeFileDialog = nil
             presetBrowser.releasePreviews()
         }
         refreshDebouncer.cancel()
@@ -279,13 +287,16 @@ extension ManagementPanelViewModel {
 
     /// 選択・保存ダイアログを管理パネルの上に表示する。
     ///
-    /// 管理パネルは `.floating` より高いレベルにあるため、通常のモーダル表示では
-    /// ダイアログがパネルの裏に隠れる。パネルが表示中ならシートとして表示する。
-    func runDialog(_ dialog: NSSavePanel) async -> NSApplication.ModalResponse {
-        if let window = presentingWindow, window.isVisible {
-            return await dialog.beginSheetModal(for: window)
-        }
-        return dialog.runModal()
+    /// 非同期の表示開始までにパネルが閉じたり、別のシートが開いたりした場合は取り消す。
+    func runDialog(_ dialog: NSSavePanel) async -> [URL] {
+        guard isPanelVisible, activeFileDialog == nil, let window = presentingWindow,
+              window.isVisible, window.attachedSheet == nil else { return [] }
+        activeFileDialog = dialog
+        let urls = await presentFileDialog(dialog, window)
+        // 取り消しの完了前にパネルを開き直しても、前回の選択を反映しない。
+        guard activeFileDialog === dialog else { return [] }
+        activeFileDialog = nil
+        return presentingWindow === window ? urls : []
     }
 
 }
