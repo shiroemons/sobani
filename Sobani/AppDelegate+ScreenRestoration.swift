@@ -356,16 +356,12 @@ extension AppDelegate {
     private func moveInvisibleWindowsToPending(screens: [ScreenInfo]) {
         let logScreens = positionLogger.isEnabled ? PositionLogger.screenSnapshots(from: screens) : nil
         for imageWindow in zOrderedWindows {
-            // 既にペンディング中のウィンドウは、意図した位置（originalState）を退避先で上書きしない
-            guard !screenRestorationManager.isPending(windowId: imageWindow.windowId) else { continue }
-            var currentState = WindowStateManager.captureState(from: imageWindow, screens: screens)
+            var currentState = WindowStateManager.captureState(from: imageWindow, displayAnchor: nil)
             guard !currentState.isPositionVisible(on: screens) else { continue }
             // 意図した位置は直近の安定時スナップショット（切断前のディスプレイのアンカー付き）を優先する。
             // ない場合、今の位置は現在のスクリーン構成に属さないため、アンカーなしで位置ベースに復元する
             if let snapshotState = screenSnapshot.states[imageWindow.windowId] ?? launchContext.states[imageWindow.windowId] {
                 currentState = currentState.preservingPosition(of: snapshotState)
-            } else {
-                currentState.displayAnchor = nil
             }
             let adjusted = currentState.adjustedToVisibleArea(on: screens)
             imageWindow.setImageOrigin(adjusted.frame.origin)
@@ -380,6 +376,8 @@ extension AppDelegate {
                     ]
                 )
             }
+            // 起動追従の期限切れや退避先の切断で再び画面外になっても、復元先と期限は変えない。
+            guard !screenRestorationManager.isPending(windowId: imageWindow.windowId) else { continue }
             // UUID のないモニターでも配置変更後に追跡できるよう、切断前の ID と座標系を引き継ぐ。
             let displayID = screenSnapshot.displayIDs[imageWindow.windowId]
             screenRestorationManager.addPending(

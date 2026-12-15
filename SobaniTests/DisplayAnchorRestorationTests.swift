@@ -4,6 +4,50 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func disconnectedAtLaunchDeadlineRemainsReachableUntilReconnection() throws {
+        let screens = ScreenInfo.current()
+        let right = try #require(screens.map(\.frame.maxX).max())
+        let external = ScreenInfo(
+            frame: NSRect(x: right, y: 0, width: 1200, height: 900), displayID: 42, isMain: false, displayUUID: "external"
+        )
+        var original = state(x: right + 300)
+        original.displayAnchor = DisplayAnchor(screen: external)
+        session.restoreWindows([original], screens: screens + [external], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let timer = try #require(session.launchRestoreTimer)
+        timer.fire()
+        #expect(!session.launchContext.isActive)
+        #expect(session.screenRestorationManager.isPending(windowId: 1))
+        #expect(session.persistableWindowStates().first?.frame == original.frame)
+        #expect(session.captureCurrentWindowStates().first?.isPositionVisible(on: screens) == true)
+        let fallback = ScreenInfo(frame: NSRect(x: -1400, y: 0, width: 1200, height: 900), displayID: 7, isMain: true)
+        window.setImageOrigin(CGPoint(x: 200, y: 100))
+        session.attemptPendingRestorations(screens: [fallback])
+        #expect(fallback.frame.contains(window.window.frame))
+        #expect(session.screenRestorationManager.pendingRestorations.first?.originalState == original)
+        session.attemptPendingRestorations(screens: screens + [external])
+        #expect(window.imageFrameInScreen.origin == original.frame.origin)
+        #expect(!session.screenRestorationManager.hasPending)
+    }
+
+    @Test func manualMoveDuringLaunchStopsTrackingAndSavesNewPosition() throws {
+        let screen = ScreenInfo(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), displayID: 1, isMain: true, displayUUID: "main")
+        var original = state()
+        original.displayAnchor = DisplayAnchor(screen: screen)
+        session.restoreWindows([original], screens: [screen], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let timer = try #require(session.launchRestoreTimer)
+        session.startWindowMonitoring()
+        let moved = CGPoint(x: 300, y: 200)
+        window.setPositionAndSize(origin: moved, size: original.frame.size)
+        #expect(!timer.isValid)
+        #expect(!session.launchContext.isActive)
+        session.snapshotDebouncer.flush()
+        session.persistDebouncer.flush()
+        #expect(session.screenSnapshot.states[1]?.frame.origin == moved)
+        #expect(session.stateManager.loadStates().first?.frame.origin == moved)
+    }
+
     @Test func wakeRetriesRestoreDriftAndCancelRedundantSnapshots() throws {
         session.restoreWindows([state()], images: images)
         let window = try #require(session.zOrderedWindows.first)
