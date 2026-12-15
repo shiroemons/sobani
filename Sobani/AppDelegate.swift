@@ -379,7 +379,7 @@ extension AppDelegate {
             quitReason: quitReason,
             powerOffRequestedAt: powerOffRequestedAt
         )
-        if reply == .terminateNow && quitRequest == nil {
+        if reply == .terminateNow, quitRequest == nil {
             logger.notice("Terminating for system quit (reason=\(quitReason ?? 0, privacy: .public))")
         }
         return reply

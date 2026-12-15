@@ -314,7 +314,7 @@ struct CropEditorInteractionTests {
         ruler.mouseUp(with: try mouse(.leftMouseUp, x: end, y: 100, in: window, timestamp: time))
         try #require(ruler.isInteracting)
         let deadline = ContinuousClock.now + .seconds(2)
-        while ruler.isInteracting && ContinuousClock.now < deadline {
+        while ruler.isInteracting, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(!ruler.isInteracting)

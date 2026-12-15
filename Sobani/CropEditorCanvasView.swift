@@ -65,7 +65,7 @@ final class CropEditorCanvasView: NSView {
     /// false に戻したときに、落ち着いた状態を高品質で描き直す
     var isExternallyAdjusting = false {
         didSet {
-            if oldValue && !isExternallyAdjusting {
+            if oldValue, !isExternallyAdjusting {
                 needsDisplay = true
             }
         }

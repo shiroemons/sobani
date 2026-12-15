@@ -93,7 +93,7 @@ final class StraightenSliderView: NSView {
             let tickX = centerX + CGFloat(tickDeg) * tickSpacing + rulerOffset
 
             // ビューの範囲外は描画しない（パフォーマンス最適化）
-            guard tickX >= bounds.minX - tickSpacing && tickX <= bounds.maxX + tickSpacing else {
+            guard tickX >= bounds.minX - tickSpacing, tickX <= bounds.maxX + tickSpacing else {
                 continue
             }
 
@@ -308,7 +308,7 @@ final class StraightenSliderView: NSView {
         inertiaTimer?.invalidate()
         inertiaTimer = nil
         inertiaVelocity = 0
-        if wasRunning && notify {
+        if wasRunning, notify {
             onDragEnded?()
         }
     }

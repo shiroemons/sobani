@@ -179,7 +179,7 @@ extension CropEditorPanelController {
         commitPendingInteractions()
         var updated = currentCropRect.with(shape: shape)
 
-        if shape == .roundedRectangle && updated.cornerRadii.isEffectivelyZero {
+        if shape == .roundedRectangle, updated.cornerRadii.isEffectivelyZero {
             // 角丸初回選択: デフォルト角丸を設定
             updated = updated.with(cornerRadii: CornerRadii.defaultLinked)
         }

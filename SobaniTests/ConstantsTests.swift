@@ -368,7 +368,7 @@ import os.log
         var calls = 0
         debouncer.schedule { calls += 1 }
         let deadline = Date().addingTimeInterval(0.2)
-        while calls == 0 && Date() < deadline {
+        while calls == 0, Date() < deadline {
             RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.005))
         }
         #expect(calls == 1)

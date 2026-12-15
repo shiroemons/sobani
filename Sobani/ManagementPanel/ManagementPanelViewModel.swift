@@ -241,7 +241,7 @@ extension ManagementPanelViewModel {
         if original.y == edited.y { frame.origin.y = live.origin.y }
         let widthEdited = original.width != edited.width
         let heightEdited = original.height != edited.height
-        if !widthEdited && !heightEdited { frame.size = live.size }
+        if !widthEdited, !heightEdited { frame.size = live.size }
         window.setPositionAndSize(origin: frame.origin, size: frame.size, preferWidth: widthEdited && !heightEdited)
         triggerRefresh()
         let result = window.imageFrameInScreen
