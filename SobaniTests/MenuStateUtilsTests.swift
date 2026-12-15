@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Testing
 @testable import Sobani
 
@@ -478,17 +479,29 @@ struct MenuStateUtilsTests {
         #expect(menu.items.map(\.tag) == [MenuItemTag.saveLayout.rawValue, MenuItemTag.createLayout.rawValue])
     }
 
+}
+
+@Suite @MainActor struct StatusBarSettingsTests {
     @Test func settingsMenuRefreshesLanguageWithoutDuplicatingSliders() throws {
-        let delegate = AppDelegate()
+        let loginManager = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
+        let delegate = AppDelegate(loginManager: loginManager)
         let menu = NSMenu()
+        let theme = AppThemeSettings.currentTheme
         for language in Language.allCases {
             delegate.updateSettingsMenu(menu, language: language)
             let sliders = menu.items.filter { $0.tag == MenuItemTag.ghostModeAlphaSlider.rawValue }
             #expect(sliders.count == 1)
             #expect(sliders.first?.view != nil)
-            let choices = menu.items.flatMap { $0.submenu?.items ?? [] }
+            let subitems = menu.items.flatMap { $0.submenu?.items ?? [] }
+            let choices = subitems
                 .filter { $0.action == #selector(AppDelegate.changeLanguage(_:)) && $0.state == .on }
             #expect(choices.compactMap { $0.representedObject as? String } == [language.rawValue])
+            let themes = subitems.filter { $0.action == #selector(AppDelegate.changeTheme(_:)) }
+            let themeNames = themes.compactMap { $0.representedObject as? String }
+            let selectedThemes = themes.filter { $0.state == .on }
+                .compactMap { $0.representedObject as? String }
+            #expect(themeNames == AppTheme.allCases.map(\.rawValue))
+            #expect(selectedThemes == [theme.rawValue])
         }
         let snap = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleWindowSnap(_:)) })
         let current = SnapSettings.isEnabled
@@ -498,6 +511,48 @@ struct MenuStateUtilsTests {
         #expect(SnapSettings.isEnabled == current)
     }
 
+    @Test func defaultImageChangesOnlyUpdateWindowsShowingTheDefault() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try #require(manager.defaultImage())
+        let custom = try DraggableImageViewImageReplacementTests.makeImage(width: 180, height: 90)
+        let name = try #require(manager.registerImage(custom, name: "custom"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        let delegate = AppDelegate()
+        let visible = ImageWindow(image: original)
+        let hidden = ImageWindow(image: original)
+        let registered = ImageWindow(image: custom)
+        registered.displayName = name
+        hidden.setHidden(true)
+        delegate.zOrderedWindows = [visible, hidden, registered]
+        defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
+
+        try #require(delegate.updateDefaultImage(from: url, in: manager))
+        let updated = try #require(manager.defaultImage())
+        #expect(updated !== original)
+        #expect(visible.imageView.sourceImage === updated)
+        #expect(hidden.imageView.sourceImage === updated)
+        #expect(hidden.isHidden)
+        #expect(registered.imageView.sourceImage === custom)
+
+        let missing = directory.appendingPathComponent("missing.png")
+        #expect(!delegate.updateDefaultImage(from: missing, in: manager))
+        #expect(manager.defaultImage() === updated)
+        #expect(visible.imageView.sourceImage === updated)
+
+        try #require(delegate.updateDefaultImage(from: nil, in: manager))
+        #expect(!manager.hasCustomDefault)
+        let restored = try #require(manager.defaultImage())
+        #expect(visible.imageView.sourceImage === restored)
+        #expect(hidden.imageView.sourceImage === restored)
+        #expect(hidden.isHidden)
+        #expect(registered.imageView.sourceImage === custom)
+    }
+
+}
+
+extension StatusBarMenuTests {
     @Test func summarySeparatesHiddenGhostsFromVisibleBadges() {
         var summary = MenuStateUtils.WindowSummary()
         #expect(!summary.allHidden)

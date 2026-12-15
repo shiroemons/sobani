@@ -462,28 +462,27 @@ extension AppDelegate {
             message: L("dialog.select_default_image_message")
         )
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard ImageManager.shared.setCustomDefault(from: url) else {
+        if !updateDefaultImage(from: url) {
             ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-            return
         }
-        refreshDefaultImageWindows()
     }
 
     @objc func resetDefaultImage() {
-        guard ImageManager.shared.resetCustomDefault() else {
+        if !updateDefaultImage(from: nil) {
             NSApp.activate()
             AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")).runModal()
-            return
         }
-        refreshDefaultImageWindows()
     }
 
-    private func refreshDefaultImageWindows() {
-        guard let newDefault = ImageManager.shared.defaultImage() else { return }
-        for imageWindow in zOrderedWindows
-        where imageWindow.displayName == AppConstants.defaultImageName {
-            imageWindow.applyImage(newDefault)
+    func updateDefaultImage(from url: URL?, in manager: ImageManager = .shared) -> Bool {
+        let updated = if let url {
+            manager.setCustomDefault(from: url)
+        } else {
+            manager.resetCustomDefault()
         }
+        guard updated else { return false }
+        applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: manager)
+        return true
     }
 
     @objc func resetAllRotations() {

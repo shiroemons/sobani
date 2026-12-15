@@ -291,14 +291,12 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetToDefault() {
-        applyDefaultImage(in: .shared)
+        if let image = ImageManager.shared.defaultImage() { applyDefaultImage(image) }
     }
 
-    func applyDefaultImage(in manager: ImageManager) {
-        if let defaultImage = manager.defaultImage() {
-            displayName = AppConstants.defaultImageName
-            applyImage(defaultImage)
-        }
+    func applyDefaultImage(_ image: NSImage) {
+        displayName = AppConstants.defaultImageName
+        applyImage(image)
     }
 
     @objc func addNewWindow() {

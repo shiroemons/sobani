@@ -435,8 +435,14 @@ extension AppDelegate: ImageWindowDelegate {
     }
 
     func imageWindowDidDeleteImage(named name: String, in manager: ImageManager) {
+        applyDefaultImage(toWindowsDisplaying: name, in: manager)
+    }
+
+    func applyDefaultImage(toWindowsDisplaying name: String, in manager: ImageManager) {
+        lazy var image = manager.defaultImage()
         for imageWindow in zOrderedWindows where imageWindow.displayName == name {
-            imageWindow.applyDefaultImage(in: manager)
+            guard let image else { return }
+            imageWindow.applyDefaultImage(image)
         }
     }
 }
