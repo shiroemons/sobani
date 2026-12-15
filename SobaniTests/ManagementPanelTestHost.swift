@@ -51,6 +51,7 @@ import Testing
         let tracker = MenuTracker()
         let center = NotificationCenter.default
         center.addObserver(tracker, selector: #selector(MenuTracker.began(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(tracker, selector: #selector(MenuTracker.ended(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
         defer { center.removeObserver(tracker) }
         try click(at: point)
         try await waitForLayout { tracker.dismissed }
@@ -62,16 +63,20 @@ import Testing
         var dismissed = false
 
         @objc func began(_ notification: Notification) {
-            menu = notification.object as? NSMenu
-            // メニュー表示中は通常のイベントループに戻らないため、追跡中に閉じてから操作する。
+            guard menu == nil, let menu = notification.object as? NSMenu else { return }
+            self.menu = menu
+            // 次のクリックが閉じる途中のメニューに奪われないよう、追跡の終了通知まで待つ。
             let timer = Timer(timeInterval: 0.05, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.menu?.cancelTracking()
-                    self?.dismissed = true
+                    self?.menu?.cancelTrackingWithoutAnimation()
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
             RunLoop.main.add(timer, forMode: .eventTracking)
+        }
+
+        @objc func ended(_ notification: Notification) {
+            if let menu, notification.object as? NSMenu === menu { dismissed = true }
         }
     }
 
