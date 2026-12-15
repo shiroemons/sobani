@@ -70,6 +70,12 @@ final class LayoutPresetBrowser {
         updateScreens(ScreenInfo.current())
     }
 
+    func openPreset(_ row: LayoutPreset) {
+        // クリック直前に一覧が更新された場合も、同名で作り直されたプリセットは開かない。
+        guard let current = presets.first(where: { $0.id == row.id && $0.name == row.name }) else { return }
+        select(current)
+    }
+
     func releasePreviews() {
         previews = []
         states = []

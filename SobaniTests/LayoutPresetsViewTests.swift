@@ -122,6 +122,19 @@ extension WindowSessionTests {
 }
 
 extension LayoutPresetManagerTests {
+    @Test func openingAnOldRowUsesUpdatedContentsAndIgnoresAReplacement() {
+        let browser = LayoutPresetBrowser(images: ImageManager(baseDirectory: tempDirectory))
+        let row = LayoutPreset(name: "Work", createdAt: Date(), states: [makeState()])
+        let updated = LayoutPreset(id: row.id, name: row.name, createdAt: row.createdAt, states: [])
+        browser.reload([updated])
+        browser.openPreset(row)
+        #expect(browser.selected == updated)
+        let replacement = LayoutPreset(name: row.name, createdAt: row.createdAt, states: [])
+        browser.reload([replacement])
+        browser.openPreset(row)
+        #expect(browser.selected == nil)
+    }
+
     @Test func deletionRemainsUndoableWhenPanelReopensWithoutKeepingPreviews() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)

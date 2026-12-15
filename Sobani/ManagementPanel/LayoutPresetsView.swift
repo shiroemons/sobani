@@ -207,7 +207,7 @@ struct LayoutPresetsView: View {
 
     @ViewBuilder
     private func presetRow(for preset: LayoutPreset) -> some View {
-        let select = { browser.select(preset) }
+        let select = { browser.openPreset(preset) }
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(preset.name)
@@ -264,7 +264,7 @@ struct LayoutPresetsView: View {
                 Label(L("layout.rename"), systemImage: "pencil")
             }
             Divider()
-            Button(role: .destructive) { confirmDeletePreset(preset) } label: {
+            Button(role: .destructive) { presetToDelete = preset } label: {
                 Label(L("layout.delete"), systemImage: "trash")
             }
         }
@@ -280,7 +280,7 @@ struct LayoutPresetsView: View {
             onApply: { applyPreset(preset) },
             onUpdate: { viewModel.updateLayout(preset) },
             onRename: { activeNameSheet = .rename(preset) },
-            onDelete: { confirmDeletePreset(preset) }
+            onDelete: { presetToDelete = preset }
         )
     }
 }
@@ -392,10 +392,6 @@ extension LayoutPresetsView {
     private func applyPreset(_ preset: LayoutPreset) {
         guard !preset.states.isEmpty else { return }
         if !viewModel.applyLayout(preset) { viewModel.appDelegate?.showLayoutError() }
-    }
-
-    private func confirmDeletePreset(_ preset: LayoutPreset) {
-        presetToDelete = preset
     }
 
     private func clearPresentations() {
