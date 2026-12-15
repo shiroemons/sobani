@@ -468,6 +468,44 @@ extension WindowSessionTests {
         #expect(session.stateManager.loadStates().first { $0.windowId == 2 }?.customGhostAlpha == 0.6)
     }
 
+    @Test(arguments: [true, false])
+    func resetItemsApplyToTheSelectedWindowFromEitherMenu(statusBar: Bool) throws {
+        let id = MenuItemTag.cropImage.rawValue
+        session.restoreWindows([state(id: id), state(id: id + 1)], images: images)
+        let window = try #require(session.imageWindow(forWindowId: id))
+        let other = try #require(session.imageWindow(forWindowId: id + 1))
+        other.applyRotation(45)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func refresh() {
+            if statusBar {
+                session.updateWindowActions(menu, windowID: id)
+            } else {
+                window.populateOtherSubmenu(menu, names: [])
+            }
+        }
+        func perform(_ key: String) throws {
+            let item = try #require(menu.item(withTitle: L(key)))
+            try #require(item.isEnabled)
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        window.applyRotation(30)
+        window.applyOpacity(0.5)
+        refresh()
+        try perform("adjust.reset_rotation")
+        #expect(window.imageView.rotationAngle == 0)
+        #expect(window.imageView.opacityLevel == 0.5)
+        try perform("adjust.reset_opacity")
+        #expect(window.imageView.opacityLevel == 1)
+        refresh()
+        #expect(menu.item(withTitle: L("adjust.reset_rotation"))?.isEnabled == false)
+        #expect(menu.item(withTitle: L("adjust.reset_opacity"))?.isEnabled == false)
+        window.toggleFlip()
+        try perform("adjust.reset_display")
+        #expect(!window.imageView.isFlippedHorizontally)
+        #expect(other.imageView.rotationAngle == 45)
+    }
+
     @Test func visibilityAndOrderingSurviveMenuAndKeyboardActions() throws {
         session.restoreWindows([state(), state(id: 2), state(id: 3)], images: images)
         let back = try #require(session.imageWindow(forWindowId: 1))

@@ -497,14 +497,14 @@ extension AppDelegate {
     @objc func resetAllRotations() {
         for imageWindow in zOrderedWindows
         where MenuStateUtils.isRotationResetEnabled(angle: imageWindow.imageView.rotationAngle) {
-            imageWindow.applyRotation(0)
+            imageWindow.resetRotation()
         }
     }
 
     @objc func resetAllOpacity() {
         for imageWindow in zOrderedWindows
         where MenuStateUtils.isOpacityResetEnabled(opacity: imageWindow.imageView.opacityLevel) {
-            imageWindow.applyOpacity(1.0)
+            imageWindow.resetOpacity()
         }
     }
 

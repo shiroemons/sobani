@@ -1,6 +1,35 @@
 import Cocoa
 
 extension NSMenu {
+    @MainActor func addResetItems(for window: ImageWindow, via delegate: AppDelegate? = nil) {
+        func add(_ title: String, icon: String, local: Selector, byID: Selector, enabled: Bool = true) {
+            let item = addItem(withTitle: title, action: delegate == nil ? local : byID, keyEquivalent: "")
+            if let delegate {
+                item.target = delegate
+                item.tag = window.windowId
+            } else {
+                item.target = window
+            }
+            item.image = SFSymbolUtils.icon(icon)
+            item.isEnabled = enabled
+        }
+        add(
+            L("adjust.reset_rotation"), icon: "arrow.counterclockwise",
+            local: #selector(ImageWindow.resetRotation), byID: #selector(AppDelegate.resetRotationByWindowId(_:)),
+            enabled: MenuStateUtils.isRotationResetEnabled(angle: window.imageView.rotationAngle)
+        )
+        add(
+            L("adjust.reset_opacity"), icon: AppConstants.opacitySymbol,
+            local: #selector(ImageWindow.resetOpacity), byID: #selector(AppDelegate.resetOpacityByWindowId(_:)),
+            enabled: MenuStateUtils.isOpacityResetEnabled(opacity: window.imageView.opacityLevel)
+        )
+        addItem(.separator())
+        add(
+            L("adjust.reset_display"), icon: AppConstants.resetSymbol,
+            local: #selector(ImageWindow.resetDisplay), byID: #selector(AppDelegate.resetDisplayByWindowId(_:))
+        )
+    }
+
     func addQuitItems(target: AnyObject, quit: Selector, quitWithoutSaving: Selector) {
         let standard = addItem(withTitle: L("menu.quit"), action: quit, keyEquivalent: "q")
         standard.keyEquivalentModifierMask = [.command]
@@ -108,58 +137,18 @@ extension AppDelegate {
         }
     }
 
-    func buildAdjustmentMenuItems(
-        into submenu: NSMenu,
-        for imageWindow: ImageWindow,
-        windowId: Int
-    ) {
+    func buildAdjustmentMenuItems(into submenu: NSMenu, for imageWindow: ImageWindow) {
         let adjustItem = NSMenuItem(
             title: L("adjust.open"),
             action: #selector(showAdjustmentPanelByWindowId(_:)),
             keyEquivalent: ""
         )
         adjustItem.target = self
-        adjustItem.tag = windowId
+        adjustItem.tag = imageWindow.windowId
         adjustItem.isEnabled = !imageWindow.isHidden
         adjustItem.image = menuIcon("slider.horizontal.3")
         submenu.addItem(adjustItem)
 
-        let resetRotationItem = NSMenuItem(
-            title: L("adjust.reset_rotation"),
-            action: #selector(resetRotationByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetRotationItem.target = self
-        resetRotationItem.tag = windowId
-        resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
-            angle: imageWindow.imageView.rotationAngle
-        )
-        resetRotationItem.image = menuIcon("arrow.counterclockwise")
-        submenu.addItem(resetRotationItem)
-
-        let resetOpacityItem = NSMenuItem(
-            title: L("adjust.reset_opacity"),
-            action: #selector(resetOpacityByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetOpacityItem.target = self
-        resetOpacityItem.tag = windowId
-        resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
-            opacity: imageWindow.imageView.opacityLevel
-        )
-        resetOpacityItem.image = menuIcon(AppConstants.opacitySymbol)
-        submenu.addItem(resetOpacityItem)
-
-        submenu.addItem(NSMenuItem.separator())
-
-        let resetDisplayItem = NSMenuItem(
-            title: L("adjust.reset_display"),
-            action: #selector(resetDisplayByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetDisplayItem.target = self
-        resetDisplayItem.tag = windowId
-        resetDisplayItem.image = menuIcon(AppConstants.resetSymbol)
-        submenu.addItem(resetDisplayItem)
+        submenu.addResetItems(for: imageWindow, via: self)
     }
 }

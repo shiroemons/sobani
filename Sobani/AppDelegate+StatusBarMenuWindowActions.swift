@@ -75,7 +75,7 @@ extension AppDelegate {
 
         submenu.addItem(NSMenuItem.separator())
 
-        buildAdjustmentMenuItems(into: submenu, for: imageWindow, windowId: windowId)
+        buildAdjustmentMenuItems(into: submenu, for: imageWindow)
         buildGhostAndBackgroundItems(into: submenu, for: imageWindow)
 
         submenu.addItem(NSMenuItem.separator())

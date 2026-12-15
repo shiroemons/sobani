@@ -27,34 +27,7 @@ extension ImageWindow {
     func populateOtherSubmenu(_ otherSubmenu: NSMenu, names: [String]) {
         otherSubmenu.removeAllItems()
 
-        let resetRotationItem = NSMenuItem(
-            title: L("adjust.reset_rotation"), action: #selector(resetRotation), keyEquivalent: ""
-        )
-        resetRotationItem.target = self
-        resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
-            angle: imageView.rotationAngle
-        )
-        resetRotationItem.image = SFSymbolUtils.icon("arrow.counterclockwise")
-        otherSubmenu.addItem(resetRotationItem)
-
-        let resetOpacityItem = NSMenuItem(
-            title: L("adjust.reset_opacity"), action: #selector(resetOpacity), keyEquivalent: ""
-        )
-        resetOpacityItem.target = self
-        resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
-            opacity: imageView.opacityLevel
-        )
-        resetOpacityItem.image = SFSymbolUtils.icon(AppConstants.opacitySymbol)
-        otherSubmenu.addItem(resetOpacityItem)
-
-        otherSubmenu.addItem(NSMenuItem.separator())
-
-        let resetDisplayItem = NSMenuItem(
-            title: L("adjust.reset_display"), action: #selector(resetDisplay), keyEquivalent: ""
-        )
-        resetDisplayItem.target = self
-        resetDisplayItem.image = SFSymbolUtils.icon(AppConstants.resetSymbol)
-        otherSubmenu.addItem(resetDisplayItem)
+        otherSubmenu.addResetItems(for: self)
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
