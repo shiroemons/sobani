@@ -4,6 +4,30 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        weak var released: NSImage?
+        let move = try autoreleasepool {
+            let image = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+            released = image
+            let first = session.makeImageWindow(image: image, displayName: "first.png", windowId: 1)
+            let other = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+            let second = session.makeImageWindow(image: other, displayName: "second.png", windowId: 2)
+            session.zOrderedWindows = [first, second]
+            model.triggerRefresh()
+            let move = model.moveHandler(for: model.windows)
+            model.setPanelVisible(false)
+            move(IndexSet(integer: 0), 2)
+            #expect(session.zOrderedWindows.map(\.windowId) == [1, 2])
+            model.deleteWindows(windowIds: [1])
+            return move
+        }
+        #expect(released == nil)
+        move(IndexSet(integer: 0), 2)
+        #expect(session.zOrderedWindows.map(\.windowId) == [2])
+    }
+
     @Test func detachedPanelCannotPrepareAnImageDeletion() throws {
         let name = try #require(images.registerPNGData(createTestPNGData(), name: "retained.png"))
         var owner: AppDelegate? = AppDelegate(presetManager: session.presetManager, imageManager: images)

@@ -90,9 +90,7 @@ struct WindowListView: View {
                 .opacity(windowInfo.isHidden ? 0.5 : 1.0)
                 .tag(windowInfo.windowId)
             }
-            .onMove { source, destination in
-                viewModel.moveWindows(from: source, to: destination, in: rows)
-            }
+            .onMove(perform: viewModel.moveHandler(for: rows))
         }
         .onDeleteCommand {
             pendingDeletion = viewModel.requestDeletion(of: viewModel.selectedWindowIds)

@@ -248,7 +248,8 @@ import Testing
         #expect(model.selectedWindowIds == [1, 3])
         model.hideAllWindows()
         try #require(windows.allSatisfy { $0.isHidden })
-        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: model.windows)
+        let move = model.moveHandler(for: model.windows)
+        move(IndexSet(integer: 0), 3)
         checkLayout(WindowManagementView(viewModel: model))
         #expect(model.selectedWindowIds == [1, 3])
         #expect(model.visibleWindowCount == 0)
@@ -516,7 +517,8 @@ import Testing
         #expect(model.windows.prefix(2).map(\.imageName) == ["b.png", "a.png"])
         let selected = Set(model.windows.prefix(2).map(\.windowId))
         model.selectedWindowIds = selected
-        model.moveWindows(from: IndexSet(integer: 0), to: 0, in: model.windows)
+        let move = model.moveHandler(for: model.windows)
+        move(IndexSet(integer: 0), 0)
         model.deleteWindows(windowIds: selected)
         #expect(model.selectedWindowIds.isEmpty)
         #expect(model.windows.count == 1)
@@ -733,7 +735,8 @@ import Testing
         delegate.setWindowsHidden(false)
         try await waitForVisibleCount(3)
         try checkOrder([0.4, 0.6, 0.8])
-        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: model.windows)
+        let move = model.moveHandler(for: model.windows)
+        move(IndexSet(integer: 0), 3)
         try checkOrder([0.6, 0.8, 0.4])
     }
 }
@@ -764,16 +767,16 @@ extension WindowSessionTests {
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
         model.setPanelVisible(true)
         defer { model.setPanelVisible(false) }
-        let rows = model.windows
-        model.moveWindows(from: IndexSet(integer: 3), to: 0, in: rows)
-        model.moveWindows(from: IndexSet(integer: 0), to: 4, in: rows)
+        let move = model.moveHandler(for: model.windows)
+        move(IndexSet(integer: 3), 0)
+        move(IndexSet(integer: 0), 4)
         #expect(session.zOrderedWindows.map(\.windowId) == [3, 2, 1])
-        model.moveWindows(from: IndexSet([0, 1]), to: 3, in: rows)
+        move(IndexSet([0, 1]), 3)
         #expect(session.zOrderedWindows.map(\.windowId) == [1, 3, 2])
-        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: rows)
+        move(IndexSet(integer: 0), 3)
         #expect(session.zOrderedWindows.map(\.windowId) == [1, 3, 2])
         model.deleteWindows(windowIds: [2])
-        model.moveWindows(from: IndexSet(integer: 2), to: 0, in: rows)
+        move(IndexSet(integer: 2), 0)
         #expect(session.zOrderedWindows.map(\.windowId) == [1, 3])
     }
 }

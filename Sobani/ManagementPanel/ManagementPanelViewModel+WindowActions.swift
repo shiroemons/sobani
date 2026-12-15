@@ -157,14 +157,18 @@ extension ManagementPanelViewModel {
         updateWindow(windowId) { $0.centerOnScreen() }
     }
 
-    func moveWindows(from source: IndexSet, to destination: Int, in rows: [WindowInfo]) {
-        // ドラッグ中の追加・削除や前面への移動で、同じ行番号が別の窓を指すことがある。
-        guard let appDelegate, let last = source.last, last < rows.count,
-              (0...rows.count).contains(destination),
-              appDelegate.zOrderedWindows.elementsEqual(rows, by: { $0.windowId == $1.windowId }) else { return }
-        var updated = appDelegate.zOrderedWindows
-        updated.move(fromOffsets: source, toOffset: destination)
-        appDelegate.applyWindowOrder(updated, trigger: .reorder)
+    func moveHandler(for rows: [WindowInfo]) -> (IndexSet, Int) -> Void {
+        // ドラッグ開始時の行順だけを残し、閉じた窓の元画像やサムネイルは保持しない。
+        let ids = rows.map(\.windowId)
+        return { [weak self] source, destination in
+            guard let self, isShowingWindows, let appDelegate,
+                  let last = source.last, last < ids.count,
+                  (0...ids.count).contains(destination),
+                  appDelegate.zOrderedWindows.lazy.map(\.windowId).elementsEqual(ids) else { return }
+            var updated = appDelegate.zOrderedWindows
+            updated.move(fromOffsets: source, toOffset: destination)
+            appDelegate.applyWindowOrder(updated, trigger: .reorder)
+        }
     }
 
     // MARK: - Layout Delegate Methods
