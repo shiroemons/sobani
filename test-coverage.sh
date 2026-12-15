@@ -42,7 +42,7 @@ COVERAGE_TMP=$(mktemp "$TMP_DIR/coverage-report.XXXXXX")
 trap 'rm -f "$COVERAGE_TMP"' EXIT
 xcrun xccov view --report --json "$XCRESULT" > "$COVERAGE_TMP"
 
-# UI系ファイル（単体テスト困難）をレポートから除外
+# 従来の参考値だけに適用する。100% の達成判定とファイル一覧には UI も含める。
 EXCLUDE_UI_FILES=(
   "main.swift"
   "AppDelegate.swift"
@@ -74,23 +74,29 @@ EXCLUDE_FILTER="[${EXCLUDE_FILTER%,}]"
 
 # サマリー表示
 jq -er --argjson exclude "$EXCLUDE_FILTER" '
+  def percent($covered; $total):
+    if $total == 0 then "—"
+    elif $covered == $total then "100%"
+    elif $covered / $total >= 0.9995 then "99.9%超"
+    else "\($covered / $total * 1000 | round / 10)%" end;
   def summary($label; $covered; $total):
     if ($total | type) != "number" or $total <= 0 then error($label + "の実行可能行がありません")
     elif ($covered | type) != "number" or $covered < 0 or $covered > $total then error($label + "の通過行数が不正です")
-    else "\($label): \($covered / $total * 1000 | round / 10)% (\($covered)/\($total) lines)" end;
+    else "\($label): \(percent($covered; $total)) (\($covered)/\($total) lines)" end;
   def file_summary($label): summary($label; map(.coveredLines) | add; map(.executableLines) | add);
   [.targets[] | select(.name == "Sobani.app")] |
   if length == 1 then .[0] else error("Sobani.app ターゲットが1件必要です。検出数: \(length)") end |
   summary("📊 全体カバレッジ"; .coveredLines; .executableLines),
+  (if .coveredLines == .executableLines then "🎯 全体の行カバレッジ 100% 達成"
+   else "🎯 全体の行カバレッジ 100% まで残り \(.executableLines - .coveredLines) 行" end),
   (.files | map(select(.name | test("^(AppDelegate\\+ScreenRestoration|ScreenRestoration.*|WindowStateManager|LayoutPresetManager|CropGeometry.*|CropImageProcessor)\\.swift$"))) |
     file_summary("🎯 復元・プリセット保存・クロップ計算")),
   (.files | map(select(.name as $n | $exclude | index($n) | not)) |
-    file_summary("🎯 テスト対象カバレッジ"),
-    "ファイル                                              カバレッジ       行数",
-    "========================================================================",
-    (sort_by(.lineCoverage) | .[] |
-      "\(.name | .[0:50] | . + (" " * (50 - length)))  \(.lineCoverage * 100 | . * 10 | round / 10)%  \(.coveredLines)/\(.executableLines)\(if .lineCoverage < 0.3 then " ⚠️" else "" end)")),
-  (.files | map(select(.name as $n | $exclude | index($n))) | "\n（UI系 \(length) ファイルをレポートから除外）")
+    file_summary("参考値（UI系ファイルを除く）")),
+  "ファイル（UIを含む）\t未通過行\tカバレッジ\t通過行/実行可能行",
+  (.files | sort_by(.coveredLines - .executableLines, .name) | .[] |
+    [.name, (.executableLines - .coveredLines), percent(.coveredLines; .executableLines),
+     "\(.coveredLines)/\(.executableLines)\(if .lineCoverage < 0.3 then " ⚠️" else "" end)"] | @tsv)
 ' "$COVERAGE_TMP"
 mv "$COVERAGE_TMP" "$COVERAGE_JSON"
 
