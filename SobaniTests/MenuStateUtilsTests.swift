@@ -416,6 +416,7 @@ struct MenuStateUtilsTests {
             delegate.teardownStatePersistenceObservers()
         }
         first.setHidden(true)
+        second.setGhostMode(true)
         delegate.zOrderedWindows = [first, second]
         root.delegate?.menuNeedsUpdate?(root)
         for tag in [MenuItemTag.showCount, .layoutSubmenu, .settingsSubmenu] {
@@ -427,6 +428,12 @@ struct MenuStateUtilsTests {
         list.delegate?.menuNeedsUpdate?(list)
         #expect(list.items.compactMap { $0.representedObject as? Int } == [1, 2])
         #expect(list.items.first?.image != nil)
+        #expect(list.items.last?.image != nil)
+        let actions = try #require(list.items.last?.submenu)
+        actions.delegate?.menuNeedsUpdate?(actions)
+        let controls = actions.items.compactMap(\.view).flatMap(\.subviews)
+        #expect(controls.contains { $0.accessibilityLabel() == L("management.ghost_custom_opacity") })
+        second.setGhostMode(false)
         let border = try #require(second.window.contentView?.layer)
         delegate.menu(list, willHighlight: list.items.last)
         #expect(delegate.lastHighlightedWindow === second)
@@ -497,6 +504,26 @@ struct MenuStateUtilsTests {
 }
 
 @Suite @MainActor struct StatusBarSettingsTests {
+    @Test func reopeningSettingsKeepsCurrentLanguageAndTheme() throws {
+        let login = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
+        let delegate = AppDelegate(loginManager: login)
+        let root = NSMenu()
+        delegate.updateStatusMenu(root)
+        let settings = try #require(root.item(withMenuTag: .settingsSubmenu)?.submenu)
+        settings.delegate?.menuNeedsUpdate?(settings)
+        let choices = settings.items.flatMap { $0.submenu?.items ?? [] }.filter { $0.state == .on }
+        let language = LanguageManager.shared.currentLanguage
+        let theme = AppThemeSettings.currentTheme
+        let selectedLanguage = try #require(choices.first { $0.action == #selector(AppDelegate.changeLanguage(_:)) })
+        let selectedTheme = try #require(choices.first { $0.action == #selector(AppDelegate.changeTheme(_:)) })
+        try #require(selectedLanguage.representedObject as? String == language.rawValue)
+        try #require(selectedTheme.representedObject as? String == theme.rawValue)
+        delegate.changeLanguage(selectedLanguage)
+        delegate.changeTheme(selectedTheme)
+        #expect(LanguageManager.shared.currentLanguage == language)
+        #expect(AppThemeSettings.currentTheme == theme)
+    }
+
     @Test func settingsMenuRefreshesLanguageWithoutDuplicatingSliders() throws {
         let loginManager = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
         let delegate = AppDelegate(loginManager: loginManager)
