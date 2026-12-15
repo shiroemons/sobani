@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 @testable import Sobani
 
 /// PositionLogger の記録・読み込み・クリア・エクスポート動作を検証するテスト
@@ -263,6 +264,8 @@ extension PositionLoggerTests {
                 let output = tempDir.appendingPathComponent("menu.\(format.rawValue)")
                 model.presentFileDialog = { [weak panel = host.panel] dialog, window in
                     #expect(window === panel)
+                    #expect(dialog.allowedContentTypes.count == 1)
+                    #expect(dialog.allowedContentTypes.first?.preferredFilenameExtension == format.rawValue)
                     #expect(dialog.nameFieldStringValue == "position_log.\(format.rawValue)")
                     return [output]
                 }

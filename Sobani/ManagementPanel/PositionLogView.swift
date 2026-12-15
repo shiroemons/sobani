@@ -329,7 +329,9 @@ final class PositionLogBrowser {
 
     func export(_ format: PositionLogger.ExportFormat, chooseDestination: (NSSavePanel) async -> URL?) async {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
+        if let type = UTType(filenameExtension: format.rawValue, conformingTo: .data) {
+            panel.allowedContentTypes = [type]
+        }
         panel.nameFieldStringValue = "position_log.\(format.rawValue)"
         panel.canCreateDirectories = true
         guard let destination = await chooseDestination(panel) else { return }
