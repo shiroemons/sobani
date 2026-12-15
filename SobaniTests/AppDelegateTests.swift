@@ -594,6 +594,31 @@ extension WindowSessionTests {
 @Suite("SliderMenuItemFactory Tests")
 @MainActor
 struct SliderMenuItemFactoryTests {
+    @Test func opacitySliderFollowsWindowIdentityAndIgnoresClosedWindows() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: CGSize(width: 32, height: 32))
+        let first = delegate.makeImageWindow(image: image, displayName: "a.png", windowId: 1)
+        let second = delegate.makeImageWindow(image: image, displayName: "b.png", windowId: 2)
+        defer {
+            first.dismiss()
+            second.dismiss()
+        }
+        delegate.zOrderedWindows = [first, second]
+        let item = delegate.buildPerWindowOpacitySliderItem(for: first)
+        let container = try #require(item.view)
+        let slider = try #require(SliderMenuItemFactory.slider(in: container))
+        delegate.zOrderedWindows = [second, first]
+        slider.doubleValue = 0.4
+        try #require(slider.sendAction(slider.action, to: slider.target))
+        #expect(first.imageView.opacityLevel == 0.4)
+        #expect(SliderMenuItemFactory.percentLabel(in: container)?.stringValue == FormatUtils.formatOpacity(0.4))
+        delegate.zOrderedWindows = [second]
+        slider.doubleValue = 0.8
+        try #require(slider.sendAction(slider.action, to: slider.target))
+        #expect(first.imageView.opacityLevel == 0.4)
+        #expect(second.imageView.opacityLevel == 1)
+    }
+
     @Test func customGhostSliderFollowsCheckboxAndIgnoresEventsAfterGhostModeEnds() throws {
         let delegate = AppDelegate()
         let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
@@ -612,6 +637,8 @@ struct SliderMenuItemFactoryTests {
         #expect(slider.isEnabled)
         slider.doubleValue = 0.6
         delegate.perWindowGhostAlphaSliderChanged(slider)
+        #expect(window.customGhostAlpha == 0.6)
+        delegate.togglePerWindowGhostAlphaCustom(checkbox)
         #expect(window.customGhostAlpha == 0.6)
         #expect(SliderMenuItemFactory.percentLabel(in: container)?.stringValue == FormatUtils.formatOpacity(0.6))
         checkbox.performClick(nil)

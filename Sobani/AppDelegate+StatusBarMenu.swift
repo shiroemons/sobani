@@ -36,7 +36,9 @@ extension AppDelegate {
         imageNames: () -> [String] = { ImageManager.shared.registeredImageNames() }
     ) {
         // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
-        guard let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) else { return }
+        guard let supermenu = menu.supermenu else { return }
+        let parentIndex = supermenu.indexOfItem(withSubmenu: menu)
+        guard parentIndex >= 0, let parent = supermenu.item(at: parentIndex) else { return }
         let tag = MenuItemTag(rawValue: parent.tag)
         if let windowID = parent.representedObject as? Int {
             if tag == .changeImageSubmenu {
@@ -412,7 +414,7 @@ extension AppDelegate {
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
         guard let imageWindow = imageWindow(forWindowId: sender.tag), imageWindow.isGhostMode else { return }
-        imageWindow.setCustomGhostAlpha(sender.state == .on ? GhostModeSettings.globalAlpha : nil)
+        imageWindow.setCustomGhostAlpha(sender.state == .on ? imageWindow.effectiveGhostAlpha : nil)
 
         guard let container = sender.superview else { return }
         SliderMenuItemFactory.update(container, value: imageWindow.effectiveGhostAlpha)
