@@ -69,6 +69,7 @@ struct WindowDetailView: View {
 
                 // Position & Size
                 WindowPositionEditorView(viewModel: viewModel, windowInfo: windowInfo)
+                    .id(windowInfo.windowId)
             }
             .padding(16)
         }

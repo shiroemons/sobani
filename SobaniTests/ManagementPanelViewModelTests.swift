@@ -619,7 +619,7 @@ import Testing
         }
         model.setPanelVisible(true)
         let size = CGSize(width: 240, height: 120)
-        model.changePositionAndSize(windowId: 1, origin: .zero, size: size)
+        window.setPositionAndSize(origin: .zero, size: size)
         let origin = CGPoint(x: 123.5, y: 132.5)
         model.moveWindowDuringDrag(windowId: 1, origin: origin)
         #expect(window.imageFrameInScreen.origin == origin)

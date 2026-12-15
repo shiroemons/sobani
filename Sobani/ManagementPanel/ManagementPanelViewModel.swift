@@ -229,9 +229,23 @@ extension ManagementPanelViewModel {
 
     /// 位置とサイズを画像（imageView）基準の値で変更する。
     func changePositionAndSize(
-        windowId: Int, origin: CGPoint, size: CGSize, preferWidth: Bool = false
-    ) {
-        updateWindow(windowId) { $0.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth) }
+        windowId: Int, from original: PositionEditorInput.Fields, to edited: PositionEditorInput.Fields
+    ) -> PositionEditorInput.Fields? {
+        guard isShowingDetails(for: windowId), original != edited,
+              var frame = PositionEditorInput.parseFrame(edited),
+              let window = findImageWindow(by: windowId) else { return nil }
+
+        // 未編集の項目は、丸めた表示値や一覧の更新前の座標ではなく、適用時点の実寸を使う。
+        let live = window.imageFrameInScreen
+        if original.x == edited.x { frame.origin.x = live.origin.x }
+        if original.y == edited.y { frame.origin.y = live.origin.y }
+        let widthEdited = original.width != edited.width
+        let heightEdited = original.height != edited.height
+        if !widthEdited && !heightEdited { frame.size = live.size }
+        window.setPositionAndSize(origin: frame.origin, size: frame.size, preferWidth: widthEdited && !heightEdited)
+        triggerRefresh()
+        let result = window.imageFrameInScreen
+        return PositionEditorInput.fields(originX: result.minX, originY: result.minY, width: result.width, height: result.height)
     }
 
     /// ミニマップでのドラッグ中: 画像の原点だけ動かす（ミニマップの座標は windowStates と同じ画像基準）。
