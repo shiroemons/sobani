@@ -331,19 +331,60 @@ struct CropEditorInteractionTests {
         }
         editor.cancelTapped()
         #expect(delegate.cancellations == [initial])
+        #expect(delegate.confirmations.isEmpty)
         #expect(editor.panel == nil)
         #expect(editor.currentCropRect == initial)
     }
 
+    @Test("モードを復元し、EscとReturnは操作したパネルだけを閉じる", arguments: [true, false])
+    func editorShortcuts(cancel: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let first = CropEditorPanelController(defaults: defaults)
+        first.show(image: image, near: window)
+        defer { first.close() }
+        first.aspectRatioModeTapped()
+        let editor = CropEditorPanelController(defaults: defaults)
+        let delegate = CropDelegate()
+        editor.delegate = delegate
+        editor.show(image: image, near: window)
+        defer { editor.close() }
+        let panel = try #require(editor.panel)
+        #expect(editor.toolbarView?.currentToolbarMode == .aspectRatio)
+        editor.flipTapped()
+        let flipped = editor.currentCropRect
+        editor.resetTapped()
+        #expect(editor.currentCropRect == .full)
+        #expect(editor.toolbarView?.currentToolbarMode == .correction)
+        editor.undoTapped()
+        editor.updateAppearanceDependentColors()
+        #expect(editor.currentCropRect == flipped)
+        let key = cancel ? "\u{1b}" : "\r"
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+            keyCode: cancel ? AppConstants.escKeyCode : 36
+        ))
+        #expect(panel.performKeyEquivalent(with: event))
+        #expect(first.panel?.isVisible == true)
+        #expect(editor.panel == nil)
+        #expect(delegate.cancellations == (cancel ? [.full] : []))
+        #expect(delegate.confirmations == (cancel ? [] : [flipped]))
+    }
+
     private final class CropDelegate: CropEditorPanelDelegate {
         var cancellations: [CropRect] = []
+        var confirmations: [CropRect] = []
 
         func cropEditorDidCancel(_ editor: CropEditorPanelController) {
             cancellations.append(editor.currentCropRect)
         }
 
         func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
-            Issue.record("キャンセル操作で確定が呼ばれた")
+            confirmations.append(cropRect)
             return true
         }
     }

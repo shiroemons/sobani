@@ -435,7 +435,6 @@ extension ImageWindow {
     /// 付属パネル（フローティングメニュー・調整パネル・クロップエディタ）をすべて閉じ、ウィンドウを画面から消す。
     ///
     /// 非表示化・クローズ・レイアウト適用など、ウィンドウが画面から消えるすべての経路で呼ぶこと。
-    /// 付属パネルを閉じずに解放するとクロップエディタのキー監視などが残る。
     func dismiss() {
         cancelPendingBackgroundRemoval()
         floatingMenuController?.dismiss()

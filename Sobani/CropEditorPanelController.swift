@@ -67,7 +67,7 @@ final class CropEditorPanelController: NSObject {
     var topBarView: NSView?
     var originalImage: NSImage?
     var currentCropRect: CropRect
-    private var keyMonitor: Any?
+    private let defaults: UserDefaults
 
     var revertButton: NSButton?
     var doneButton: NSButton?
@@ -88,17 +88,11 @@ final class CropEditorPanelController: NSObject {
 
     // MARK: - Init
 
-    init(cropRect: CropRect = .full) {
+    init(cropRect: CropRect = .full, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.currentCropRect = cropRect
         self.initialCropRect = cropRect
         super.init()
-    }
-
-    isolated deinit {
-        // close() を経ずに解放されてもキー監視が残らないようにする
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-        }
     }
 
     // MARK: - Show / Close
@@ -180,7 +174,6 @@ final class CropEditorPanelController: NSObject {
 
         updateRevertButtonVisibility()
         updateUndoRedoButtons()
-        installKeyMonitor()
         installAppearanceObserver()
         logger.debug("Crop editor panel shown")
     }
@@ -216,7 +209,6 @@ final class CropEditorPanelController: NSObject {
     }
 
     func close() {
-        removeKeyMonitor()
         removeAppearanceObserver()
         revertButton = nil
         doneButton = nil
@@ -312,8 +304,9 @@ final class CropEditorPanelController: NSObject {
     }
 
     func switchToolbarMode(to mode: ToolbarMode) {
-        toolbarView?.setMode(mode)
-        UserDefaults.standard.set(mode.rawValue, forKey: AppConstants.cropEditorLastToolbarModeKey)
+        guard let toolbarView, toolbarView.currentToolbarMode != mode else { return }
+        toolbarView.setMode(mode)
+        defaults.set(mode.rawValue, forKey: AppConstants.cropEditorLastToolbarModeKey)
         updateModeButtonsAppearance()
     }
 
@@ -331,7 +324,7 @@ final class CropEditorPanelController: NSObject {
 
     func restoreSavedToolbarMode() -> ToolbarMode {
         let key = AppConstants.cropEditorLastToolbarModeKey
-        if let saved = UserDefaults.standard.string(forKey: key),
+        if let saved = defaults.string(forKey: key),
            let mode = ToolbarMode(rawValue: saved) {
             return mode
         }
@@ -420,7 +413,7 @@ extension CropEditorPanelController {
 
 }
 
-// MARK: - Key Monitor & Position Calculation
+// MARK: - Appearance
 
 extension CropEditorPanelController {
 
@@ -456,29 +449,6 @@ extension CropEditorPanelController {
         }
     }
 
-    /// このパネルがキーウィンドウのときだけ Esc でキャンセルする（他のウィンドウの Esc は奪わない）
-    func installKeyMonitor() {
-        removeKeyMonitor()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == AppConstants.escKeyCode else { return event }
-            let eventWindowNumber = event.windowNumber
-            let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let panel = self.panel, panel.windowNumber == eventWindowNumber else {
-                    return false
-                }
-                self.cancelTapped()
-                return true
-            }
-            return handled ? nil : event
-        }
-    }
-
-    func removeKeyMonitor() {
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
-        }
-    }
 }
 
 // MARK: - NSWindowDelegate

@@ -33,7 +33,10 @@ extension CropEditorPanelController {
         let sidePad = Self.topBarSidePadding
         let width = AppConstants.cropEditorPanelWidth
         // ── Row 1: [× Cancel]  [↩ Undo | Redo ↪]  [✓ Done] ──
-        let (cancelPill, _) = makePillButton(symbolName: "xmark", action: #selector(cancelTapped))
+        let (cancelPill, cancelButton) = makePillButton(symbolName: "xmark", action: #selector(cancelTapped))
+        cancelButton.keyEquivalent = "\u{1b}"
+        cancelButton.keyEquivalentModifierMask = []
+        cancelButton.setAccessibilityLabel(L("common.cancel"))
         cancelPill.frame = NSRect(x: sidePad, y: rowY, width: pillSize, height: pillSize)
         bar.addSubview(cancelPill)
         pillContainers.append(cancelPill)
@@ -42,6 +45,8 @@ extension CropEditorPanelController {
             symbolName: "checkmark", action: #selector(doneTapped)
         )
         doneBtn.keyEquivalent = "\r"
+        doneBtn.keyEquivalentModifierMask = []
+        doneBtn.setAccessibilityLabel(L("common.ok"))
         donePill.frame = NSRect(
             x: width - sidePad - pillSize, y: rowY, width: pillSize, height: pillSize
         )
