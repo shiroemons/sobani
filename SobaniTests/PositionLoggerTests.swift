@@ -159,7 +159,10 @@ import Testing
 
     @Test func exportAsJSONReturnsValidArray() throws {
         positionLogger.isEnabled = true
-        positionLogger.log(event: "json.test")
+        let screen = ScreenInfo(frame: CGRect(x: -500, y: 20, width: 500, height: 900), displayID: 4, isMain: false)
+        positionLogger.log(event: "json.test", screens: PositionLogger.screenSnapshots(from: [screen]))
+        positionLogger.log(event: "wake", context: ["source": "日本語\n\"display\""])
+        let original = positionLogger.loadEntries()
         let url = tempDir.appendingPathComponent("output.json")
         try positionLogger.export(.json, to: url)
         let data = try Data(contentsOf: url)
@@ -167,8 +170,11 @@ import Testing
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let entries = try decoder.decode([PositionLogger.LogEntry].self, from: data)
-        #expect(entries.count == 1)
-        #expect(entries[0].event == "json.test")
+        #expect(entries.map(\.id) == original.map(\.id))
+        #expect(entries.map(\.timestamp) == original.map(\.timestamp))
+        #expect(entries.map(\.event) == ["json.test", "wake"])
+        #expect(entries.first?.screens?.first?.originX == -500)
+        #expect(entries.last?.context == ["source": "日本語\n\"display\""])
     }
 
     @Test(arguments: PositionLogger.ExportFormat.allCases)
@@ -571,16 +577,26 @@ extension PositionLoggerTests {
     }
 
     /// 上限（maxEntries）超過時に末尾 trimTarget 件へ生行トリミングされることを検証
-    @Test func trimsEntriesWhenExceedingMaxEntries() {
+    @Test(arguments: [true, false])
+    func trimsEntriesWhenExceedingMaxEntries(failFirstTrim: Bool) throws {
         positionLogger.isEnabled = true
-        let total = PositionLogger.maxEntries + 1
-        for idx in 0..<total {
+        for idx in 0..<PositionLogger.maxEntries {
             positionLogger.log(event: "e\(idx)")
         }
+        var total = PositionLogger.maxEntries + 1
+        if failFirstTrim {
+            // 既存ファイルへの追記だけが成功し、ディレクトリ内の置き換えが失敗する場合。
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: tempDir.path)
+            positionLogger.log(event: "e\(total - 1)")
+            try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: tempDir.path)
+            #expect(positionLogger.loadEntries().count == total)
+            total += 1
+        }
+        positionLogger.log(event: "e\(total - 1)")
         let entries = positionLogger.loadEntries()
         #expect(entries.count == PositionLogger.trimTarget)
         #expect(entries.first?.event == "e\(total - PositionLogger.trimTarget)")
-        #expect(entries.last?.event == "e\(total - 1)")
+        #expect(entries.suffix(2).map(\.event) == ["e\(total - 2)", "e\(total - 1)"])
         positionLogger.log(event: "next")
         let updated = positionLogger.loadEntries()
         #expect(updated.count == PositionLogger.trimTarget + 1)

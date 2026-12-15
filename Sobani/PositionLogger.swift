@@ -131,6 +131,24 @@ final class PositionLogger {
         case json
     }
 
+    /// JSON 配列の生成中に全行分の画面・ウィンドウ情報をデコード済みのまま保持しない。
+    private struct ExportEntries: Encodable {
+        let lines: [Data]
+        let decoder: JSONDecoder
+
+        func validate(onEntry: ((LogEntry) throws -> Void)? = nil) throws {
+            for line in lines {
+                let entry = try decoder.decode(LogEntry.self, from: line)
+                try onEntry?(entry)
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.unkeyedContainer()
+            try validate { try container.encode($0) }
+        }
+    }
+
     /// 閲覧時に読み飛ばす破損行も、エクスポート時は保存先を上書きする前に検出する。
     func export(_ format: ExportFormat, to destination: URL) throws {
         guard let url = logFileURL else { throw CocoaError(.fileReadUnknown) }
@@ -138,15 +156,12 @@ final class PositionLogger {
             throw CocoaError(.fileWriteFileExists)
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let lines = data.split(separator: Self.newline)
+        let entries = ExportEntries(lines: data.split(separator: Self.newline), decoder: Self.lineDecoder)
         switch format {
         case .jsonl:
-            for line in lines {
-                _ = try Self.lineDecoder.decode(LogEntry.self, from: line)
-            }
+            try entries.validate()
             try data.write(to: destination, options: .atomic)
         case .json:
-            let entries = try lines.map { try Self.lineDecoder.decode(LogEntry.self, from: $0) }
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
