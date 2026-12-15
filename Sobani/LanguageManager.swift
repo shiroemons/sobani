@@ -92,26 +92,27 @@ final class LanguageManager {
     }
     private static let defaultLangCode = Language.japanese.rawValue
 
-    func updateBundle() {
+    // 起動時にアプリ用に上書きされた言語のキャッシュより、OS の優先言語を優先する。
+    static func systemLanguageCode(
+        preferences: [String]?, fallback: () -> [String] = { Bundle.main.preferredLocalizations }
+    ) -> String {
+        let resolved: [String]
+        if let preferences, !preferences.isEmpty {
+            resolved = Bundle.preferredLocalizations(from: supportedLangCodes, forPreferences: preferences)
+        } else {
+            resolved = fallback()
+        }
+        return resolved.first { supportedLangCodes.contains($0) } ?? defaultLangCode
+    }
+
+    private func updateBundle() {
         let language = currentLanguage
         let langCode: String
         if language == .system {
-            // 起動時に上書きされた Bundle.main.preferredLocalizations のキャッシュを避け、
-            // OS のグローバル言語設定から優先言語を解決する
             let systemPreferences = UserDefaults.standard.persistentDomain(
                 forName: UserDefaults.globalDomain
             )?[AppConstants.appleLanguagesKey] as? [String]
-            let resolved: [String]
-            if let systemPreferences, !systemPreferences.isEmpty {
-                resolved = Bundle.preferredLocalizations(
-                    from: Self.supportedLangCodes,
-                    forPreferences: systemPreferences
-                )
-            } else {
-                resolved = Bundle.main.preferredLocalizations
-            }
-            langCode = resolved.first { Self.supportedLangCodes.contains($0) }
-                ?? Self.defaultLangCode
+            langCode = Self.systemLanguageCode(preferences: systemPreferences)
         } else {
             langCode = language.rawValue
         }

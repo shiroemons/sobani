@@ -28,6 +28,18 @@ import Testing
 
     // MARK: - Language Setting
 
+    @Test func systemLanguagePrefersRegionalSettingsAndFallsBackToSupportedLocalizations() {
+        let preferred = LanguageManager.systemLanguageCode(preferences: ["en-GB", "ja"]) {
+            Issue.record("優先言語が取得できるときはバンドルを再照会しない")
+            return ["ja"]
+        }
+        #expect(preferred == "en")
+        #expect(LanguageManager.systemLanguageCode(preferences: nil) { ["fr", "en"] } == "en")
+        #expect(LanguageManager.systemLanguageCode(preferences: []) { ["fr"] } == "ja")
+        let bundled = Bundle.main.preferredLocalizations.first { ["ja", "en"].contains($0) }
+        #expect(LanguageManager.systemLanguageCode(preferences: nil) == (bundled ?? "ja"))
+    }
+
     @Test("言語設定を読むだけではシステム UI の言語を上書きせず、起動時に明示した言語だけを復元する",
           arguments: ["ja", "en", "system", "unknown"])
     func restoreExplicitLanguageOnlyAtLaunch(raw: String) {
