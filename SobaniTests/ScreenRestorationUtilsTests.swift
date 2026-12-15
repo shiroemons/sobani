@@ -570,6 +570,18 @@ struct ScreenRestorationUtilsScreenSearchTests {
 
     // MARK: - indexOfScreen(containingMouseLocation:)
 
+    @Test func mouseLocationUsesFirstMirroredScreenAndStopsSearching() {
+        let point = NSPoint(x: 100, y: 500)
+        #expect(ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: [NSRect]()) == nil)
+        var inspected = 0
+        let mirrors = [secondaryScreen.frame, mainScreen.frame, mainScreen.frame].lazy.map { frame in
+            inspected += 1
+            return frame
+        }
+        #expect(ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: mirrors) == 1)
+        #expect(inspected == 2)
+    }
+
     @Test(
         "indexOfScreen: マウス座標は minY < y ≤ maxY・minX ≤ x < maxX で判定する（最上端も含む）",
         arguments: [

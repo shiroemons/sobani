@@ -124,11 +124,7 @@ enum ScreenRestorationUtils {
     /// （`NSMouseInRect` と同じ半開区間 `minX ≤ x < maxX`, `minY < y ≤ maxY`）。
     /// `NSRect.contains` は `maxY` を含まないため、最上端（メニューバー上端）で判定が外れる。
     static func indexOfScreen(containingMouseLocation point: NSPoint, in screenFrames: some Sequence<NSRect>) -> Int? {
-        for (index, frame) in screenFrames.enumerated()
-        where point.x >= frame.minX && point.x < frame.maxX && point.y > frame.minY && point.y <= frame.maxY {
-            return index
-        }
-        return nil
+        screenFrames.enumerated().first { NSMouseInRect(point, $0.element, false) }?.offset
     }
 
     /// 2つのフレームが tolerance 以内で一致するか判定
