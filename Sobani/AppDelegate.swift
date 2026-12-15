@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !states.isEmpty {
             restoreWindows(states, screens: screens, images: images)
         } else if let image = images.defaultImage() {
-            let window = makeImageWindow(image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId())
+            let window = makeImageWindow(image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId(), in: images)
             window.window.center()
             window.window.orderFront(nil)
             zOrderedWindows.append(window)
@@ -325,18 +325,15 @@ extension AppDelegate {
             resolved = Self.resolvedImage(named: AppConstants.defaultImageName, in: manager)
         }
         let imageWindow = makeImageWindow(
-            image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
+            image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId(), in: manager
         )
         addImageWindows([imageWindow])
         return true
     }
 
-    /// 外部の画像ファイルを登録し、新しいウィンドウで開く。登録に失敗した場合は開かない。
-    ///
-    /// - Returns: ウィンドウを開けたかどうか。
-    @discardableResult
-    func createNewWindow(registeringImageAt url: URL) -> Bool {
-        registerImages(at: [url]).isEmpty
+    private func createNewWindow(registeringImageAt url: URL, in manager: ImageManager = .shared) {
+        let failed = registerImages(at: [url], in: manager)
+        if !failed.isEmpty { _ = presentAlert(ImageFileDialog.loadFailedAlert(fileNames: failed)) }
     }
 
     /// 複数ファイルの登録・ウィンドウ追加をそれぞれ一度だけ通知し、失敗した元ファイル名を返す。
@@ -356,7 +353,7 @@ extension AppDelegate {
                     continue
                 }
                 windows.append(makeImageWindow(
-                    image: loaded.image, displayName: loaded.displayName, windowId: issueWindowId()
+                    image: loaded.image, displayName: loaded.displayName, windowId: issueWindowId(), in: imageManager
                 ))
             }
         }
@@ -367,9 +364,7 @@ extension AppDelegate {
     @objc func addNewWindowWithNewImageFromMenu() {
         NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
-        if panel.runModal() == .OK, let url = panel.url, !createNewWindow(registeringImageAt: url) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-        }
+        if panel.runModal() == .OK, let url = panel.url { createNewWindow(registeringImageAt: url) }
     }
 }
 
@@ -420,13 +415,11 @@ extension AppDelegate: ImageWindowDelegate {
     var allImageWindows: [ImageWindow] { zOrderedWindows }
 
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?) {
-        createNewWindow(imageName: imageName)
+        createNewWindow(imageName: imageName, in: sender.imageManager)
     }
 
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL) {
-        if !createNewWindow(registeringImageAt: fileURL) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [fileURL.lastPathComponent])
-        }
+        createNewWindow(registeringImageAt: fileURL, in: sender.imageManager)
     }
 
     func imageWindowDidClose(_ sender: ImageWindow) {

@@ -20,6 +20,7 @@ private final class RotatableContainer: NSView {
 final class ImageWindow: NSObject, NSMenuDelegate {
     let window: NSWindow
     let imageView: DraggableImageView
+    let imageManager: ImageManager
     lazy var contextMenuCleanup = Debouncer(delay: 0, mode: .default)
     weak var delegate: ImageWindowDelegate? {
         didSet { imageView.imageWindowDelegate = delegate }
@@ -49,7 +50,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var floatingMenuController: FloatingMenuController?
     private(set) var cropEditorController: CropEditorPanelController?
 
-    init(image: NSImage) {
+    init(image: NSImage, imageManager: ImageManager = .shared) {
+        self.imageManager = imageManager
         let aspectRatio = GeometryUtils.aspectRatio(of: image.size) ?? 1
         let imageFrame = NSRect(origin: .zero, size: Self.clampedImageSize(height: AppConstants.defaultWindowHeight, aspectRatio: aspectRatio))
         window = UnconstrainedWindow(
@@ -259,10 +261,10 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     /// 登録できなかった画像を表示すると、`displayName` が保存先に存在しない名前になり
     /// 再起動後にデフォルト画像へ戻ってしまうため、登録・読み込みに失敗したら画像は変えずにアラートで知らせる。
     func loadAndApplyImage(
-        from url: URL, in manager: ImageManager = .shared,
+        from url: URL,
         showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
     ) {
-        guard let loaded = manager.registerAndLoadImage(from: url) else {
+        guard let loaded = imageManager.registerAndLoadImage(from: url) else {
             showFailure([url.lastPathComponent])
             return
         }
@@ -274,10 +276,10 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     /// - Returns: 画像を読み込めて切り替えた場合 true。
     @discardableResult
     func selectRegisteredImage(
-        named name: String, in manager: ImageManager = .shared,
+        named name: String,
         showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
     ) -> Bool {
-        guard let resolved = manager.registeredImage(named: name) else {
+        guard let resolved = imageManager.registeredImage(named: name) else {
             showFailure([name])
             return false
         }
@@ -297,7 +299,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetToDefault() {
-        if let image = ImageManager.shared.defaultImage() { applyDefaultImage(image) }
+        if let image = imageManager.defaultImage() { applyDefaultImage(image) }
     }
 
     func applyDefaultImage(_ image: NSImage) {

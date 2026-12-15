@@ -112,14 +112,14 @@ extension ImageWindow {
     }
 
     // 開かなかった階層では、登録画像の項目生成も背景除去用の透過判定も行わない。
-    func updateContextSubmenu(_ menu: NSMenu, in manager: ImageManager = .shared) {
+    func updateContextSubmenu(_ menu: NSMenu) {
         guard let parent = menu.supermenu, parent === imageView.menu else { return }
         if parent.item(withMenuTag: .changeImageSubmenu)?.submenu === menu {
-            populateChangeImageSubmenu(menu, names: manager.registeredImageNames())
+            populateChangeImageSubmenu(menu, names: imageManager.registeredImageNames())
         } else if parent.item(withMenuTag: .addNewWindowSubmenu)?.submenu === menu {
-            populateNewWindowSubmenu(menu, names: manager.registeredImageNames())
+            populateNewWindowSubmenu(menu, names: imageManager.registeredImageNames())
         } else if parent.item(withMenuTag: .otherSubmenu)?.submenu === menu {
-            populateOtherSubmenu(menu, names: manager.registeredImageNames())
+            populateOtherSubmenu(menu, names: imageManager.registeredImageNames())
         }
     }
 
@@ -183,7 +183,8 @@ extension ImageWindow {
             defaultImageActions: [
                 #selector(addNewWindow),
                 #selector(resetToDefault)
-            ]
+            ],
+            in: imageManager
         )
     }
 

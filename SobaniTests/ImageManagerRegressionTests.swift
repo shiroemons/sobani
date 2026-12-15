@@ -93,16 +93,16 @@ extension ImageManagerRegressionTests {
         let lookup = FileManager.default.fileExists(atPath: alias.path) ? alias.lastPathComponent : name
         let resolved = AppDelegate.resolvedImage(named: lookup, in: imageManager)
         #expect(resolved.displayName == name)
-        let window = ImageWindow(image: resolved.image)
+        let window = ImageWindow(image: resolved.image, imageManager: imageManager)
         defer { window.dismiss() }
         window.displayName = name
         let crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
         try #require(window.imageView.applyCrop(crop))
-        #expect(window.selectRegisteredImage(named: lookup, in: imageManager))
+        #expect(window.selectRegisteredImage(named: lookup))
         #expect(window.imageView.savedCrop == crop)
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: url.path)
-        #expect(window.selectRegisteredImage(named: name, in: imageManager))
+        #expect(window.selectRegisteredImage(named: name))
         #expect(window.imageView.savedCrop == nil)
         #expect(window.imageView.image !== resolved.image)
     }
@@ -133,10 +133,10 @@ extension ImageManagerRegressionTests {
         #expect(model.registeredImageNames.isEmpty)
 
         let original = createTestImage()
-        let window = delegate.makeImageWindow(image: original, displayName: "kept.png", windowId: 1)
+        let window = delegate.makeImageWindow(image: original, displayName: "kept.png", windowId: 1, in: imageManager)
         defer { window.dismiss() }
         var failures: [String] = []
-        let changed = window.selectRegisteredImage(named: name, in: imageManager) { failures += $0 }
+        let changed = window.selectRegisteredImage(named: name) { failures += $0 }
         #expect(!changed)
         #expect(failures == [name])
         #expect(window.displayName == "kept.png")

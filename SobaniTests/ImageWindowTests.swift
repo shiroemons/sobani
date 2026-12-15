@@ -287,22 +287,61 @@ struct ImageWindowTests {
 }
 
 extension WindowSessionTests {
+    @Test func dropsAndWindowMenusUseTheRestoredImageLibrary() throws {
+        session.restoreWindowSession(images: images)
+        let first = try #require(session.zOrderedWindows.first)
+        let url = directory.appendingPathComponent("dropped.png")
+        var failures: [String] = []
+        session.presentAlert = {
+            failures.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        first.imageView.onDropImage?(url, true)
+        #expect(failures.count == 1)
+        #expect(session.zOrderedWindows.count == 1)
+        try createTestPNGData().write(to: url)
+        first.imageView.onDropImage?(url, false)
+        #expect(first.displayName == "dropped.png")
+        #expect(images.registeredImageNames() == ["dropped.png"])
+        first.imageView.onDropImage?(url, true)
+        #expect(session.zOrderedWindows.count == 2)
+        let second = try #require(session.zOrderedWindows.first)
+        #expect(second !== first)
+        #expect(second.imageManager === images)
+        #expect(images.registeredImageNames().count == 2)
+        first.imageView.onMouseDown?()
+        #expect(session.zOrderedWindows.first === first)
+
+        let item = NSMenuItem()
+        item.representedObject = second.displayName
+        first.selectRegisteredImage(item)
+        #expect(first.imageView.sourceImage === second.imageView.sourceImage)
+        first.resetToDefault()
+        #expect(first.imageView.sourceImage === images.defaultImage())
+        first.addNewWindowWithImage(item)
+        #expect(session.zOrderedWindows.first?.displayName == second.displayName)
+        first.addNewWindow()
+        #expect(session.zOrderedWindows.first?.displayName == AppConstants.defaultImageName)
+        #expect(session.zOrderedWindows.count == 4)
+        #expect(failures.count == 1)
+    }
+
     @Test func replaceImageOnlyAfterSuccessfulRegistration() throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
-        let window = ImageWindow(image: source)
+        let window = ImageWindow(image: source, imageManager: images)
         defer { window.dismiss() }
         window.enterCropMode()
         let name = window.displayName
         let url = directory.appendingPathComponent("replacement.png")
         var failures: [String] = []
-        window.loadAndApplyImage(from: url, in: images) { failures += $0 }
+        window.loadAndApplyImage(from: url) { failures += $0 }
         #expect(failures == ["replacement.png"])
         #expect(window.isEditingCrop)
         #expect(window.imageView.sourceImage === source)
         #expect(window.displayName == name)
 
         try createTestPNGData().write(to: url)
-        window.loadAndApplyImage(from: url, in: images) { failures += $0 }
+        window.loadAndApplyImage(from: url) { failures += $0 }
         #expect(failures == ["replacement.png"])
         #expect(!window.isEditingCrop)
         #expect(window.displayName == url.lastPathComponent)
@@ -336,7 +375,7 @@ struct ImageWindowMenuTests {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
-        let window = ImageWindow(image: image)
+        let window = ImageWindow(image: image, imageManager: manager)
         defer {
             window.dismiss()
             try? FileManager.default.removeItem(at: directory)
@@ -359,12 +398,12 @@ struct ImageWindowMenuTests {
 
         let name = try #require(manager.registerImage(image, name: "sample"))
         window.displayName = name
-        window.updateContextSubmenu(change, in: manager)
+        window.menuNeedsUpdate(change)
         let selected = try #require(change.items.first { $0.representedObject as? String == name })
         #expect(selected.action == #selector(ImageWindow.selectRegisteredImage(_:)))
         #expect(selected.state == .on)
         #expect(add.items.isEmpty && other.items.isEmpty)
-        window.updateContextSubmenu(add, in: manager)
+        window.menuNeedsUpdate(add)
         #expect(add.items.last?.representedObject as? String == name)
         #expect(add.items.last?.action == #selector(ImageWindow.addNewWindowWithImage(_:)))
 
@@ -373,7 +412,7 @@ struct ImageWindowMenuTests {
         window.menuNeedsUpdate(menu)
         #expect(menu.item(withMenuTag: .otherSubmenu)?.submenu === other)
         try #require(window.imageView.applyCrop(.full.with(shape: .circle)))
-        window.updateContextSubmenu(other, in: manager)
+        window.menuNeedsUpdate(other)
         #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == true)
         #expect(other.items.first { $0.action == #selector(ImageWindow.resetRotation) }?.isEnabled == true)
         let deletion = try #require(other.items.first { $0.hasSubmenu }?.submenu)
@@ -385,11 +424,11 @@ struct ImageWindowMenuTests {
         window.resetCrop()
         window.resetRotation()
         window.resetOpacity()
-        window.updateContextSubmenu(other, in: manager)
+        window.menuNeedsUpdate(other)
         #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == false)
         #expect(other.items.first { $0.action == #selector(ImageWindow.resetOpacity) }?.isEnabled == false)
         #expect(other.items.first { $0.hasSubmenu }?.isEnabled == false)
-        window.updateContextSubmenu(change, in: manager)
+        window.menuNeedsUpdate(change)
         #expect(!change.items.contains { $0.representedObject as? String == name })
         window.menuDidClose(menu)
         #expect(!add.items.isEmpty)
@@ -399,7 +438,7 @@ struct ImageWindowMenuTests {
         window.menuDidClose(menu)
         window.contextMenuCleanup.flush()
         #expect([change, add, other].allSatisfy { $0.items.isEmpty })
-        window.updateContextSubmenu(add, in: manager)
+        window.menuNeedsUpdate(add)
         #expect(!add.items.isEmpty)
         #expect(!add.items.contains { $0.representedObject as? String == name })
     }

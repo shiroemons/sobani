@@ -145,7 +145,7 @@ extension ManagementPanelViewModel {
         copy.isHidden = false
         // 同名の登録画像が差し替わっていても、複製元と同じ内容を表示する。
         let duplicate = appDelegate.makeImageWindow(
-            image: image, displayName: copy.imageName, windowId: copy.windowId
+            image: image, displayName: copy.imageName, windowId: copy.windowId, in: imageWindow.imageManager
         )
         duplicate.restore(from: copy, reusingCropFrom: imageWindow.imageView, positionLogger: appDelegate.positionLogger)
         appDelegate.addImageWindows([duplicate])

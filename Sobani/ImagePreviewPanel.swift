@@ -183,7 +183,8 @@ extension ImagePreviewPanel {
     func showPreviewIfApplicable(
         for item: NSMenuItem?,
         registeredImageActions: Set<Selector>,
-        defaultImageActions: Set<Selector>
+        defaultImageActions: Set<Selector>,
+        in manager: ImageManager = .shared
     ) {
         guard let item, let action = item.action else {
             hide()
@@ -199,9 +200,9 @@ extension ImagePreviewPanel {
         let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
         let maxPixels = AppConstants.previewMaxDimension * ((mouseScreen ?? NSScreen.main)?.backingScaleFactor ?? 2)
         let image = if let name {
-            ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixels)
+            manager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixels)
         } else {
-            CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixels)
+            CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixels, in: manager)
         }
         if let image {
             show(image: image, mouseLocation: mouseLocation, mouseScreen: mouseScreen)

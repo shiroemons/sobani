@@ -11,7 +11,7 @@ extension AppDelegate {
             let name = state.imageName
             let resolved = sources[name] ?? Self.resolvedImage(named: name, in: manager)
             sources[name] = resolved
-            return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId)
+            return makeImageWindow(image: resolved.image, displayName: resolved.displayName, windowId: state.windowId, in: manager)
         }
     }
 
@@ -31,8 +31,8 @@ extension AppDelegate {
 
     /// ImageWindow を生成し、delegate・表示名・ウィンドウ ID を設定して返す。
     /// `zOrderedWindows` への追加は呼び出し側で行うこと。
-    func makeImageWindow(image: NSImage, displayName: String, windowId: Int) -> ImageWindow {
-        let imageWindow = ImageWindow(image: image)
+    func makeImageWindow(image: NSImage, displayName: String, windowId: Int, in manager: ImageManager = .shared) -> ImageWindow {
+        let imageWindow = ImageWindow(image: image, imageManager: manager)
         imageWindow.delegate = self
         imageWindow.displayName = displayName
         imageWindow.windowId = windowId

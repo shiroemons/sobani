@@ -5,7 +5,7 @@ import Cocoa
 extension ImageWindow {
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        guard let deletion = RegisteredImageDeletion(name: name, windows: delegate?.allImageWindows ?? []) else {
+        guard let deletion = RegisteredImageDeletion(name: name, windows: delegate?.allImageWindows ?? [], images: imageManager) else {
             AlertFactory.showImageDeletionError()
             return
         }

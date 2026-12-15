@@ -7,7 +7,7 @@ extension ImageWindow {
     private static let backgroundRemovalLogger = Logger(category: "BackgroundRemoval")
 
     @objc func removeBackground() {
-        removeBackground(completion: nil)
+        removeBackground(in: imageManager, completion: nil)
     }
 
     func removeBackground(
