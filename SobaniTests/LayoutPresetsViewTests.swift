@@ -234,7 +234,87 @@ extension WindowSessionTests {
 }
 
 extension LayoutPresetManagerTests {
-    @Test func layoutDetailFollowsPresetAndImageNotificationsWhileVisible() throws {
+    private func withPresetList(
+        _ check: (ManagementPanelTestHost, LayoutPresetBrowser, NSTableView, [NSButton]) async throws -> Void
+    ) async throws {
+        let delegate = AppDelegate(presetManager: presetManager)
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: ImageManager(baseDirectory: tempDirectory))
+        try #require(presetManager.savePreset(name: "Work", states: [makeState()]))
+        model.selectedTab = .layouts
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(LayoutPresetsView(viewModel: model).transaction { $0.disablesAnimations = true })
+        defer {
+            withExtendedLifetime(delegate) {
+                model.setPanelVisible(false)
+                host.panel.close()
+            }
+        }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first)
+        let row = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        host.view.layoutSubtreeIfNeeded()
+        let buttons = row.descendants(of: NSButton.self)
+        try #require(buttons.count == 4)
+        try await check(host, model.presetBrowser, table, buttons)
+    }
+
+    @Test(arguments: [true, false])
+    func presetListRenamesTheDisplayedRowOnlyAfterConfirmation(cancel: Bool) async throws {
+        try await withPresetList { host, browser, _, buttons in
+            let initial = try #require(browser.presets.first)
+            buttons[2].performClick(nil)
+            try await host.waitForLayout { host.panel.attachedSheet != nil }
+            let window = try #require(host.panel.attachedSheet)
+            let sheet = try #require(window.contentView)
+            sheet.layoutSubtreeIfNeeded()
+            let field = try #require(sheet.descendants(of: NSTextField.self).first { $0.isEditable })
+            #expect(field.stringValue == "Work")
+            try await host.waitForLayout { field.currentEditor() != nil }
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText("  Home  ", replacementRange: editor.selectedRange())
+            try await host.waitForLayout { field.stringValue == "  Home  " }
+            let key = cancel ? "\u{1b}" : "\r"
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: cancel ? AppConstants.escKeyCode : 36
+            ))
+            try #require(window.performKeyEquivalent(with: event))
+            try await host.waitForLayout { host.panel.attachedSheet == nil }
+            let result = try #require(browser.presets.first)
+            #expect(result.name == (cancel ? "Work" : "Home"))
+            #expect(result.id == initial.id)
+            #expect(presetManager.loadPresets() == [result])
+        }
+    }
+
+    @Test func deletingFromTheListCanBeCancelledAndUndone() async throws {
+        try await withPresetList { host, browser, table, buttons in
+            let original = try #require(browser.presets.first)
+            let delete = buttons[3]
+            delete.performClick(nil)
+            try await host.pressConfirmationButton(L("management.cancel"))
+            #expect(presetManager.loadPresets() == [original])
+            delete.performClick(nil)
+            try await host.pressConfirmationButton(L("layout.delete_button"))
+            #expect(presetManager.loadPresets().isEmpty)
+            #expect(browser.toast == .deleted(original))
+            @MainActor func undoButton() -> NSView? {
+                host.view.descendants(of: NSView.self).first {
+                    let frame = $0.convert($0.bounds, to: host.view)
+                    return frame.minY > host.view.bounds.midY && frame.maxY <= host.view.bounds.maxY
+                        && !frame.isEmpty && frame.width < host.view.bounds.midX && frame.minX > host.view.bounds.midX
+                }
+            }
+            try await host.waitForLayout { table.window == nil && undoButton() != nil }
+            try host.click(#require(undoButton()))
+            try await host.waitForLayout { browser.toast == nil }
+            #expect(presetManager.loadPresets() == [original])
+            #expect(browser.presets == [original])
+        }
+    }
+
+    @Test func layoutDetailFollowsPresetAndImageNotificationsWhileVisible() async throws {
         let images = ImageManager(baseDirectory: tempDirectory)
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager, imageManager: images)
@@ -244,15 +324,11 @@ extension LayoutPresetManagerTests {
         try #require(presetManager.savePreset(name: "Work", states: [makeState(), front]))
         model.selectedTab = .layouts
         model.setPanelVisible(true)
-        let host = NSHostingController(rootView: LayoutPresetsView(viewModel: model))
-        let panel = NSPanel(contentViewController: host)
+        let host = ManagementPanelTestHost(LayoutPresetsView(viewModel: model))
         defer {
             model.setPanelVisible(false)
-            panel.orderOut(nil)
+            host.panel.close()
         }
-        panel.setContentSize(CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight))
-        panel.orderFront(nil)
-        host.view.layoutSubtreeIfNeeded()
         let browser = model.presetBrowser
         let preset = try #require(browser.presets.first)
         try #require(images.removeRegisteredImage(named: name))
@@ -263,6 +339,9 @@ extension LayoutPresetManagerTests {
         host.view.layoutSubtreeIfNeeded()
         #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
         let back = try #require(browser.previews.last?.image)
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        #expect(browser.selectedIndex == 0)
+        #expect(browser.previews.last?.image === back)
         try #require(images.registerPNGData(data, name: name) == name)
         #expect(browser.previews.map(\.displayName) == [name, AppConstants.defaultImageName])
         #expect(browser.states.first?.rotationAngle == 90)
@@ -275,7 +354,10 @@ extension LayoutPresetManagerTests {
         try #require(images.removeRegisteredImage(named: name))
         #expect(browser.states.first?.imageName == AppConstants.defaultImageName)
 
+        browser.showToast(.success(renamed.name))
+        host.view.layoutSubtreeIfNeeded()
         model.setPanelVisible(false)
+        try await host.waitForLayout { browser.toast == nil }
         try #require(presetManager.deletePreset(renamed) != nil)
         #expect(browser.selected == renamed)
         #expect(browser.previews.isEmpty)

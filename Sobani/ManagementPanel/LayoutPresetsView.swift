@@ -404,15 +404,19 @@ struct PresetNameSheetView: View {
         _name = State(initialValue: initialName)
     }
 
+    private var validation: PresetNameValidation {
+        PresetNameValidation.validate(name, isNameTaken: isNameTaken)
+    }
+
     var body: some View {
-        let validation = PresetNameValidation.validate(name, isNameTaken: isNameTaken)
+        let displayedValidation = validation
         VStack(spacing: 16) {
             Text(title)
                 .font(.headline)
             TextField(L("layout.name_placeholder"), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: AppConstants.layoutDialogFieldWidth)
-            if validation == .duplicate {
+            if displayedValidation == .duplicate {
                 Label(L("layout.name_exists"), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.red)
@@ -423,12 +427,13 @@ struct PresetNameSheetView: View {
                 }
                 .keyboardShortcut(.cancelAction)
                 Button(L("management.apply")) {
-                    guard case .valid(let validName) = validation else { return }
+                    // 入力直後の Return では、直前の描画時点の名前が残っていることがある。
+                    guard let validName = validation.validName else { return }
                     onApply(validName)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(validation.validName == nil)
+                .disabled(displayedValidation.validName == nil)
             }
         }
         .padding(20)
