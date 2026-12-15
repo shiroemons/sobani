@@ -53,22 +53,26 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
 
 // MARK: - Layout Preset Manager
 
+private let logger = Logger(category: "LayoutPresetManager")
+
 @MainActor
 final class LayoutPresetManager {
     static let shared = LayoutPresetManager()
-    private let logger = Logger(category: "LayoutPresetManager")
     private var cachedPresets: [LayoutPreset]?
     let layoutsDirectoryURL: URL?
+    private let removeFile: (URL) throws -> Void
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(baseDirectory: URL? = nil) {
-        if let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger) {
-            self.layoutsDirectoryURL = AppSupportDirectory.ensureSubdirectory(
-                "layouts", in: appDir, logger: logger
-            )
-        } else {
-            self.layoutsDirectoryURL = nil
+    convenience init(baseDirectory: URL? = nil) {
+        let directory = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger).map {
+            AppSupportDirectory.ensureSubdirectory("layouts", in: $0, logger: logger)
         }
+        self.init(layoutsDirectoryURL: directory)
+    }
+
+    init(layoutsDirectoryURL: URL?, removeFile: @escaping (URL) throws -> Void = FileManager.default.removeItem(at:)) {
+        self.layoutsDirectoryURL = layoutsDirectoryURL
+        self.removeFile = removeFile
     }
 
     /// キャッシュを破棄し、`notify` が true なら `layoutPresetsDidChange` を通知する（object は self）。
@@ -137,15 +141,18 @@ final class LayoutPresetManager {
         return persistPreset(updated)
     }
 
+    private static func configureDecoder(_ decoder: JSONDecoder) {
+        decoder.dateDecodingStrategy = .iso8601
+    }
+
     func loadPresets() -> [LayoutPreset] {
         if let cached = cachedPresets {
             return cached
         }
         guard let layoutsDir = layoutsDirectoryURL else { return [] }
-        let fm = FileManager.default
         let files: [String]
         do {
-            files = try fm.contentsOfDirectory(atPath: layoutsDir.path)
+            files = try FileManager.default.contentsOfDirectory(atPath: layoutsDir.path)
         } catch {
             logger.error("Failed to list layouts directory at \(layoutsDir.path): \(error.localizedDescription)")
             return []
@@ -158,7 +165,7 @@ final class LayoutPresetManager {
                 from: url,
                 logger: logger,
                 errorMessage: "Skipping invalid layout file \(file)",
-                configure: { $0.dateDecodingStrategy = .iso8601 }
+                configure: Self.configureDecoder
             ) {
                 // 複製を別名のまま残しても、正規ファイルの削除後に一覧へ復活させない。
                 guard let canonical = presetFileURL(for: preset.name),
@@ -180,7 +187,7 @@ final class LayoutPresetManager {
             from: url,
             logger: logger,
             errorMessage: "Failed to load layout preset '\(name)'",
-            configure: { $0.dateDecodingStrategy = .iso8601 }
+            configure: Self.configureDecoder
         )
         return preset?.name == name ? preset : nil
     }
@@ -214,7 +221,7 @@ final class LayoutPresetManager {
         guard let url = presetFileURL(for: preset.name),
               let current = currentPreset(for: preset) else { return nil }
         do {
-            try FileManager.default.removeItem(at: url)
+            try removeFile(url)
             invalidateCache()
             return current
         } catch {
@@ -256,10 +263,16 @@ final class LayoutPresetManager {
         guard let oldPreset = currentPreset(for: preset),
               let newURL = presetFileURL(for: newName) else { return false }
         let replacing = presetExists(named: newName, excluding: oldName)
-        if replacing, !allowOverwrite || loadPreset(named: newName) == nil { return false }
+        if replacing, !allowOverwrite { return false }
         let previousData: Data?
         do {
             previousData = replacing ? try Data(contentsOf: newURL) : nil
+            // 上書きの可否は、復元に使うものと同じバイト列で判定する。
+            if let previousData {
+                let decoder = JSONDecoder()
+                Self.configureDecoder(decoder)
+                guard try decoder.decode(LayoutPreset.self, from: previousData).name == newName else { return false }
+            }
         } catch {
             logger.error("Failed to back up rename target: \(error.localizedDescription)")
             return false
@@ -282,7 +295,7 @@ final class LayoutPresetManager {
 
     private func removeOriginal(_ url: URL, replacement: URL, backup: Data?) -> Bool {
         do {
-            try FileManager.default.removeItem(at: url)
+            try removeFile(url)
             return true
         } catch {
             logger.warning("Failed to remove old preset: \(error.localizedDescription)")
@@ -290,7 +303,7 @@ final class LayoutPresetManager {
                 if let backup {
                     try backup.write(to: replacement, options: .atomic)
                 } else {
-                    try FileManager.default.removeItem(at: replacement)
+                    try removeFile(replacement)
                 }
             } catch {
                 logger.error("Failed to roll back rename: \(error.localizedDescription)")

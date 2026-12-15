@@ -7,6 +7,80 @@ extension LayoutPresetManagerTests {
 
     // MARK: - Rename Tests
 
+    @Test(arguments: [false, true])
+    func lockedSourceRollsBackRename(targetExists: Bool) throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        let sourceURL = directory.appendingPathComponent("Source.json")
+        let targetURL = directory.appendingPathComponent("Target.json")
+        try #require(presetManager.savePreset(name: "Source", states: [makeState(originX: 10)]))
+        if targetExists {
+            try #require(presetManager.savePreset(name: "Target", states: [makeState(originX: 20)]))
+        }
+        let previous = presetManager.loadPresets()
+        let targetData = targetExists ? try Data(contentsOf: targetURL) : nil
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: sourceURL.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: sourceURL.path) }
+
+        #expect(!presetManager.deletePreset(named: "Source"))
+        #expect(!presetManager.renamePreset(from: "Source", to: "Target"))
+        #expect(presetManager.loadPresets() == previous)
+        if let targetData {
+            #expect(try Data(contentsOf: targetURL) == targetData)
+        } else {
+            #expect(!FileManager.default.fileExists(atPath: targetURL.path))
+        }
+    }
+
+    @Test func corruptRenameTargetPreservesBothFiles() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        let targetURL = directory.appendingPathComponent("Target.json")
+        let bytes = Data("invalid".utf8)
+        try bytes.write(to: targetURL)
+        try #require(presetManager.savePreset(name: "Source", states: [makeState()]))
+        let source = try #require(presetManager.loadPreset(named: "Source"))
+
+        #expect(!presetManager.renamePreset(source, to: "Target"))
+        #expect(presetManager.loadPreset(named: "Source") == source)
+        #expect(try Data(contentsOf: targetURL) == bytes)
+    }
+
+    @Test func failedRollbackNotifiesWithActualDirectoryContents() async throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        let manager = LayoutPresetManager(layoutsDirectoryURL: directory) { _ in
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        try #require(manager.savePreset(name: "Source", states: [makeState()]))
+        await confirmation("ロールバック後の一覧を通知する", expectedCount: 1) { confirm in
+            let observer = NotificationCenter.default.addObserver(
+                forName: AppConstants.layoutPresetsDidChange, object: manager, queue: nil
+            ) { _ in
+                MainActor.assumeIsolated {
+                    #expect(Set(manager.loadPresets().map(\.name)) == ["Source", "Target"])
+                }
+                confirm()
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            #expect(!manager.renamePreset(from: "Source", to: "Target"))
+        }
+    }
+
+    @Test func unavailableStorageRejectsChanges() {
+        let manager = LayoutPresetManager(layoutsDirectoryURL: nil)
+        #expect(!manager.savePreset(name: "Work", states: [makeState()]))
+        #expect(manager.loadPreset(named: "Work") == nil)
+        #expect(manager.loadPresets().isEmpty)
+    }
+
+    @Test func missingDirectoryCanBeRetriedAfterRecovery() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        try FileManager.default.removeItem(at: directory)
+        #expect(!presetManager.savePreset(name: "Work", states: [makeState()]))
+        #expect(presetManager.loadPresets().isEmpty)
+        let writer = LayoutPresetManager(baseDirectory: tempDirectory)
+        try #require(writer.savePreset(name: "Work", states: [makeState()]))
+        #expect(presetManager.loadPresets().map(\.name) == ["Work"])
+    }
+
     /// プリセットのリネームが正しく動作しcreatedAtが保持されることを検証
     @Test func renamePresetSuccess() throws {
         let states = [makeState(imageName: "rename.png", originX: 42)]
