@@ -1,8 +1,13 @@
 import SwiftUI
 
 struct WindowManagementView: View {
-    @Bindable var viewModel: ManagementPanelViewModel
-    @State private var isMinimapUnlocked = false
+    let viewModel: ManagementPanelViewModel
+    @State private var isMinimapUnlocked: Bool
+
+    init(viewModel: ManagementPanelViewModel) {
+        self.viewModel = viewModel
+        _isMinimapUnlocked = State(initialValue: false)
+    }
 
     var body: some View {
         VStack(spacing: 0) {

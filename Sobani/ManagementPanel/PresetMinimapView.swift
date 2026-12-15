@@ -17,8 +17,13 @@ struct PresetMinimapView: View {
     /// ミニマップ上でウィンドウを描く最小サイズ（小さすぎるとタップ・ドラッグできない）
     private static let minWindowSize: CGFloat = 8
 
-    @State private var screenFrames: [CGRect] = []
-    @State private var totalBounds: CGRect = .null
+    // ドラッグ中も、画面一覧と投影範囲は同じ時点の値を使う。
+    private struct ScreenLayout {
+        let frames: [CGRect]
+        let bounds: CGRect
+    }
+
+    @State private var screenLayout: ScreenLayout?
     @State private var drag: MinimapLayout.Drag?
     @GestureState private var gestureWindowID: Int?
 
@@ -58,17 +63,22 @@ struct PresetMinimapView: View {
     }
 
     private func updateScreenInfo() {
-        screenFrames = NSScreen.screens.map(\.frame)
-        updateBounds()
+        updateBounds(screenFrames: NSScreen.screens.map(\.frame))
     }
 
-    private func updateBounds() {
-        totalBounds = MinimapLayout.computeTotalBounds(states: states, screenFrames: screenFrames)
+    private func updateBounds(screenFrames: [CGRect]? = nil) {
+        guard let frames = screenFrames ?? screenLayout?.frames else { return }
+        screenLayout = ScreenLayout(
+            frames: frames,
+            bounds: MinimapLayout.computeTotalBounds(states: states, screenFrames: frames)
+        )
     }
 
     @ViewBuilder
     private var minimapCanvas: some View {
-        let contentAspectRatio = screenFrames.isEmpty ? nil : GeometryUtils.aspectRatio(of: totalBounds.size)
+        let contentAspectRatio = screenLayout.flatMap { layout in
+            layout.frames.isEmpty ? nil : GeometryUtils.aspectRatio(of: layout.bounds.size)
+        }
 
         // Color.clear properly accepts size constraints from .aspectRatio
         // GeometryReader inside .overlay receives the actual rendered frame size
@@ -79,13 +89,15 @@ struct PresetMinimapView: View {
             .background { WindowDragBlocker(isEnabled: isDragEnabled) }
             .overlay {
                 GeometryReader { geometry in
-                    let layout = MinimapLayout.calculate(
-                        in: geometry.size,
-                        precomputedBounds: totalBounds,
-                        screenFrames: screenFrames
-                    )
-                    if !layout.isEmpty {
-                        minimapContent(layout: layout)
+                    if let screenLayout {
+                        let layout = MinimapLayout.calculate(
+                            in: geometry.size,
+                            precomputedBounds: screenLayout.bounds,
+                            screenFrames: screenLayout.frames
+                        )
+                        if !layout.isEmpty {
+                            minimapContent(layout: layout)
+                        }
                     }
                 }
             }
