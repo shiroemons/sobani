@@ -16,6 +16,20 @@
 	<string>Copyright © 2026 shiroemons</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>OSLogPreferences</key>
+	<dict>
+		<key>com.shiroemons.Sobani</key>
+		<dict>
+			<key>DEFAULT-OPTIONS</key>
+			<dict>
+				<key>Level</key>
+				<dict>
+					<key>Enable</key>
+					<string>$(SOBANI_LOG_LEVEL)</string>
+				</dict>
+			</dict>
+		</dict>
+	</dict>
 	<key>NSServices</key>
 	<array>
 		<dict>
