@@ -96,31 +96,17 @@ final class ImagePreviewPanel {
     }
 
     /// プレビューパネルの表示位置を計算
-    nonisolated static func calculatePanelPosition( // swiftlint:disable:this function_parameter_count
-        rightmostX: CGFloat, leftmostX: CGFloat,
-        mouseY: CGFloat, panelSize: NSSize,
-        screenFrame: NSRect?, visibleFrame: NSRect?,
+    nonisolated static func calculatePanelPosition(
+        menuX: ClosedRange<CGFloat>, mouseY: CGFloat, panelSize: NSSize, visibleFrame: NSRect?,
         gap: CGFloat = AppConstants.previewGap
     ) -> NSPoint {
-        // Vertical: center on mouse cursor
-        let panelY = mouseY - panelSize.height / 2
-
-        // Horizontal: place to the right of all menus
-        var panelX = rightmostX + gap
-
-        // If off-screen to the right, place to the left of all menus
-        let horizontalBounds = visibleFrame ?? screenFrame
-        if let bounds = horizontalBounds, panelX + panelSize.width > bounds.maxX {
-            panelX = max(bounds.minX, leftmostX - panelSize.width - gap)
+        var origin = NSPoint(x: menuX.upperBound + gap, y: mouseY - panelSize.height / 2)
+        guard let visibleFrame else { return origin }
+        if origin.x + panelSize.width > visibleFrame.maxX {
+            origin.x = menuX.lowerBound - panelSize.width - gap
         }
-
-        // Clamp vertical position to screen bounds
-        let minY = visibleFrame?.minY ?? 0
-        let fallbackMaxY = screenFrame?.maxY ?? AppConstants.fallbackScreenHeight
-        let maxY = (visibleFrame?.maxY ?? fallbackMaxY) - panelSize.height
-        let clampedY = min(max(panelY, minY), maxY)
-
-        return NSPoint(x: panelX, y: clampedY)
+        // メニューが別の画面にある場合、左右どちらに置いても表示領域から外れ得る。
+        return ScreenRestorationUtils.clampOrigin(origin, windowSize: panelSize, to: visibleFrame)
     }
 
     /// フォールバック位置を計算
@@ -130,14 +116,11 @@ final class ImagePreviewPanel {
         visibleFrame: NSRect? = nil,
         offset: CGFloat = AppConstants.previewFallbackMouseOffset
     ) -> NSPoint {
-        if let visibleFrame {
-            return calculatePanelPosition(
-                rightmostX: mouseLocation.x, leftmostX: mouseLocation.x,
-                mouseY: mouseLocation.y, panelSize: panelSize,
-                screenFrame: nil, visibleFrame: visibleFrame, gap: offset
-            )
-        }
-        return NSPoint(x: mouseLocation.x + offset, y: mouseLocation.y - panelSize.height / 2)
+        guard mouseLocation.x.isFinite, mouseLocation.y.isFinite else { return visibleFrame?.origin ?? .zero }
+        return calculatePanelPosition(
+            menuX: mouseLocation.x...mouseLocation.x, mouseY: mouseLocation.y,
+            panelSize: panelSize, visibleFrame: visibleFrame, gap: offset
+        )
     }
 
     /// 画像サイズからパネルサイズと画像フレームを計算
@@ -164,13 +147,14 @@ final class ImagePreviewPanel {
         frames: some Sequence<(frame: NSRect, level: Int)>,
         menuLevel: Int,
         minWidth: CGFloat = AppConstants.menuWindowMinWidth
-    ) -> (rightmostX: CGFloat, leftmostX: CGFloat)? {
+    ) -> ClosedRange<CGFloat>? {
         var bounds = NSRect.null
         for (frame, level) in frames where level >= menuLevel && frame.width > minWidth {
+            guard frame.minX.isFinite, frame.maxX.isFinite else { continue }
             bounds = bounds.union(frame)
         }
         guard !bounds.isNull else { return nil }
-        return (bounds.maxX, bounds.minX)
+        return bounds.minX...bounds.maxX
     }
 
     // MARK: - Private
@@ -188,13 +172,11 @@ final class ImagePreviewPanel {
         }
 
         let screen = mouseScreen
-            ?? NSScreen.screen(containingPoint: NSPoint(x: bounds.leftmostX, y: mouseLocation.y))
+            ?? NSScreen.screen(containingPoint: NSPoint(x: bounds.lowerBound, y: mouseLocation.y))
             ?? NSScreen.main
 
         return Self.calculatePanelPosition(
-            rightmostX: bounds.rightmostX, leftmostX: bounds.leftmostX,
-            mouseY: mouseLocation.y, panelSize: panelSize,
-            screenFrame: screen?.frame, visibleFrame: screen?.visibleFrame
+            menuX: bounds, mouseY: mouseLocation.y, panelSize: panelSize, visibleFrame: screen?.visibleFrame
         )
     }
 }

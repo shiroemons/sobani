@@ -89,7 +89,6 @@ import os.log
     @Test func appConstants_FallbackValues() {
         #expect(AppConstants.fallbackScreenSize.width > 0)
         #expect(AppConstants.fallbackScreenSize.height > 0)
-        #expect(AppConstants.fallbackScreenHeight > 0)
     }
 
     /// 浮動小数点許容誤差・UI定数の正値を検証
