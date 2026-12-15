@@ -11,15 +11,18 @@ enum CropImageProcessor {
     private static let logger = Logger(category: "CropImageProcessor")
 
     private static let bitsPerComponent = 8
+    typealias BitmapAllocator = (_ width: Int, _ height: Int, _ colorSpace: CGColorSpace) -> CGContext?
 
     /// CropRectの全変換を適用して切り出した画像を返す
     /// - Parameters:
     ///   - image: 元画像のCGImage
     ///   - cropRect: 適用するCropRect
     ///   - maxOutputPixelSize: 指定すると出力の長辺がこの値以下になるよう縮小して描画する（サムネイル用）
+    ///   - allocateBitmap: 描画が必要な場合に出力用のバッファを確保する
     /// - Returns: 処理済みのCGImage、または失敗時nil
     static func applyFullCrop(
-        to image: CGImage, cropRect: CropRect, maxOutputPixelSize: CGFloat? = nil
+        to image: CGImage, cropRect: CropRect, maxOutputPixelSize: CGFloat? = nil,
+        allocateBitmap: BitmapAllocator = allocateContext
     ) -> CGImage? {
         guard cropRect.x.isFinite, cropRect.y.isFinite,
               cropRect.width.isFinite, cropRect.height.isFinite,
@@ -48,7 +51,7 @@ enum CropImageProcessor {
         }
 
         guard let context = makeBitmapContext(
-            width: outputWidth, height: outputHeight, preferredColorSpace: image.colorSpace
+            width: outputWidth, height: outputHeight, preferredColorSpace: image.colorSpace, allocateBitmap: allocateBitmap
         ) else {
             logger.error("CGContext creation failed for \(outputWidth)x\(outputHeight)")
             return nil
@@ -78,22 +81,25 @@ enum CropImageProcessor {
     /// 8bit・premultiplied RGBA のビットマップコンテキストを生成する
     /// 色空間は RGB なら元画像のもの（広色域を保つ）、それ以外や生成に失敗した場合は sRGB を使う
     static func makeBitmapContext(
-        width: Int, height: Int, preferredColorSpace: CGColorSpace? = nil
+        width: Int, height: Int, preferredColorSpace: CGColorSpace? = nil,
+        allocateBitmap: BitmapAllocator = allocateContext
     ) -> CGContext? {
-        let candidates = [preferredColorSpace, CGColorSpace(name: CGColorSpace.sRGB)]
-            .compactMap { $0 }
-            .filter { $0.model == .rgb }
-        for colorSpace in candidates {
-            if let context = CGContext(
-                data: nil, width: width, height: height,
-                bitsPerComponent: bitsPerComponent, bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) {
-                return context
-            }
+        if let preferredColorSpace, preferredColorSpace.model == .rgb,
+           let context = allocateBitmap(width, height, preferredColorSpace) {
+            return context
         }
-        return nil
+        // メモリ不足のときに同じ色空間・同じサイズの確保を繰り返さない。
+        guard let fallback = CGColorSpace(name: CGColorSpace.sRGB), fallback != preferredColorSpace else { return nil }
+        return allocateBitmap(width, height, fallback)
+    }
+
+    private static func allocateContext(width: Int, height: Int, colorSpace: CGColorSpace) -> CGContext? {
+        CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: bitsPerComponent, bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
     }
 
     // MARK: - Private
