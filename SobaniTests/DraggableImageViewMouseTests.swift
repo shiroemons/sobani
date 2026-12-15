@@ -40,6 +40,21 @@ struct DraggableImageViewMouseTests {
         #expect(doubleClicks == (count == 2 ? 1 : 0))
     }
 
+    @Test func emptyViewWithoutADelegateIgnoresGroupDragAndRechecksTransparencyOnLoad() throws {
+        let window = window()
+        let view = DraggableImageView(frame: .zero)
+        window.contentView = view
+        let origin = window.frame.origin
+        view.onPositionChanged = { Issue.record("対象のない一括ドラッグで位置が変わった") }
+        view.mouseDown(with: try mouse(.leftMouseDown, in: window, flags: .option))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, in: window, x: 65))
+        view.mouseUp(with: try mouse(.leftMouseUp, in: window))
+        #expect(window.frame.origin == origin)
+        #expect(!view.sourceImageHasAlpha())
+        view.image = try DraggableImageViewImageReplacementTests.makeImage(width: 36, height: 36, transparentRight: true)
+        #expect(view.sourceImageHasAlpha())
+    }
+
     @Test("ドラッグ中に取り外した画像ビューはマウスを離す前に解放される")
     func interruptedDragReleasesView() throws {
         weak var released: DraggableImageView?

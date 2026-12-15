@@ -523,10 +523,14 @@ extension DraggableImageView {
     func ensureAlphaMask() -> AlphaMask? {
         if alphaMaskBuildAttempted { return cachedAlphaMask }
         alphaMaskBuildAttempted = true
+        cachedAlphaMask = Self.alphaMask(for: image)
+        return cachedAlphaMask
+    }
+
+    private static func alphaMask(for image: NSImage?) -> AlphaMask? {
         guard let image, let cgImage = Self.extractCGImage(from: image),
               Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return nil }
-        cachedAlphaMask = Self.buildAlphaMask(from: cgImage)
-        return cachedAlphaMask
+        return Self.buildAlphaMask(from: cgImage)
     }
 
     /// 元画像（クロップ前）が透過ピクセルを含むか。背景除去の可否判定に使う。
@@ -535,19 +539,10 @@ extension DraggableImageView {
     /// クロップしていなければヒットテスト用のマスクを流用する。
     func sourceImageHasAlpha() -> Bool {
         if let cached = cachedSourceHasAlpha { return cached }
-        let result = computeSourceImageHasAlpha()
+        let mask = if let originalImage { Self.alphaMask(for: originalImage) } else { ensureAlphaMask() }
+        let result = mask?.containsTransparency ?? false
         cachedSourceHasAlpha = result
         return result
-    }
-
-    private func computeSourceImageHasAlpha() -> Bool {
-        if originalImage == nil {
-            return ensureAlphaMask()?.containsTransparency ?? false
-        }
-        guard let source = originalImage,
-              let cgImage = Self.extractCGImage(from: source),
-              Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return false }
-        return Self.buildAlphaMask(from: cgImage)?.containsTransparency ?? false
     }
 }
 
