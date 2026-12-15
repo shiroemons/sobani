@@ -89,10 +89,11 @@ import Testing
 
     // MARK: - clearAll
 
-    @Test func clearRemovesAllEntries() {
+    @Test func clearRemovesAllEntries() throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "test")
-        positionLogger.clearAll()
+        try positionLogger.clearAll()
+        try positionLogger.clearAll()
         #expect(positionLogger.loadEntries().isEmpty)
     }
 
@@ -102,7 +103,18 @@ import Testing
         let file = directory.appendingPathComponent("keep")
         let data = Data("original".utf8)
         try data.write(to: file)
-        positionLogger.clearAll()
+        #expect(throws: CocoaError(.fileWriteNoPermission)) { try positionLogger.clearAll() }
+        #expect(try Data(contentsOf: file) == data)
+    }
+
+    @Test func clearPreservesLinkAndItsTarget() throws {
+        let link = tempDir.appendingPathComponent("position_log.jsonl")
+        let file = tempDir.appendingPathComponent("keep")
+        let data = Data("original".utf8)
+        try data.write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        #expect(throws: CocoaError(.fileWriteNoPermission)) { try positionLogger.clearAll() }
+        #expect(try Data(contentsOf: link) == data)
         #expect(try Data(contentsOf: file) == data)
     }
 
@@ -196,7 +208,9 @@ import Testing
 // MARK: - ログの閲覧
 
 extension PositionLoggerTests {
-    private func withRecordedEntry(_ check: (ManagementPanelTestHost, PositionLogBrowser, [NSButton]) async throws -> Void) async throws {
+    private func withRecordedEntry(
+        _ check: (ManagementPanelTestHost, PositionLogBrowser, [NSButton], ManagementPanelViewModel) async throws -> Void
+    ) async throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "wake")
         let delegate = AppDelegate(positionLogger: positionLogger)
@@ -211,11 +225,24 @@ extension PositionLoggerTests {
         try await host.waitForLayout { browser.entryCount == 1 && !host.view.descendants(of: NSTableView.self).isEmpty }
         let buttons = host.view.descendants(of: NSButton.self).filter { $0.enclosingScrollView == nil }
         try #require(buttons.count == 3)
-        try await check(host, browser, buttons)
+        try await check(host, browser, buttons, model)
+    }
+
+    @Test func hidingThePanelCancelsPendingLogDeletion() async throws {
+        try await withRecordedEntry { host, browser, buttons, model in
+            buttons[1].performClick(nil)
+            try await host.waitForLayout { host.panel.attachedSheet != nil }
+            model.setPanelVisible(false)
+            try await host.waitForLayout { host.panel.attachedSheet == nil && browser.entryCount == 0 }
+            model.setPanelVisible(true)
+            try await host.waitForLayout { browser.entryCount == 1 }
+            #expect(host.panel.attachedSheet == nil)
+            #expect(browser.visibleEntries.map(\.event) == ["wake"])
+        }
     }
 
     @Test func footerTogglesTheLogExplanation() async throws {
-        try await withRecordedEntry { host, browser, buttons in
+        try await withRecordedEntry { host, browser, buttons, _ in
             let info = buttons[2]
             info.performClick(nil)
             try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) == true }
@@ -226,7 +253,7 @@ extension PositionLoggerTests {
     }
 
     @Test func clearRequiresConfirmationAndRemovesTheDisplayedEntries() async throws {
-        try await withRecordedEntry { host, browser, buttons in
+        try await withRecordedEntry { host, browser, buttons, _ in
             let clear = buttons[1]
             clear.performClick(nil)
             try await host.pressConfirmationButton(L("common.cancel"))
@@ -236,6 +263,43 @@ extension PositionLoggerTests {
             try await host.waitForLayout { browser.visibleEntries.isEmpty }
             #expect(positionLogger.loadEntries().isEmpty)
             #expect(positionLogger.isEnabled)
+        }
+    }
+
+    @Test func failedClearShowsAnAlertAndRetainsTheLogUntilRetry() async throws {
+        try await withRecordedEntry { host, browser, buttons, _ in
+            let log = tempDir.appendingPathComponent("position_log.jsonl")
+            let original = try Data(contentsOf: log)
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: log.path)
+            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: log.path) }
+            buttons[1].performClick(nil)
+            try await host.pressConfirmationButton(L("log.clear"))
+            try await host.waitForLayout { browser.failure != nil }
+            #expect(browser.failure?.title == L("log.clear.failed"))
+            #expect(browser.failure?.message.isEmpty == false)
+            #expect(browser.visibleEntries.map(\.event) == ["wake"])
+            #expect(try Data(contentsOf: log) == original)
+            try await host.pressConfirmationButton(L("common.ok"))
+            #expect(browser.failure == nil)
+            try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: log.path)
+            browser.clearAll()
+            #expect(browser.entryCount == 0)
+            #expect(!FileManager.default.fileExists(atPath: log.path))
+        }
+    }
+
+    @Test func exportingToTheActiveLogReportsFailureAndAllowsRetry() async throws {
+        try await withRecordedEntry { host, browser, _, _ in
+            let file = tempDir.appendingPathComponent("position_log.jsonl")
+            await browser.export(.jsonl) { _ in file }
+            #expect(browser.failure?.title == L("log.export.failed"))
+            #expect(browser.failure?.message.isEmpty == false)
+            try await host.pressConfirmationButton(L("common.ok"))
+            #expect(browser.failure == nil)
+            let destination = tempDir.appendingPathComponent("copy.jsonl")
+            await browser.export(.jsonl) { _ in destination }
+            #expect(browser.failure == nil)
+            #expect(try Data(contentsOf: destination) == Data(contentsOf: file))
         }
     }
 
@@ -280,14 +344,15 @@ extension PositionLoggerTests {
         let browser = PositionLogBrowser(logger: positionLogger)
         browser.isEnabled = true
         let output = tempDir.appendingPathComponent("export.\(format.rawValue)")
-        try await browser.export(format) { panel in
+        await browser.export(format) { panel in
             #expect(panel.nameFieldStringValue == "position_log.\(format.rawValue)")
             return nil
         }
         positionLogger.log(event: "wake")
         browser.reload()
         browser.selectedEntryId = try #require(browser.visibleEntries.first?.id)
-        try await browser.export(format) { _ in output }
+        await browser.export(format) { _ in output }
+        #expect(browser.failure == nil)
         browser.clearAll()
         #expect(browser.entryCount == 0)
         #expect(browser.selectedEntryId == nil)
@@ -373,7 +438,7 @@ extension PositionLoggerTests {
         #expect(browser.eventNames == ["wake"])
         #expect(browser.selectedEventFilter == "wake")
 
-        positionLogger.clearAll()
+        try positionLogger.clearAll()
         positionLogger.log(event: "sleep", context: ["source": "display"])
         browser.setVisible(true)
         #expect(browser.selectedEntryId == nil)

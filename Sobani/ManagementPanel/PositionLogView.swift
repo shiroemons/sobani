@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 struct PositionLogView: View {
     let viewModel: ManagementPanelViewModel
     @State private var browser: PositionLogBrowser
-    @State private var exportErrorMessage: String?
     @State private var showClearConfirmation = false
     @State private var showLogInfoFromFooter = false
 
@@ -33,18 +32,22 @@ struct PositionLogView: View {
         }
         .onChange(of: viewModel.isPanelVisible, initial: true) { _, isVisible in
             browser.setVisible(isVisible)
+            if !isVisible {
+                showClearConfirmation = false
+                showLogInfoFromFooter = false
+            }
         }
         .alert(
-            L("log.export.failed"),
+            browser.failure?.title ?? "",
             isPresented: Binding(
-                get: { exportErrorMessage != nil },
-                set: { if !$0 { exportErrorMessage = nil } }
+                get: { browser.failure != nil },
+                set: { if !$0 { browser.failure = nil } }
             ),
-            presenting: exportErrorMessage
+            presenting: browser.failure
         ) { _ in
-            Button(L("common.ok")) { exportErrorMessage = nil }
-        } message: { message in
-            Text(message)
+            Button(L("common.ok")) { browser.failure = nil }
+        } message: { failure in
+            Text(failure.message)
         }
     }
 
@@ -240,12 +243,8 @@ struct PositionLogView: View {
 
     private func export(_ format: PositionLogger.ExportFormat) {
         Task {
-            do {
-                try await browser.export(format) { panel in
-                    await viewModel.runDialog(panel) == .OK ? panel.url : nil
-                }
-            } catch {
-                exportErrorMessage = error.localizedDescription
+            await browser.export(format) { panel in
+                await viewModel.runDialog(panel) == .OK ? panel.url : nil
             }
         }
     }
@@ -275,6 +274,12 @@ extension PositionLogger.LogEntry {
 
 @MainActor @Observable
 final class PositionLogBrowser {
+    struct Failure {
+        let title: String
+        let message: String
+    }
+
+    var failure: Failure?
     private let logger: PositionLogger
     var isEnabled: Bool {
         didSet { logger.isEnabled = isEnabled }
@@ -319,21 +324,33 @@ final class PositionLogBrowser {
     }
 
     func clearAll() {
-        logger.clearAll()
-        reload()
+        do {
+            try logger.clearAll()
+            replaceEntries(with: [])
+        } catch {
+            failure = Failure(title: L("log.clear.failed"), message: error.localizedDescription)
+        }
     }
 
-    func export(_ format: PositionLogger.ExportFormat, chooseDestination: (NSSavePanel) async -> URL?) async throws {
+    func export(_ format: PositionLogger.ExportFormat, chooseDestination: (NSSavePanel) async -> URL?) async {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
         panel.nameFieldStringValue = "position_log.\(format.rawValue)"
         panel.canCreateDirectories = true
         guard let destination = await chooseDestination(panel) else { return }
-        try logger.export(format, to: destination)
+        do {
+            try logger.export(format, to: destination)
+        } catch {
+            failure = Failure(title: L("log.export.failed"), message: error.localizedDescription)
+        }
     }
 
     func reload() {
-        entries = logger.loadEntries().sorted(using: sortOrder)
+        replaceEntries(with: logger.loadEntries().sorted(using: sortOrder))
+    }
+
+    private func replaceEntries(with updated: [PositionLogger.LogEntry]) {
+        entries = updated
         eventNames = Set(entries.lazy.map(\.event)).sorted()
         if let selectedEntryId, !entries.contains(where: { $0.id == selectedEntryId }) {
             self.selectedEntryId = nil
@@ -352,6 +369,7 @@ final class PositionLogBrowser {
             // 管理パネルは閉じても再利用されるため、ログのスナップショットだけ解放する。
             entries = []
             filteredEntries = nil
+            failure = nil
             // 非表示中も Picker の選択値には対応する項目が必要。
             eventNames = selectedEventFilter.map { [$0] } ?? []
         }

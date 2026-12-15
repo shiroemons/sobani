@@ -4361,6 +4361,12 @@
         }
       }
     },
+    "log.clear.failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "ログを消去できませんでした" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not clear the log" } }
+      }
+    },
     "log.export": {
       "localizations": {
         "ja": {

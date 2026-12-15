@@ -108,19 +108,17 @@ final class PositionLogger {
 
     // MARK: - Management
 
-    func clearAll() {
-        guard let url = logFileURL else { return }
-        if FileManager.default.fileExists(atPath: url.path) {
-            do {
-                guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                    logger.error("Refusing to clear a non-regular position log")
-                    return
-                }
-                try FileManager.default.removeItem(at: url)
-            } catch {
-                logger.error("Failed to clear position log: \(error.localizedDescription)")
-                return
+    func clearAll() throws {
+        guard let url = logFileURL else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            // 記録先がディレクトリやリンクに置き換わっていても、その内容を巻き込まない。
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileWriteNoPermission)
             }
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            // 確認中に外部で削除された場合も、次の追記で古い行数を使わない。
         }
         fileState = nil
         logger.info("Position log cleared")
