@@ -209,7 +209,23 @@ final class ImageManager {
         imageCache[file.url.lastPathComponent] = SharedImage(image: image, file: file)
     }
 
-    // MARK: - Registration
+}
+
+// MARK: - Registration
+
+extension ImageManager {
+    /// 新しいウィンドウと画像の差し替えでは、保存した画像自体を読めた場合だけ表示する。
+    func registerAndLoadImage(from url: URL) -> (image: NSImage, displayName: String)? {
+        guard let name = registerImage(from: url) else {
+            logger.error("Failed to register image: \(url.lastPathComponent)")
+            return nil
+        }
+        guard let loaded = registeredImage(named: name) else {
+            logger.error("Failed to load registered image: \(name)")
+            return nil
+        }
+        return loaded
+    }
 
     /// 外部 URL から画像を `images/` にコピーして登録する。重複名は自動リネームされる。
     ///
@@ -308,8 +324,11 @@ final class ImageManager {
         }
     }
 
-    // MARK: - Custom Default
+}
 
+// MARK: - Custom Default
+
+extension ImageManager {
     var customDefaultURL: URL? {
         appSupportURL?.appendingPathComponent("default.png")
     }

@@ -1,6 +1,4 @@
 import Cocoa
-import os.log
-import UniformTypeIdentifiers
 
 // MARK: - Rotatable Container
 
@@ -20,7 +18,6 @@ private final class RotatableContainer: NSView {
 /// Z-order は `AppDelegate.zOrderedWindows` 配列で管理される。
 @MainActor
 final class ImageWindow: NSObject, NSMenuDelegate {
-    private static let logger = Logger(category: "ImageWindow")
     let window: NSWindow
     let imageView: DraggableImageView
     lazy var contextMenuCleanup = Debouncer(delay: 0, mode: .default)
@@ -263,16 +260,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     ///
     /// 登録できなかった画像を表示すると、`displayName` が保存先に存在しない名前になり
     /// 再起動後にデフォルト画像へ戻ってしまうため、登録・読み込みに失敗したら画像は変えずにアラートで知らせる。
-    func loadAndApplyImage(from url: URL) {
-        guard let savedName = ImageManager.shared.registerImage(from: url) else {
-            Self.logger.error("Failed to register image: \(url.lastPathComponent, privacy: .public)")
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
+    func loadAndApplyImage(
+        from url: URL, in manager: ImageManager = .shared,
+        showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
+    ) {
+        guard let loaded = manager.registerAndLoadImage(from: url) else {
+            showFailure([url.lastPathComponent])
             return
         }
-        if !selectRegisteredImage(named: savedName) {
-            Self.logger.error("Failed to load registered image: \(savedName, privacy: .public)")
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-        }
+        applyRegisteredImage(loaded)
     }
 
     /// 登録済み画像に切り替える。
@@ -281,12 +277,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     @discardableResult
     func selectRegisteredImage(named name: String, in manager: ImageManager = .shared) -> Bool {
         guard let resolved = manager.registeredImage(named: name) else { return false }
-        if displayName == resolved.displayName, imageView.sourceImage === resolved.image {
-            return true
-        }
+        applyRegisteredImage(resolved)
+        return true
+    }
+
+    private func applyRegisteredImage(_ resolved: (image: NSImage, displayName: String)) {
+        if displayName == resolved.displayName, imageView.sourceImage === resolved.image { return }
         displayName = resolved.displayName
         applyImage(resolved.image)
-        return true
     }
 
     @objc func selectRegisteredImage(_ sender: NSMenuItem) {

@@ -457,7 +457,7 @@ import Testing
         #expect(model.windows.count == 1)
         model.deleteWindows(windowIds: selected)
         #expect(delegate.registerImages(at: [missing], in: manager) == ["missing.png"])
-        #expect(delegate.registerImages(at: [first, last], createWindows: false, in: manager).isEmpty)
+        #expect(delegate.registerImages(at: [first, missing, last], createWindows: false, in: manager) == ["missing.png"])
         #expect(notifications.registeredImageCounts == [2, 4])
         #expect(batches.count == 2)
         #expect(batches.last == Set(manager.registeredImageNames()).subtracting(["a.png", "b.png"]))

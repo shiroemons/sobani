@@ -245,6 +245,31 @@ struct ImageWindowTests {
     }
 }
 
+extension WindowSessionTests {
+    @Test func replaceImageOnlyAfterSuccessfulRegistration() throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = ImageWindow(image: source)
+        defer { window.dismiss() }
+        window.enterCropMode()
+        let name = window.displayName
+        let url = directory.appendingPathComponent("replacement.png")
+        var failures: [String] = []
+        window.loadAndApplyImage(from: url, in: images) { failures += $0 }
+        #expect(failures == ["replacement.png"])
+        #expect(window.isEditingCrop)
+        #expect(window.imageView.sourceImage === source)
+        #expect(window.displayName == name)
+
+        try createTestPNGData().write(to: url)
+        window.loadAndApplyImage(from: url, in: images) { failures += $0 }
+        #expect(failures == ["replacement.png"])
+        #expect(!window.isEditingCrop)
+        #expect(window.displayName == url.lastPathComponent)
+        let saved = try #require(images.registeredImage(named: window.displayName))
+        #expect(window.imageView.sourceImage === saved.image)
+    }
+}
+
 @Suite("画像ウィンドウのメニュー")
 @MainActor
 struct ImageWindowMenuTests {

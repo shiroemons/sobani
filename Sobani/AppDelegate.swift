@@ -344,14 +344,11 @@ extension AppDelegate {
         var failedNames: [String] = []
         imageManager.batchingChanges {
             for url in urls {
-                guard let savedName = imageManager.registerImage(from: url) else {
-                    failedNames.append(url.lastPathComponent)
+                guard createWindows else {
+                    if imageManager.registerImage(from: url) == nil { failedNames.append(url.lastPathComponent) }
                     continue
                 }
-                guard createWindows else { continue }
-                // 復元と異なり、指定ファイルを開けなければ代替画像を表示せず失敗として扱う。
-                guard let loaded = imageManager.registeredImage(named: savedName) else {
-                    logger.error("Failed to load newly registered image")
+                guard let loaded = imageManager.registerAndLoadImage(from: url) else {
                     failedNames.append(url.lastPathComponent)
                     continue
                 }
