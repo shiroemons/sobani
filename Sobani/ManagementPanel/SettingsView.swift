@@ -248,7 +248,12 @@ struct SettingsView: View {
 
 struct UpdateCheckButton: View {
     let manager: SparkleManager
-    @State private var canCheckForUpdates = false
+    @State private var canCheckForUpdates: Bool
+
+    init(manager: SparkleManager) {
+        self.manager = manager
+        _canCheckForUpdates = State(initialValue: false)
+    }
 
     var body: some View {
         Button(L("management.check_update")) {

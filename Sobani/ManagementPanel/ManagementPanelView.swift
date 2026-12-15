@@ -2,7 +2,12 @@ import SwiftUI
 
 struct ManagementPanelView: View {
     @Bindable var viewModel: ManagementPanelViewModel
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var columnVisibility: NavigationSplitViewVisibility
+
+    init(viewModel: ManagementPanelViewModel) {
+        self.viewModel = viewModel
+        _columnVisibility = State(initialValue: .all)
+    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
