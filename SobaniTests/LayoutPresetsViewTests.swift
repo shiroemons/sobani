@@ -5,6 +5,32 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test("レイアウト一覧の保存と新規作成は確定後にだけ配置を変更する", arguments: [true, false])
+    func saveOrCreateLayoutFromToolbar(create: Bool) async throws {
+        session.restoreWindows([state(id: 10), state(id: 11)], images: images)
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedTab = .layouts
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(LayoutPresetsView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let initial = session.zOrderedWindows
+        let button = CGPoint(x: create ? 74 : 30, y: host.view.isFlipped ? 20 : host.view.bounds.height - 20)
+        try host.click(at: button)
+        try await host.enterPresetName("Home", initial: "", cancel: true)
+        #expect(model.presetBrowser.presets.isEmpty)
+        #expect(session.zOrderedWindows.elementsEqual(initial, by: { $0 === $1 }))
+        try host.click(at: button)
+        try await host.enterPresetName("  Home  ", initial: "")
+        try await host.waitForLayout { model.presetBrowser.presets.count == 1 }
+        let result = try #require(session.presetManager.loadPreset(named: "Home"))
+        #expect(result.states.count == (create ? 1 : 2))
+        #expect(session.zOrderedWindows.count == result.states.count)
+        #expect(session.zOrderedWindows.elementsEqual(initial, by: { $0 === $1 }) == !create)
+    }
+
     @Test("管理パネルで登録した画像はレイアウトメニューからも復元でき、空の配置では消えない")
     func panelAndPresetMenuUseTheSameImageLibrary() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
@@ -253,6 +279,31 @@ extension WindowSessionTests {
     }
 }
 
+private extension ManagementPanelTestHost {
+    func enterPresetName(_ name: String, initial: String, cancel: Bool = false) async throws {
+        try await waitForLayout { panel.attachedSheet != nil }
+        let window = try #require(panel.attachedSheet)
+        let sheet = try #require(window.contentView)
+        sheet.layoutSubtreeIfNeeded()
+        let field = try #require(sheet.descendants(of: NSTextField.self).first { $0.isEditable })
+        #expect(field.stringValue == initial)
+        try await waitForLayout { field.currentEditor() != nil }
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText(name, replacementRange: editor.selectedRange())
+        try await waitForLayout { field.stringValue == name }
+        let key = cancel ? "\u{1b}" : "\r"
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: cancel ? AppConstants.escKeyCode : 36
+        ))
+        // 新規入力では空欄から有効な名前に変わり、確定ボタンの有効化は次の描画になる。
+        try await waitForLayout { window.performKeyEquivalent(with: event) }
+        try await waitForLayout { panel.attachedSheet == nil }
+    }
+}
+
 extension LayoutPresetManagerTests {
     private func withPresetList(
         _ check: (ManagementPanelTestHost, LayoutPresetBrowser, NSTableView, [NSButton]) async throws -> Void
@@ -282,29 +333,38 @@ extension LayoutPresetManagerTests {
         try await withPresetList { host, browser, _, buttons in
             let initial = try #require(browser.presets.first)
             buttons[2].performClick(nil)
-            try await host.waitForLayout { host.panel.attachedSheet != nil }
-            let window = try #require(host.panel.attachedSheet)
-            let sheet = try #require(window.contentView)
-            sheet.layoutSubtreeIfNeeded()
-            let field = try #require(sheet.descendants(of: NSTextField.self).first { $0.isEditable })
-            #expect(field.stringValue == "Work")
-            try await host.waitForLayout { field.currentEditor() != nil }
-            let editor = try #require(field.currentEditor() as? NSTextView)
-            editor.selectAll(nil)
-            editor.insertText("  Home  ", replacementRange: editor.selectedRange())
-            try await host.waitForLayout { field.stringValue == "  Home  " }
-            let key = cancel ? "\u{1b}" : "\r"
-            let event = try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: cancel ? AppConstants.escKeyCode : 36
-            ))
-            try #require(window.performKeyEquivalent(with: event))
-            try await host.waitForLayout { host.panel.attachedSheet == nil }
+            try await host.enterPresetName("  Home  ", initial: "Work", cancel: cancel)
             let result = try #require(browser.presets.first)
             #expect(result.name == (cancel ? "Work" : "Home"))
             #expect(result.id == initial.id)
             #expect(presetManager.loadPresets() == [result])
+        }
+    }
+
+    @Test func openUpdatedPresetAndReturnToList() async throws {
+        try await withPresetList { host, browser, table, _ in
+            let initial = try #require(browser.presets.first)
+            let screen = try #require(NSScreen.main).frame
+            let state = makeState(originX: screen.minX, originY: screen.minY, width: screen.width, height: screen.height)
+            try #require(presetManager.updatePreset(initial, states: [state]))
+            try await host.waitForLayout { browser.presets.first?.states == [state] }
+            let row = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+            try host.click(at: row.convert(CGPoint(x: 30, y: row.bounds.midY), to: host.view))
+            try await host.waitForLayout { browser.selected?.states == [state] }
+            try await host.waitForLayout { table.window == nil }
+            let map = try #require(host.view.descendants(of: DragBlockingView.self).first)
+            #expect(map.mouseDownCanMoveWindow)
+            let layout = MinimapLayout.calculate(
+                in: map.bounds.size, states: browser.states, screenFrames: NSScreen.screens.map(\.frame)
+            )
+            let marker = layout.windowRect(for: try #require(browser.states.first))
+            let point = CGPoint(x: marker.midX, y: map.isFlipped ? marker.midY : map.bounds.height - marker.midY)
+            try host.click(at: map.convert(point, to: host.view))
+            try await host.waitForLayout { browser.selectedIndex == 0 }
+            try host.click(at: CGPoint(x: 40, y: host.view.isFlipped ? 20 : host.view.bounds.height - 20))
+            try await host.waitForLayout { browser.selected == nil }
+            #expect(browser.previews.isEmpty)
+            #expect(browser.presets.first?.states == [state])
         }
     }
 
@@ -595,6 +655,9 @@ extension LayoutPresetManagerTests {
 
 /// レイアウトプリセット一覧の件数表示の書式を検証するテスト
 @Suite struct LayoutPresetItemsCountTests {
+    @Test func missingBundleStillShowsTheItemCount() {
+        #expect(LayoutPresetText.itemsCount(42, bundle: nil).contains("42"))
+    }
 
     private func languageBundle(_ language: String) throws -> Bundle {
         let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
