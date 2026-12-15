@@ -125,6 +125,8 @@ struct PresetMinimapView: View {
         let frame = CGRect(origin: activeDrag?.origin ?? state.frame.origin, size: state.frame.size)
         let rect = layout.windowRect(for: frame, minimumSize: Self.minWindowSize)
         let isSelected = selectedIndices.contains(index)
+        // 旧プリセットでは ID 0 が重複するため、タップでの選択だけを有効にする。
+        let canDrag = isDragEnabled && state.windowId != 0
         let select: () -> Void = { onWindowTapped?(index) }
         minimapWindow(state: state, displayImage: imageAt(index), isSelected: isSelected)
             .frame(width: rect.width, height: rect.height)
@@ -132,14 +134,12 @@ struct PresetMinimapView: View {
             .offset(x: rect.origin.x, y: rect.origin.y)
             .gesture(
                 DragGesture(
-                    minimumDistance: isDragEnabled
-                        ? AppConstants.minimapDragMinimumDistance : .infinity,
+                    minimumDistance: AppConstants.minimapDragMinimumDistance,
                     coordinateSpace: .global
                 )
                 .updating($gestureActive) { _, active, _ in active = true }
                 .onChanged { value in
-                    // 旧プリセットの ID 0 は一覧表示専用。実窓のドラッグは一意な ID で追跡する。
-                    guard isDragEnabled, state.windowId != 0 else { return }
+                    guard canDrag else { return }
                     var current = drag ?? MinimapLayout.Drag(window: state, layout: layout)
                     guard current.windowId == state.windowId, current.update(translation: value.translation) else { return }
                     drag = current
@@ -149,7 +149,8 @@ struct PresetMinimapView: View {
                     guard drag?.windowId == state.windowId else { return }
                     drag?.update(translation: value.translation)
                     finishDrag()
-                }
+                },
+                including: canDrag ? .all : .subviews
             )
             .onTapGesture(perform: select)
             .accessibilityElement(children: .ignore)
