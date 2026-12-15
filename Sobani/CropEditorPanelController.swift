@@ -219,6 +219,9 @@ final class CropEditorPanelController: NSObject {
         toolbarView = nil
         topBarView = nil
         panel?.delegate = nil
+        if let panel, let sheet = panel.attachedSheet {
+            panel.endSheet(sheet)
+        }
         panel?.orderOut(nil)
         panel = nil
         originalImage = nil
@@ -240,12 +243,13 @@ final class CropEditorPanelController: NSObject {
     }
 
     @objc func doneTapped() {
-        guard panel != nil else { return }
+        guard let panel, panel.attachedSheet == nil, let canvasView else { return }
         commitPendingInteractions()
-        let finalRect = canvasView?.computeFinalCropRect() ?? currentCropRect
+        let finalRect = canvasView.computeFinalCropRect()
         currentCropRect = finalRect
         guard delegate?.cropEditorDidConfirm(self, cropRect: finalRect) == true else {
-            AlertFactory.make(style: .warning, messageText: L("crop.apply_failed")).runModal()
+            let alert = AlertFactory.make(style: .warning, messageText: L("crop.apply_failed"))
+            alert.beginSheetModal(for: panel, completionHandler: nil)
             return
         }
         close()

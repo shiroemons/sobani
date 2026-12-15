@@ -542,7 +542,49 @@ extension CropEditorInteractionTests {
         #expect(delegate.confirmations == (cancel ? [] : [flipped]))
     }
 
+    @Test("適用できなかったクロップは編集中のまま警告し、再試行または破棄できる", arguments: [true, false])
+    func failedCropConfirmation(retry: Bool) async throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let editor = CropEditorPanelController()
+        let delegate = CropDelegate()
+        delegate.canApply = false
+        editor.delegate = delegate
+        editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64), near: window)
+        defer { editor.close() }
+        let panel = try #require(editor.panel)
+        editor.flipTapped()
+        let edit = editor.currentCropRect
+        editor.doneTapped()
+        let sheet = try #require(panel.attachedSheet)
+        let content = try #require(sheet.contentView)
+        let message = L("crop.apply_failed")
+        #expect(content.descendants(of: NSTextField.self).contains { $0.stringValue == message })
+        editor.doneTapped()
+        #expect(delegate.confirmations == [edit])
+        #expect(editor.currentCropRect == edit)
+        #expect(editor.isVisible)
+        if retry {
+            let button = try #require(content.descendants(of: NSButton.self).first { $0.title == L("common.ok") })
+            button.performClick(nil)
+        } else {
+            editor.cancelTapped()
+        }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while panel.attachedSheet != nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(panel.attachedSheet == nil)
+        if retry {
+            delegate.canApply = true
+            editor.doneTapped()
+        }
+        #expect(delegate.confirmations == (retry ? [edit, edit] : [edit]))
+        #expect(delegate.cancellations == (retry ? [] : [.full]))
+        #expect(editor.panel == nil)
+    }
+
     private final class CropDelegate: CropEditorPanelDelegate {
+        var canApply = true
         var cancellations: [CropRect] = []
         var confirmations: [CropRect] = []
 
@@ -552,7 +594,7 @@ extension CropEditorInteractionTests {
 
         func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
             confirmations.append(cropRect)
-            return true
+            return canApply
         }
     }
 }
