@@ -217,7 +217,7 @@ extension PositionLoggerTests {
         #expect(browser.selectedEntry?.summary == "device=Display")
         #expect(selected.windowLabels == "#42")
         #expect(browser.visibleEntries.last?.windowLabels == nil)
-        checkLogLayout(browser)
+        try checkLogLayout(browser)
 
         browser.sortOrder = [KeyPathComparator(\.event, order: .forward)]
         #expect(browser.visibleEntries.map(\.event) == ["sleep", "wake", "wake"])
@@ -231,7 +231,7 @@ extension PositionLoggerTests {
         browser.filterText = "42"
         #expect(browser.visibleEntries.isEmpty)
         #expect(browser.selectedEntry == nil)
-        checkLogLayout(browser)
+        try checkLogLayout(browser)
         browser.selectedEventFilter = nil
         #expect(browser.selectedEntry?.id == selected.id)
         browser.filterText = "display"
@@ -285,7 +285,7 @@ extension PositionLoggerTests {
         #expect(browser.visibleEntries.map(\.event) == ["sleep"])
     }
 
-    private func checkLogLayout(_ browser: PositionLogBrowser) {
+    private func checkLogLayout(_ browser: PositionLogBrowser) throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(
             appDelegate: delegate,
@@ -296,11 +296,29 @@ extension PositionLoggerTests {
         defer { model.setPanelVisible(false) }
         let host = NSHostingController(rootView: PositionLogView(viewModel: model, browser: browser))
         let size = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
-        host.view.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentViewController = host
+        window.setContentSize(size)
         host.view.layoutSubtreeIfNeeded()
         let measured = host.sizeThatFits(in: size)
         #expect(measured.width.isFinite && measured.width > 0)
         #expect(measured.height.isFinite && measured.height > 0)
+        let table = findTable(in: host.view)
+        if browser.visibleEntries.isEmpty {
+            #expect(table == nil)
+        } else {
+            let table = try #require(table)
+            #expect(table.numberOfRows == browser.visibleEntries.count)
+            #expect(table.numberOfColumns == 4)
+            for column in table.tableColumns.indices {
+                #expect(table.view(atColumn: column, row: 0, makeIfNecessary: true) != nil)
+            }
+        }
+    }
+
+    private func findTable(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
+        return view.subviews.lazy.compactMap { self.findTable(in: $0) }.first
     }
 
 }
