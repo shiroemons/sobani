@@ -24,7 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var windowIDs = WindowIDAllocator()
 
-    let screenRestorationManager = ScreenRestorationManager()
+    let stateManager: WindowStateManager
+    let screenRestorationManager: ScreenRestorationManager
+    let positionLogger: PositionLogger
     var screenChangeDebounceTimer: Timer?
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
     private static let snapshotDebounceInterval: TimeInterval = 0.3
@@ -49,6 +51,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var managementPanelController: ManagementPanelController?
     /// `setWindowsHidden` でまとめて表示状態を変えている間か（Z-order の再適用を最後の 1 回にまとめる）
     private var isBatchingVisibilityChanges = false
+
+    init(
+        stateManager: WindowStateManager = .shared,
+        screenRestorationManager: ScreenRestorationManager = ScreenRestorationManager(),
+        positionLogger: PositionLogger = .shared
+    ) {
+        self.stateManager = stateManager
+        self.screenRestorationManager = screenRestorationManager
+        self.positionLogger = positionLogger
+        super.init()
+    }
 
     /// ユニットテストのホストとして起動されたか。
     ///
@@ -77,36 +90,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if HotkeySettings.shared.isEnabled {
             setupHotkeyMonitors()
         }
-        let storedStates = loadInitialStates()
-        let savedStates = screenRestorationManager.loadPending(matching: storedStates)
-        statesAtLaunch = savedStates
-        lastPersistedStates = storedStates
-
-        if savedStates.isEmpty {
-            logStates(event: "states.load", [])
-            // デフォルト画像が読めなくても、監視の登録やオンボーディングは続ける（早期 return しない）
-            if let image = ImageManager.shared.defaultImage() {
-                let imageWindow = makeImageWindow(
-                    image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId()
-                )
-                imageWindow.window.center()
-                imageWindow.window.orderFront(nil)
-                zOrderedWindows.append(imageWindow)
-            } else {
-                logger.error("Failed to load default image")
-            }
-        } else {
-            var states = savedStates
-            windowIDs.restore(&states)
-            logStates(event: "states.load", states)
-
-            restoreWindows(states)
+        restoreWindowSession()
+        NSApp.activate()
+        if stateManager.isSaveBlocked {
+            AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
         }
 
-        NSApp.activate()
-
         if OnboardingManager.shared.shouldShowOnboarding {
-            if savedStates.isEmpty {
+            if statesAtLaunch.isEmpty {
                 let controller = OnboardingWindowController()
                 controller.onAddImage = { [weak self] in
                     self?.changeDefaultImageFromMenu()
@@ -123,6 +114,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
+        startWindowMonitoring()
+    }
+
+    func restoreWindowSession(images: ImageManager = .shared, screens: [ScreenInfo] = ScreenInfo.current()) {
+        lastPersistedStates = stateManager.loadStates()
+        statesAtLaunch = screenRestorationManager.loadPending(matching: lastPersistedStates, screens: screens)
+        var states = statesAtLaunch
+        windowIDs.restore(&states)
+        logStates(event: "states.load", states, screens: screens)
+        if !states.isEmpty {
+            restoreWindows(states, screens: screens, images: images)
+        } else if let image = images.defaultImage() {
+            let window = makeImageWindow(image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId())
+            window.window.center()
+            window.window.orderFront(nil)
+            zOrderedWindows.append(window)
+        } else {
+            logger.error("Failed to load default image")
+        }
+    }
+
+    func startWindowMonitoring() {
         setupScreenRestorationObservers()
         setupStatePersistenceObservers()
         pendingSnapshotTriggers.insert(.launch)
@@ -133,7 +146,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             handleScreenChange()
         }
     }
+}
 
+// MARK: - Window Management
+
+extension AppDelegate {
     @objc func bringAllToFront() {
         NSApp.activate()
         setWindowsHidden(false)
@@ -344,7 +361,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
         }
     }
+}
 
+// MARK: - Termination
+
+extension AppDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -364,21 +385,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard !Self.isRunningUnitTests else { return }
-        if shouldSkipSave {
+        finishWindowSession(discardChanges: shouldSkipSave)
+        CarbonHotkeyManager.shared.teardown()
+    }
+
+    func finishWindowSession(discardChanges: Bool) {
+        teardownScreenRestorationObservers()
+        teardownStatePersistenceObservers()
+        if discardChanges {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
-            persistDebouncer.cancel()
-            if WindowStateManager.shared.saveStates(statesAtLaunch),
+            if stateManager.saveStates(statesAtLaunch),
                !screenRestorationManager.savePending(restoringInitial: true) {
                 logger.error("Failed to restore the initial pending window positions")
             }
         } else if let count = persistNow() {
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
-        CarbonHotkeyManager.shared.teardown()
-        teardownScreenRestorationObservers()
-        teardownStatePersistenceObservers()
     }
-
 }
 
 // MARK: - ImageWindowDelegate

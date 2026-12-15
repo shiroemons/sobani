@@ -42,9 +42,8 @@ extension AppDelegate {
     }
 
     /// Z-order（背面→前面）順でウィンドウ状態をキャプチャする
-    func captureCurrentWindowStates() -> [WindowState] {
-        let screens = ScreenInfo.current()
-        return zOrderedWindows.reversed().map {
+    func captureCurrentWindowStates(screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
+        zOrderedWindows.reversed().map {
             WindowStateManager.captureState(from: $0, screens: screens)
         }
     }
@@ -77,7 +76,7 @@ extension AppDelegate {
         var rendered: [String: [CropRect: DraggableImageView]] = [:]
         let resolutions = zip(windows, states).map { window, state in
             let source = state.cropRect.flatMap { rendered[window.displayName]?[$0] }
-            let resolution = window.restore(from: state, screens: screens, reusingCropFrom: source)
+            let resolution = window.restore(from: state, screens: screens, reusingCropFrom: source, positionLogger: positionLogger)
             if let crop = window.imageView.cropRect, source == nil {
                 rendered[window.displayName, default: [:]][crop] = window.imageView
             }

@@ -107,12 +107,12 @@ extension AppDelegate {
 
     // MARK: - Position Log
 
-    func logStates(event: String, _ states: [WindowState]) {
-        guard PositionLogger.shared.isEnabled else { return }
-        PositionLogger.shared.log(
+    func logStates(event: String, _ states: [WindowState], screens: [ScreenInfo]) {
+        guard positionLogger.isEnabled else { return }
+        positionLogger.log(
             event: event,
-            screens: PositionLogger.shared.currentScreenSnapshots(),
-            windows: states.reversed().map { PositionLogger.shared.windowSnapshot(from: $0) },
+            screens: PositionLogger.screenSnapshots(from: screens),
+            windows: states.reversed().map { positionLogger.windowSnapshot(from: $0) },
             context: ["count": "\(states.count)"]
         )
     }
@@ -128,26 +128,18 @@ extension AppDelegate {
         }
     }
 
-    func loadInitialStates() -> [WindowState] {
-        let states = WindowStateManager.shared.loadStates()
-        if WindowStateManager.shared.isSaveBlocked {
-            NSApp.activate()
-            AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
-        }
-        return states
-    }
-
     /// 現在の状態を即時保存する。
     ///
     /// - Returns: 保存したウィンドウ数。配置を保存できなかった場合は nil。
     @discardableResult
     func persistNow() -> Int? {
         persistDebouncer.cancel()
-        guard !WindowStateManager.shared.isSaveBlocked else { return nil }
-        let states = persistableWindowStates()
+        guard !stateManager.isSaveBlocked else { return nil }
+        let screens = ScreenInfo.current()
+        let states = persistableWindowStates(screens: screens)
         if states != lastPersistedStates {
-            guard WindowStateManager.shared.saveStates(states) else { return nil }
-            logStates(event: "states.save", states)
+            guard stateManager.saveStates(states) else { return nil }
+            logStates(event: "states.save", states, screens: screens)
             lastPersistedStates = states
         }
         guard screenRestorationManager.savePending() else { return nil }
@@ -187,7 +179,7 @@ extension AppDelegate {
     ///
     /// 一時退避中のウィンドウは現在位置ではなく意図した位置で保存する。
     /// 優先順位: スリープ復帰の復元中 → 起動直後の復元中 → ペンディングキュー。
-    func persistableWindowStates() -> [WindowState] {
+    func persistableWindowStates(screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
         screenRestorationManager.purgeExpired()
         var intended: [Int: WindowState] = [:]
         for entry in screenRestorationManager.pendingRestorations {
@@ -195,7 +187,7 @@ extension AppDelegate {
         }
         intended.merge(launchContext.states) { _, launch in launch }
         intended.merge(wakeContext.states) { _, wake in wake }
-        let current = captureCurrentWindowStates()
+        let current = captureCurrentWindowStates(screens: screens)
         screenRestorationManager.recordFallbackOrigins(current)
         return Self.persistableStates(current: current, intendedPositions: intended)
     }

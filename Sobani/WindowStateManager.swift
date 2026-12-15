@@ -460,18 +460,19 @@ extension ImageWindow {
     func restore(
         from state: WindowState,
         screens: [ScreenInfo] = ScreenInfo.current(),
-        reusingCropFrom source: DraggableImageView? = nil
+        reusingCropFrom source: DraggableImageView? = nil,
+        positionLogger: PositionLogger = .shared
     ) -> WindowState.RestoreResolution? {
         isApplyingState = true
         defer { isApplyingState = false }
         let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
         guard adjusted.width > 0, adjusted.height > 0 else { return nil }
-        if PositionLogger.shared.isEnabled {
-            PositionLogger.shared.log(
+        if positionLogger.isEnabled {
+            positionLogger.log(
                 event: "restore",
                 screens: PositionLogger.screenSnapshots(from: screens),
-                windows: [PositionLogger.shared.windowSnapshot(from: adjusted)],
+                windows: [positionLogger.windowSnapshot(from: adjusted)],
                 context: [
                     "wasAdjusted": "\(resolution.wasAdjusted)",
                     "anchor": "\(resolution.anchor)",

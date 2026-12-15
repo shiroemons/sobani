@@ -150,11 +150,6 @@ final class PositionLogger {
 
     // MARK: - Snapshot Helpers
 
-    /// 現在のスクリーン状態をスナップショットとして返す。
-    func currentScreenSnapshots() -> [ScreenSnapshot] {
-        Self.screenSnapshots(from: ScreenInfo.current())
-    }
-
     /// スクリーン情報をログ用のスナップショットに変換する。
     nonisolated static func screenSnapshots(from screens: [ScreenInfo]) -> [ScreenSnapshot] {
         screens.map { screen in

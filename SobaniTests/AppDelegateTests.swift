@@ -93,9 +93,13 @@ final class AppDelegateImageResolutionTests {
     func restoredWindowsAreReleased() async throws {
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 1024, height: 1024)
         let name = try #require(imageManager.registerImage(image, name: "profile.png"))
+        let logger = PositionLogger(baseDirectory: tempDirectory)
+        let screens = ScreenInfo.current()
+        try #require(!screens.isEmpty)
         let states = (1...8).map { index in
-            WindowState(
-                imageName: name, originX: 0, originY: 0, width: 300, height: 300,
+            let frame = screens[(index - 1) % screens.count].frame
+            return WindowState(
+                imageName: name, originX: frame.midX - 150, originY: frame.midY - 150, width: 300, height: 300,
                 isFlippedHorizontally: index.isMultiple(of: 2), windowId: index,
                 cropRect: CropRect.full.with(shape: .circle), isHidden: true
             )
@@ -105,11 +109,11 @@ final class AppDelegateImageResolutionTests {
         try #require(seconds >= 0)
         let end = ContinuousClock.now + .seconds(seconds)
         var cycles = 0
-        if seconds > 0 { print("profile pid", process.processIdentifier, "screens", NSScreen.screens.count) }
+        if seconds > 0 { print("profile pid", process.processIdentifier, "screens", screens.count) }
         repeat {
             let windows = NSHashTable<ImageWindow>.weakObjects()
             try autoreleasepool {
-                let delegate = AppDelegate()
+                let delegate = AppDelegate(positionLogger: logger)
                 defer { delegate.teardownStatePersistenceObservers() }
                 delegate.restoreWindows(states, images: imageManager)
                 try #require(delegate.zOrderedWindows.count == states.count)
@@ -125,6 +129,9 @@ final class AppDelegateImageResolutionTests {
             try await Task.sleep(for: .milliseconds(500))
             try #require(windows.allObjects.isEmpty)
             cycles += 1
+            if seconds > 0, cycles.isMultiple(of: 100) {
+                print("profile cycles", cycles, "screens", NSScreen.screens.count)
+            }
         } while ContinuousClock.now < end
         if seconds > 0 { print("profile cycles", cycles) }
     }
@@ -186,6 +193,113 @@ final class AppDelegateImageResolutionTests {
         #expect(!window.imageView.isFlippedHorizontally)
         #expect(window.imageView.savedCrop == nil)
         #expect(window.imageView.opacityLevel == 0.5)
+    }
+}
+
+@Suite("ウィンドウの起動と終了")
+@MainActor
+final class WindowSessionTests {
+    let directory: URL
+    let images: ImageManager
+    let session: AppDelegate
+    private let suite = "SobaniTests-\(UUID().uuidString)"
+
+    init() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let logger = PositionLogger(baseDirectory: directory, defaults: defaults)
+        logger.isEnabled = true
+        images = ImageManager(baseDirectory: directory)
+        session = AppDelegate(
+            stateManager: WindowStateManager(baseDirectory: directory),
+            screenRestorationManager: ScreenRestorationManager(baseDirectory: directory),
+            positionLogger: logger
+        )
+    }
+
+    isolated deinit {
+        session.teardownStatePersistenceObservers()
+        session.teardownScreenRestorationObservers()
+        session.zOrderedWindows.forEach { $0.dismiss() }
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func state(id: Int = 1, x: CGFloat = 100) -> WindowState {
+        WindowState(
+            imageName: AppConstants.defaultImageName, originX: x, originY: 100, width: 120, height: 120,
+            isFlippedHorizontally: false, windowId: id, isHidden: true
+        )
+    }
+
+    @Test func firstLaunchOpensDefaultAndDiscardLeavesNoSavedWindows() throws {
+        session.restoreWindowSession(images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        #expect(window.displayName == AppConstants.defaultImageName)
+        #expect(window.windowId == 1)
+        #expect(window.window.isVisible)
+        session.startWindowMonitoring()
+        window.toggleFlip()
+        session.persistDebouncer.flush()
+        #expect(session.stateManager.loadStates().first?.isFlippedHorizontally == true)
+        session.finishWindowSession(discardChanges: true)
+        #expect(session.stateManager.loadStates().isEmpty)
+        #expect(!session.applicationShouldTerminateAfterLastWindowClosed(NSApp))
+    }
+
+    @Test(arguments: [true, false])
+    func terminationCommitsOrDiscardsAutosaves(discard: Bool) throws {
+        let initial = [state(id: 7), state(id: 7, x: 300), state(id: 0, x: 500)]
+        try #require(session.stateManager.saveStates(initial))
+        session.restoreWindowSession(images: images)
+        #expect(session.zOrderedWindows.map(\.windowId) == [9, 8, 7])
+        #expect(session.issueWindowId() == 10)
+        session.startWindowMonitoring()
+        let window = try #require(session.imageWindow(forWindowId: 8))
+        window.toggleFlip()
+        session.persistDebouncer.flush()
+        let saved = session.stateManager.loadStates()
+        #expect(saved.map(\.windowId) == [7, 8, 9])
+        #expect(saved.map(\.isFlippedHorizontally) == [false, true, false])
+        window.applyOpacity(0.5)
+        #expect(session.persistDebouncer.isPending)
+        session.finishWindowSession(discardChanges: discard)
+        let result = session.stateManager.loadStates()
+        if discard {
+            #expect(result == initial)
+        } else {
+            #expect(result.map(\.opacityLevel) == [1, 0.5, 1])
+            #expect(result.map(\.isFlippedHorizontally) == [false, true, false])
+        }
+        window.toggleFlip()
+        #expect(!session.persistDebouncer.isPending)
+        #expect(!session.snapshotDebouncer.isPending)
+    }
+
+    @Test func discardRestoresInitialPendingPositionsAfterManualMove() throws {
+        let queue = session.screenRestorationManager
+        var original = state(x: -900)
+        original.displayAnchor = DisplayAnchor(
+            displayUUID: "missing", screenFrame: NSRect(x: -1200, y: 0, width: 1200, height: 900)
+        )
+        try #require(session.stateManager.saveStates([original]))
+        queue.addPending(windowId: 1, originalState: original, displayID: 42)
+        queue.recordFallbackOrigins([state(x: 350)])
+        try #require(queue.savePending())
+        session.restoreWindowSession(images: images)
+        session.startWindowMonitoring()
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        window.setPositionAndSize(origin: CGPoint(x: 250, y: 200), size: original.frame.size)
+        #expect(!queue.hasPending)
+        #expect(session.persistNow() == 1)
+        let reader = ScreenRestorationManager(baseDirectory: directory)
+        reader.loadPending()
+        #expect(!reader.hasPending)
+        session.finishWindowSession(discardChanges: true)
+        #expect(session.stateManager.loadStates() == [original])
+        reader.loadPending()
+        #expect(reader.pendingRestorations.first?.originalState == original)
+        #expect(reader.pendingRestorations.first?.fallbackOrigin == CGPoint(x: 350, y: 100))
     }
 }
 

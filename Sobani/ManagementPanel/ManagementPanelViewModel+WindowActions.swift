@@ -115,7 +115,7 @@ extension ManagementPanelViewModel {
         let duplicate = appDelegate.makeImageWindow(
             image: image, displayName: copy.imageName, windowId: copy.windowId
         )
-        duplicate.restore(from: copy, reusingCropFrom: imageWindow.imageView)
+        duplicate.restore(from: copy, reusingCropFrom: imageWindow.imageView, positionLogger: appDelegate.positionLogger)
         appDelegate.addImageWindows([duplicate])
     }
 
