@@ -82,7 +82,7 @@ import Testing
     @Test func removalRegistersOriginalPixelsAndKeepsWindowCrop() async throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let images = ImageManager(baseDirectory: directory)
-        let window = ImageWindow(image: try createTestImage(pixelWidth: 100))
+        let window = ImageWindow(image: try createTestImage(pixelWidth: 100), imageManager: images)
         defer {
             window.dismiss()
             try? FileManager.default.removeItem(at: directory)
@@ -94,7 +94,7 @@ import Testing
             CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
         await withCheckedContinuation { continuation in
-            window.removeBackground(using: processor, in: images) { continuation.resume() }
+            window.removeBackground(using: processor) { continuation.resume() }
         }
         #expect(images.registeredImageNames() == ["sample_nobg.png"])
         #expect(window.displayName == "sample_nobg.png")
@@ -148,6 +148,58 @@ import Testing
         await #expect(throws: BackgroundRemovalError.maskGenerationFailed) {
             try await removeBackground(from: source, using: manager).get()
         }
+    }
+
+    @Test(arguments: [BackgroundRemovalError.noForegroundDetected, .cancelled])
+    func windowKeepsOriginalAndOnlyAlertsOnFailure(error: BackgroundRemovalError) async throws {
+        let source = try createTestImage(pixelWidth: 20)
+        let window = ImageWindow(image: source)
+        let delegate = AppDelegate()
+        window.delegate = delegate
+        defer { window.dismiss() }
+        var warnings: [String] = []
+        delegate.presentAlert = {
+            #expect(!window.isRemovingBackground && window.spinnerOverlay == nil)
+            warnings.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        let processor = BackgroundRemovalManager { _, _ in throw error }
+        await withCheckedContinuation { continuation in
+            window.removeBackground(using: processor) { continuation.resume() }
+        }
+        #expect(warnings == (error == .cancelled ? [] : [error.localizedDescription]))
+        #expect(window.imageView.sourceImage === source)
+        #expect(window.backgroundRemovalRequest == nil && window.spinnerOverlay == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func failedSaveOrReplacedSourceNeverAppliesRemoval(replaceSource: Bool) async throws {
+        let destination = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: destination)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let images = ImageManager(baseDirectory: destination)
+        let source = try createTestImage(pixelWidth: 20)
+        let replacement = try createTestImage(pixelWidth: 30)
+        let window = ImageWindow(image: source, imageManager: images)
+        defer { window.dismiss() }
+        let delegate = AppDelegate()
+        window.delegate = delegate
+        var warnings: [String] = []
+        delegate.presentAlert = {
+            warnings.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        let processor = BackgroundRemovalManager { image, _ in
+            CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        await withCheckedContinuation { continuation in
+            window.removeBackground(using: processor) { continuation.resume() }
+            if replaceSource { window.imageView.image = replacement }
+        }
+        #expect(warnings == (replaceSource ? [] : [L("background_removal.error.save_failed")]))
+        #expect(window.imageView.sourceImage === (replaceSource ? replacement : source))
+        #expect(window.displayName == AppConstants.defaultImageName)
+        #expect(!window.isRemovingBackground && window.spinnerOverlay == nil)
     }
 
     @Test func cancellationDuringMaskGenerationDiscardsTheMask() async throws {

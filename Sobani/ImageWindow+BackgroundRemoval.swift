@@ -7,12 +7,11 @@ extension ImageWindow {
     private static let backgroundRemovalLogger = Logger(category: "BackgroundRemoval")
 
     @objc func removeBackground() {
-        removeBackground(in: imageManager, completion: nil)
+        removeBackground(completion: nil)
     }
 
     func removeBackground(
         using processor: BackgroundRemovalManager = .shared,
-        in images: ImageManager = .shared,
         completion: (@MainActor @Sendable () -> Void)?
     ) {
         guard !isRemovingBackground, !isEditingCrop else { return }
@@ -34,7 +33,7 @@ extension ImageWindow {
             }
             switch result {
             case .success(let removal):
-                self.applyBackgroundRemovedImage(removal, in: images)
+                self.applyBackgroundRemovedImage(removal)
             case .failure(.cancelled):
                 break
             case .failure(let error):
@@ -57,11 +56,11 @@ extension ImageWindow {
     /// 背景除去済みの画像を登録し、クロップを保ったまま元画像として差し替える。
     ///
     /// PNG へのエンコードは処理キューで済んでいるため、ここではファイルの書き込みと画像の差し替えだけを行う。
-    private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult, in images: ImageManager) {
+    private func applyBackgroundRemovedImage(_ removal: BackgroundRemovalResult) {
         // URL(fileURLWithPath:) は相対名をカレントディレクトリ基準で解決するため、文字列だけで分割する
         let baseName = PathSanitizer.splitExtension(PathSanitizer.lastPathComponent(of: displayName)).base
         // 同名ファイルがあると自動リネームされるため、戻り値の名前を使う
-        guard let savedName = images.registerPNGData(
+        guard let savedName = imageManager.registerPNGData(
             removal.pngData, name: "\(baseName)_nobg.png", original: removal.image
         ) else {
             Self.backgroundRemovalLogger.error("Failed to register background-removed image")
@@ -69,7 +68,7 @@ extension ImageWindow {
             return
         }
         guard imageView.setOriginalImage(removal.image) else {
-            if !images.removeRegisteredImage(named: savedName) {
+            if !imageManager.removeRegisteredImage(named: savedName) {
                 Self.backgroundRemovalLogger.error("Failed to roll back background removal registration")
             }
             showBackgroundRemovalError(L("crop.apply_failed"))
@@ -80,12 +79,12 @@ extension ImageWindow {
     }
 
     private func showBackgroundRemovalError(_ message: String) {
-        NSApp.activate()
-        AlertFactory.make(
+        let alert = AlertFactory.make(
             style: .warning,
             messageText: L("background_removal.error.title"),
             informativeText: message
-        ).runModal()
+        )
+        _ = (delegate?.presentAlert ?? AlertFactory.present)(alert)
     }
 
     private func showSpinner() {
