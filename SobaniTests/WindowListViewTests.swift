@@ -21,6 +21,40 @@ private final class AcceptedSavePanel: NSSavePanel {
     }
 }
 
+extension RegisteredImagePreviewTests {
+    @Test func leavingTheRowRestoresThePlaceholderAndReleasesThePreview() throws {
+        var hover = RegisteredImagePreviewState()
+        let proposal = CGSize(width: 300, height: 300)
+        weak var displayed: NSImage?
+        try autoreleasepool {
+            let host = NSHostingController(rootView: ImagePickerPreview(hover: hover))
+            let placeholder = host.sizeThatFits(in: proposal)
+            let image = try DraggableImageViewImageReplacementTests.makeImage(width: 320, height: 320)
+            hover.update("photo.png", isVisible: true) { _ in image }
+            displayed = image
+            host.rootView = ImagePickerPreview(hover: hover)
+            #expect(host.sizeThatFits(in: proposal) == CGSize(width: 150, height: 150))
+            hover.update("photo.png", isVisible: false) { _ in
+                Issue.record("退出時に画像が再読み込みされた")
+                return nil
+            }
+            host.rootView = ImagePickerPreview(hover: hover)
+            #expect(host.sizeThatFits(in: proposal) == placeholder)
+        }
+        #expect(hover.preview == nil)
+        #expect(displayed == nil)
+    }
+}
+
+extension ManagementPanelHostingTests {
+    @Test func cropOverlayUsesSquareBoundsForMissingDimensions() {
+        let overlay = CropOverlayPreviewView(originalImage: NSImage(size: .zero), cropRect: .full)
+        let host = NSHostingController(rootView: overlay)
+        let size = host.sizeThatFits(in: CGSize(width: 250, height: 100))
+        #expect(size == CGSize(width: 100, height: 100))
+    }
+}
+
 extension WindowSessionTests {
     @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
         let model = ManagementPanelViewModel(appDelegate: session)

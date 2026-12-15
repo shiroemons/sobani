@@ -184,7 +184,7 @@ struct RegisteredImagePicker: View {
                 HStack(spacing: 0) {
                     imageList
                     Divider()
-                    preview
+                    ImagePickerPreview(hover: hover)
                         .frame(width: AppConstants.managementImagePickerPreviewWidth)
                         .frame(maxHeight: .infinity)
                 }
@@ -222,22 +222,24 @@ struct RegisteredImagePicker: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hover.update(name, isVisible: $0, load: viewModel.registeredImagePreview) }
-                    .onDisappear { hover.update(name, isVisible: false, load: viewModel.registeredImagePreview) }
+                    .onRowHover { hover.update(name, isVisible: $0, load: viewModel.registeredImagePreview) }
                 }
             }
             .padding(4)
         }
         .frame(width: AppConstants.managementImagePickerListWidth)
     }
+}
 
-    @ViewBuilder
-    private var preview: some View {
-        if let image = hover.preview {
+struct ImagePickerPreview: View {
+    let hover: RegisteredImagePreviewState
+
+    var body: some View {
+        if let image = hover.preview, let name = hover.name {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFit()
-                .accessibilityLabel(hover.name ?? L("management.image_preview"))
+                .accessibilityLabel(name)
                 .frame(maxWidth: 150, maxHeight: 150)
         } else {
             Image(systemName: "photo")

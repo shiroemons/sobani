@@ -178,7 +178,7 @@ private struct HoverRowHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onHover { isHovered = $0 }
+            .onRowHover { isHovered = $0 }
             .listRowBackground(
                 isHovered ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : nil
             )
@@ -186,6 +186,12 @@ private struct HoverRowHighlight: ViewModifier {
 }
 
 extension View {
+    /// スクロールで行が消えるとポインタの退出通知が届かない場合がある。
+    func onRowHover(perform update: @escaping (Bool) -> Void) -> some View {
+        onHover(perform: update)
+            .onDisappear { update(false) }
+    }
+
     func hoverRowHighlight() -> some View {
         modifier(HoverRowHighlight())
     }
