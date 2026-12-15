@@ -73,19 +73,16 @@ struct PositionLogDetailView: View {
         let screenFrames = (entry.screens ?? []).map { screen in
             CGRect(x: screen.originX, y: screen.originY, width: screen.width, height: screen.height)
         }
-        let windowFrames = (entry.windows ?? []).map { win in
-            CGRect(x: win.originX, y: win.originY, width: win.width, height: win.height)
-        }
-        // ログが調べたいのは画面外に出たウィンドウなので、スクリーンだけでなくウィンドウも範囲に含める
-        let bounds = MinimapLayout.totalBounds(screenFrames: screenFrames, windowFrames: windowFrames)
-
         if !screenFrames.isEmpty {
+            let windows = entry.windows ?? []
+            // 画面外の窓も診断できるよう、表示範囲には窓の外接矩形も含める。
+            let bounds = MinimapLayout.totalBounds(screenFrames: screenFrames, windowFrames: windows.lazy.map(\.frame))
             GeometryReader { geo in
                 let layout = MinimapLayout.calculate(
                     in: geo.size, precomputedBounds: bounds, screenFrames: screenFrames
                 )
                 if !layout.isEmpty {
-                    minimapContent(layout: layout, windowFrames: windowFrames)
+                    minimapContent(layout: layout, windows: windows)
                 }
             }
             .frame(height: Self.minimapHeight)
@@ -98,27 +95,25 @@ struct PositionLogDetailView: View {
         }
     }
 
-    private func minimapContent(layout: MinimapLayout, windowFrames: [CGRect]) -> some View {
+    private func minimapContent(layout: MinimapLayout, windows: [PositionLogger.WindowSnapshot]) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(layout.screens.enumerated()), id: \.offset) { _, rect in
+            ForEach(layout.screens.indices, id: \.self) { index in
+                let rect = layout.screens[index]
                 RoundedRectangle(cornerRadius: 2)
                     .fill(.quaternary)
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.origin.x, y: rect.origin.y)
             }
             // windowId は古いログで重複しうるため位置を ID にする
-            ForEach(Array(windowFrames.enumerated()), id: \.offset) { _, frame in
-                let rect = layout.windowRect(for: frame)
+            ForEach(windows.indices, id: \.self) { index in
+                let rect = layout.windowRect(for: windows[index].frame, minimumSize: Self.minWindowMarkerSize)
                 RoundedRectangle(cornerRadius: 1)
                     .fill(.blue.opacity(0.3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 1)
                             .stroke(.blue.opacity(0.6), lineWidth: 1)
                     )
-                    .frame(
-                        width: max(rect.width, Self.minWindowMarkerSize),
-                        height: max(rect.height, Self.minWindowMarkerSize)
-                    )
+                    .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.origin.x, y: rect.origin.y)
             }
         }
@@ -162,7 +157,8 @@ struct ScreensTable: View {
                 .gridCellUnsizedAxes(.horizontal)
 
             // displayID は取得できないと 0 になり重複しうるため位置を ID にする
-            ForEach(Array(screens.enumerated()), id: \.offset) { _, screen in
+            ForEach(screens.indices, id: \.self) { index in
+                let screen = screens[index]
                 GridRow {
                     Text("\(screen.displayID)")
                         .frame(width: 90, alignment: .leading)
@@ -192,8 +188,8 @@ struct WindowsTable: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(windows.enumerated()), id: \.offset) { _, win in
-                Text(windowDescription(win))
+            ForEach(windows.indices, id: \.self) { index in
+                Text(windowDescription(windows[index]))
                     .font(.system(.caption, design: .monospaced))
             }
         }

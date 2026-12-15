@@ -122,18 +122,14 @@ struct PresetMinimapView: View {
         let state = states[index]
         let activeDrag = drag?.windowId == state.windowId ? drag : nil
         // 実窓と同じ原点から描画し、一覧の更新が遅れてもドラッグ量を二重に加えない。
-        let windowRect = layout.windowRect(for: CGRect(origin: activeDrag?.origin ?? state.frame.origin, size: state.frame.size))
-        let width = max(windowRect.width, Self.minWindowSize)
-        let height = max(windowRect.height, Self.minWindowSize)
+        let frame = CGRect(origin: activeDrag?.origin ?? state.frame.origin, size: state.frame.size)
+        let rect = layout.windowRect(for: frame, minimumSize: Self.minWindowSize)
         let isSelected = selectedIndices.contains(index)
         let select: () -> Void = { onWindowTapped?(index) }
         minimapWindow(state: state, displayImage: imageAt(index), isSelected: isSelected)
-            .frame(width: width, height: height)
+            .frame(width: rect.width, height: rect.height)
             .rotationEffect(.degrees(Double(state.rotationAngle)))
-            .offset(
-                x: windowRect.midX - width / 2,
-                y: windowRect.midY - height / 2
-            )
+            .offset(x: rect.origin.x, y: rect.origin.y)
             .gesture(
                 DragGesture(
                     minimumDistance: isDragEnabled

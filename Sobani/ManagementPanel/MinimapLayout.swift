@@ -16,8 +16,13 @@ struct MinimapLayout {
     var isEmpty: Bool { screens.isEmpty }
 
     /// macOS のスクリーン座標（左下原点）の矩形を、ミニマップ上の矩形（左上原点）に変換する。
-    func windowRect(for frame: CGRect) -> CGRect {
-        Self.project(frame, in: rawTotalBounds, scale: scale, offset: offset)
+    func windowRect(for frame: CGRect, minimumSize: CGFloat = 0) -> CGRect {
+        let rect = Self.project(frame, in: rawTotalBounds, scale: scale, offset: offset)
+        guard rect.width < minimumSize || rect.height < minimumSize else { return rect }
+        // 小さな窓の表示を広げても、画面境界に対する中心位置は変えない。
+        let width = max(rect.width, minimumSize)
+        let height = max(rect.height, minimumSize)
+        return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
     }
 
     private static func project(_ frame: CGRect, in bounds: CGRect, scale: CGFloat, offset: CGPoint) -> CGRect {

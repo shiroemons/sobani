@@ -73,6 +73,7 @@ final class PositionLogger {
         let displayID: UInt32?
 
         var windowLabel: String { "#\(windowId)" }
+        var frame: CGRect { CGRect(x: originX, y: originY, width: width, height: height) }
     }
 
     // MARK: - Logging

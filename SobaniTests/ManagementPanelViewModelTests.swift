@@ -443,7 +443,7 @@ import Testing
         #expect(entry.summary == "source=wake screens=1")
         let bounds = MinimapLayout.totalBounds(
             screenFrames: [CGRect(x: -800, y: 0, width: 800, height: 600)],
-            windowFrames: windows.map { CGRect(x: $0.originX, y: $0.originY, width: $0.width, height: $0.height) }
+            windowFrames: windows.lazy.map(\.frame)
         )
         #expect(bounds == CGRect(x: -800, y: 0, width: 1000, height: 600))
     }

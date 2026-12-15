@@ -18,6 +18,17 @@ import Testing
         #expect(abs(layout.screens[0].maxY - layout.screens[1].minY) < AppConstants.floatingPointTolerance)
     }
 
+    @Test(arguments: [CGFloat(2), CGFloat(8)])
+    func tinyWindowMarkerPreservesTheCenterOnTheScreenBoundary(minimumSize: CGFloat) {
+        let layout = MinimapLayout(screens: [], scale: 0.25, offset: .zero, rawTotalBounds: mainScreen)
+        let frame = CGRect(x: -1, y: 20, width: 2, height: 100)
+        let marker = layout.windowRect(for: frame, minimumSize: minimumSize)
+        #expect(marker.midX == 0)
+        #expect(marker.midY == layout.windowRect(for: frame).midY)
+        #expect(marker.width == minimumSize)
+        #expect(marker.height == 25)
+    }
+
     @Test func interruptedDragRetainsLastAbsolutePosition() {
         let layout = MinimapLayout(screens: [], scale: 0.5, offset: .zero, rawTotalBounds: mainScreen)
         let window = WindowState(
