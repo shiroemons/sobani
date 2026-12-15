@@ -3,8 +3,7 @@ import SwiftUI
 struct WindowListView: View {
     @Bindable var viewModel: ManagementPanelViewModel
     @State private var showingImagePicker = false
-    /// 確認待ちの削除対象。すべてのウィンドウを削除する（＝アプリが終了する）場合だけ確認する
-    @State private var pendingDeletion: Set<Int>?
+    @State private var pendingDeletion: ManagementPanelViewModel.WindowDeletion?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,41 +19,21 @@ struct WindowListView: View {
             statusBar
         }
         .confirmationDialog(
-            deletionConfirmTitle,
+            pendingDeletion?.title ?? "",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
             ),
             titleVisibility: .visible,
             presenting: pendingDeletion
-        ) { windowIds in
+        ) { deletion in
             Button(L("management.context.close"), role: .destructive) {
-                viewModel.deleteWindows(windowIds: windowIds)
+                viewModel.deleteWindows(windowIds: deletion.windowIds)
             }
             Button(L("management.cancel"), role: .cancel) {}
         } message: { _ in
             Text(L("quit.confirm_message"))
         }
-    }
-
-    // MARK: - Deletion
-
-    private func requestDelete(_ windowIds: Set<Int>) {
-        guard !windowIds.isEmpty else { return }
-        if viewModel.deletionRemovesAllWindows(windowIds) {
-            pendingDeletion = windowIds
-        } else {
-            viewModel.deleteWindows(windowIds: windowIds)
-        }
-    }
-
-    private var deletionConfirmTitle: String {
-        guard let windowIds = pendingDeletion else { return "" }
-        if windowIds.count == 1,
-           let window = viewModel.windows.first(where: { windowIds.contains($0.windowId) }) {
-            return String(format: L("management.delete_confirm_single"), window.displayName)
-        }
-        return String(format: L("management.delete_confirm_multi"), windowIds.count)
     }
 
     // MARK: - Toolbar
@@ -107,7 +86,7 @@ struct WindowListView: View {
                 WindowListRow(
                     windowInfo: windowInfo,
                     viewModel: viewModel,
-                    onRequestDelete: { requestDelete([windowInfo.windowId]) }
+                    onRequestDelete: { pendingDeletion = viewModel.requestDeletion(of: [windowInfo.windowId]) }
                 )
                 .opacity(windowInfo.isHidden ? 0.5 : 1.0)
                 .tag(windowInfo.windowId)
@@ -117,7 +96,7 @@ struct WindowListView: View {
             }
         }
         .onDeleteCommand {
-            requestDelete(viewModel.selectedWindowIds)
+            pendingDeletion = viewModel.requestDeletion(of: viewModel.selectedWindowIds)
         }
     }
 

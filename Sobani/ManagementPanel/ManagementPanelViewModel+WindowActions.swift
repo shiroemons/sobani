@@ -83,12 +83,26 @@ extension ManagementPanelViewModel {
 
     // MARK: - Window Management
 
-    /// 指定ウィンドウを削除すると、すべてのウィンドウがなくなる（＝アプリが終了する）か。
-    func deletionRemovesAllWindows(_ windowIds: Set<Int>) -> Bool {
-        guard let appDelegate else { return false }
-        return Self.deletionRemovesAllWindows(
-            deleting: windowIds, existingIds: appDelegate.zOrderedWindows.lazy.map(\.windowId)
-        )
+    struct WindowDeletion {
+        let windowIds: Set<Int>
+        let title: String
+    }
+
+    /// 最後の窓を閉じるとアプリが終了するため、その場合だけ確認を待つ。
+    func requestDeletion(of windowIds: Set<Int>) -> WindowDeletion? {
+        guard !windowIds.isEmpty, let current = appDelegate?.zOrderedWindows, let first = current.first else {
+            return nil
+        }
+        let ids = current.lazy.map(\.windowId)
+        guard Self.deletionRemovesAllWindows(deleting: windowIds, existingIds: ids) else {
+            deleteWindows(windowIds: windowIds)
+            return nil
+        }
+        // 選択に残った古い ID を、確認中に追加された窓の削除に使わない。
+        let title = current.count == 1
+            ? String(format: L("management.delete_confirm_single"), first.localizedDisplayName)
+            : String(format: L("management.delete_confirm_multi"), current.count)
+        return WindowDeletion(windowIds: Set(ids), title: title)
     }
 
     nonisolated static func deletionRemovesAllWindows(

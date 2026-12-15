@@ -533,8 +533,9 @@ import Testing
         #expect(model.windows.map(\.isGhostMode) == [false, false])
         model.toggleHidden(windowId: 2)
         #expect(model.visibleWindowCount == 1)
-        #expect(!model.deletionRemovesAllWindows([1]))
-        #expect(model.deletionRemovesAllWindows([1, 2]))
+        let deletion = try #require(model.requestDeletion(of: [1, 2]))
+        #expect(deletion.title == String(format: L("management.delete_confirm_multi"), 2))
+        #expect(delegate.zOrderedWindows.count == 2)
     }
 
     @Test func dragAndCenterKeepImageCoordinatesAndIgnoreClosedWindow() throws {
@@ -671,6 +672,26 @@ import Testing
 }
 
 extension WindowSessionTests {
+    @Test func deletionConfirmsOnlyLiveWindowsAndPreservesLaterAdditions() throws {
+        session.restoreWindows([state(id: 1), state(id: 2)], images: images)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        #expect(model.requestDeletion(of: []) == nil)
+        #expect(model.requestDeletion(of: [1]) == nil)
+        let remaining = try #require(session.zOrderedWindows.first)
+        let deletion = try #require(model.requestDeletion(of: [2, 3]))
+        #expect(deletion.windowIds == [2])
+        #expect(deletion.title == String(format: L("management.delete_confirm_single"), remaining.localizedDisplayName))
+        #expect(session.zOrderedWindows.map(\.windowId) == [2])
+
+        let newWindow = session.makeImageWindow(
+            image: try #require(remaining.imageView.sourceImage), displayName: "new", windowId: 3
+        )
+        newWindow.setHidden(true)
+        session.addImageWindows([newWindow])
+        model.deleteWindows(windowIds: deletion.windowIds)
+        #expect(session.zOrderedWindows.map(\.windowId) == [3])
+    }
+
     @Test func dragIgnoresStaleOrInvalidRows() {
         session.restoreWindows([state(id: 1), state(id: 2), state(id: 3)], images: images)
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
