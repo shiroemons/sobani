@@ -127,6 +127,49 @@ import Testing
         #expect(manager.registeredBinding(for: first.action) == first)
     }
 
+    @Test @MainActor func failedTeardownCannotDeliverAnOldEventToAReplacementManager() async throws {
+        let recorder = Recorder()
+        var backend = recorder.backend
+        backend.unregister = { ref in
+            recorder.unregistered.append(ref)
+            return OSStatus(eventNotHandledErr)
+        }
+        backend.remove = { _ in
+            recorder.removals += 1
+            return OSStatus(eventNotHandledErr)
+        }
+        var manager: CarbonHotkeyManager? = CarbonHotkeyManager(backend: backend)
+        manager?.registerAll(config: .init(bindings: [first]))
+        let callback = try #require(recorder.callback)
+        let context = try #require(recorder.context)
+        var id = try #require(recorder.ids.first)
+        var event: EventRef?
+        try #require(CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &event) == noErr)
+        let press = try #require(event)
+        defer { ReleaseEvent(press) }
+        let result = SetEventParameter(
+            press, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+            MemoryLayout<EventHotKeyID>.size, &id
+        )
+        try #require(result == noErr)
+        #expect(callback(nil, press, context) == noErr)
+        manager = nil
+        // 配信待ちのイベントがあっても、所有者を手放した時点で登録解除が始まる。
+        try #require(recorder.removals == 1)
+        #expect(recorder.unregistered.count == 1)
+        let replacement = CarbonHotkeyManager(backend: recorder.backend)
+        defer { replacement.teardown() }
+        replacement.registerAll(config: .init(bindings: [second]))
+        let currentContext = try #require(recorder.context)
+        try #require(recorder.ids.last?.id == id.id)
+        #expect(callback(nil, press, context) == noErr)
+        #expect(callback(nil, press, currentContext) == noErr)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(recorder.actions == [.toggleGhostMode])
+    }
+
     @Test @MainActor func callbackValidatesEventAndDeliversMatchingAction() async throws {
         let recorder = Recorder()
         let manager = CarbonHotkeyManager(backend: recorder.backend)
