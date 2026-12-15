@@ -51,7 +51,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var customGhostAlpha: CGFloat?
     private var floatingMenuController: FloatingMenuController?
     private var cropEditorController: CropEditorPanelController?
-    private var windowMoveObserver: NSObjectProtocol?
 
     init(image: NSImage) {
         let aspectRatio = Self.aspectRatio(of: image.size) ?? 1
@@ -126,12 +125,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         ))
     }
 
-    isolated deinit {
-        if let observer = windowMoveObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
-
     func notifyStateDidChange(_ trigger: AppConstants.SnapshotTrigger) {
         guard !isApplyingState else { return }
         NotificationCenter.default.post(
@@ -169,25 +162,19 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func showAdjustmentPanel() {
-        if adjustmentPanelController?.isVisible == true {
-            closeAdjustmentPanel()
-            return
-        }
-        // 前回のオブザーバーが万一残っていれば解除してリークを防ぐ
-        if let observer = windowMoveObserver {
-            NotificationCenter.default.removeObserver(observer)
-            windowMoveObserver = nil
+        if let controller = adjustmentPanelController {
+            let wasVisible = controller.isVisible
+            controller.close()
+            if wasVisible { return }
         }
         let controller = AdjustmentPanelController()
         controller.delegate = self
         controller.onClose = { [weak self] in
-            self?.imageView.scrollRotationHandler = nil
-            if let observer = self?.windowMoveObserver {
-                NotificationCenter.default.removeObserver(observer)
-                self?.windowMoveObserver = nil
-            }
-            self?.imageView.isAdjustmentPanelActive = false
-            self?.adjustmentPanelController = nil
+            guard let self else { return }
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didMoveNotification, object: self.window)
+            self.imageView.scrollRotationHandler = nil
+            self.imageView.isAdjustmentPanelActive = false
+            self.adjustmentPanelController = nil
         }
         controller.show(
             near: window,
@@ -205,18 +192,13 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             let angleDelta = delta * AppConstants.dialScrollSensitivity
             self.applyRotation(self.imageView.rotationAngle + angleDelta)
         }
-        windowMoveObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification, object: window, queue: .main
-        ) { @Sendable [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.adjustmentPanelController?.updatePosition(of: self)
-            }
-        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowDidMove), name: NSWindow.didMoveNotification, object: window
+        )
     }
 
-    private func closeAdjustmentPanel() {
-        adjustmentPanelController?.close()
+    @objc private func windowDidMove(_ notification: Notification) {
+        adjustmentPanelController?.updatePosition(of: self)
     }
 
     /// 開いている調整パネルに現在のサイズと縦横比を反映する（クロップ・画像変更後に古い値が残らないように）。

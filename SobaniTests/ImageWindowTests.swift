@@ -245,9 +245,9 @@ struct ImageWindowTests {
     }
 }
 
-@Suite("ImageWindow Notification Tests")
+@Suite("画像ウィンドウのメニュー")
 @MainActor
-struct ImageWindowNotificationTests {
+struct ImageWindowMenuTests {
     @Test func contextMenuReusesOpacitySliderAndRefreshesItsLanguage() throws {
         let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
         defer { window.dismiss() }
@@ -338,6 +338,11 @@ struct ImageWindowNotificationTests {
         #expect(!add.items.contains { $0.representedObject as? String == name })
     }
 
+}
+
+@Suite("ImageWindow Notification Tests")
+@MainActor
+struct ImageWindowNotificationTests {
     private final class NotificationCapture: @unchecked Sendable {
         private let lock = NSLock()
         private var values: [String] = []
@@ -378,6 +383,39 @@ struct ImageWindowNotificationTests {
         window.applyRotation(405)
         window.applyRotation(-315)
         #expect(capture.triggers == [AppConstants.SnapshotTrigger.rotation.rawValue])
+    }
+
+    @Test func adjustmentPanelFollowsOnlyItsWindowUntilClosed() throws {
+        let window = ImageWindow(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64))
+        defer { window.dismiss() }
+        window.floatingMenuDidSelectAdjust(FloatingMenuController())
+        let panel = try #require(window.adjustmentPanelController)
+        #expect(panel.isVisible)
+        #expect(window.imageView.isAdjustmentPanelActive)
+        window.imageView.scrollRotationHandler?(10)
+        #expect(window.imageView.rotationAngle == 10 * AppConstants.dialScrollSensitivity)
+        window.rotationPanelDidReset(panel)
+        #expect(window.imageView.rotationAngle == 0)
+        let screen = try #require(NSScreen.main)
+        window.window.setFrameOrigin(screen.visibleFrame.origin)
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window.window)
+        #expect(panel.currentPosition == window.imageFrameInScreen.origin)
+        window.adjustmentPanel(panel, didSelectMonitor: screen)
+        #expect(screen.visibleFrame.intersects(window.window.frame))
+        window.showAdjustmentPanel()
+        #expect(!panel.isVisible)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(window.imageView.scrollRotationHandler == nil)
+        #expect(!window.imageView.isAdjustmentPanelActive)
+        let previous = panel.currentPosition
+        window.showAdjustmentPanel()
+        window.window.setFrameOrigin(CGPoint(x: previous.x + 20, y: previous.y))
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window.window)
+        #expect(panel.currentPosition == previous)
+        #expect(window.adjustmentPanelController?.currentPosition == window.imageFrameInScreen.origin)
+        window.setHidden(true)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(!window.imageView.isAdjustmentPanelActive)
     }
 
     @Test func backgroundRemovalBlocksCropEditor() {
