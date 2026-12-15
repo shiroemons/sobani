@@ -31,7 +31,7 @@ final class LaunchAtLoginManager {
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
     init(
         service: LoginItemService = SMAppService.mainApp,
-        openSettings: @escaping () -> Void = { SMAppService.openSystemSettingsLoginItems() }
+        openSettings: @escaping () -> Void = SMAppService.openSystemSettingsLoginItems
     ) {
         self.service = service
         self.openSettings = openSettings
