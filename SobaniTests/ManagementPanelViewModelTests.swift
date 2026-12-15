@@ -323,9 +323,11 @@ import Testing
         let model = ManagementPanelViewModel(appDelegate: delegate)
         model.setPanelVisible(true)
         defer { model.setPanelVisible(false) }
-        checkLayout(RegisteredImagesView(viewModel: model))
-        checkLayout(LayoutPresetsView(viewModel: model))
-        checkLayout(PositionLogView(viewModel: model))
+        for tab in [ManagementPanelViewModel.ManagementTab.registeredImages, .layouts, .logs] {
+            model.selectedTab = tab
+            checkLayout(ManagementPanelView(viewModel: model))
+            #expect(model.activeTab == tab)
+        }
         #expect(model.selectedRegisteredImageName == nil)
         #expect(model.selectedWindowIds.isEmpty)
         #expect(delegate.zOrderedWindows.isEmpty)
