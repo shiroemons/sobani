@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import ImageIO
 import Testing
@@ -55,6 +56,26 @@ import Testing
 }
 
 extension ImageManagerTests {
+
+    @Test func nestedBatchesNotifyOnceAndResumeImmediateNotifications() throws {
+        let first = try createTestImageFile(named: "a.png")
+        let second = try createTestImageFile(named: "b.png")
+        var changes: [Set<String>] = []
+        let subscription = imageManager.changedImageNames.sink { changes.append($0) }
+        defer { subscription.cancel() }
+
+        imageManager.batchingChanges {
+            imageManager.registerImage(from: first)
+            imageManager.batchingChanges {
+                imageManager.registerImage(from: second)
+            }
+            #expect(changes.isEmpty)
+            #expect(imageManager.removeRegisteredImage(named: "a.png"))
+        }
+        #expect(changes == [["a.png", "b.png"]])
+        #expect(imageManager.removeRegisteredImage(named: "b.png"))
+        #expect(changes == [["a.png", "b.png"], ["b.png"]])
+    }
 
     @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 8])
     func squareImageAppliesOrientationBeforeEditing(_ orientation: Int) throws {

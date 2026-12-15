@@ -405,7 +405,10 @@ extension ImageManager {
     }
 
     func batchingChanges(_ body: () -> Void) {
-        guard pendingChanges == nil else { return body() }
+        if pendingChanges != nil {
+            body()
+            return
+        }
         pendingChanges = []
         body()
         let names = pendingChanges ?? []
