@@ -682,6 +682,9 @@ extension StatusBarMenuTests {
         first.setHidden(true)
         actions.delegate?.menuNeedsUpdate?(actions)
         #expect(actions.items.first { $0.action == move }?.isEnabled == false)
+        delegate.zOrderedWindows = []
+        delegate.updateImageWindowsSubmenu(list)
+        #expect(list.items.isEmpty)
     }
 
     @Test func bulkResetOnlyChangesWindowsOutsideTolerance() {

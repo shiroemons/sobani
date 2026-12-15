@@ -251,14 +251,19 @@ extension AppDelegate {
     func updateImageWindowsSubmenu(_ submenu: NSMenu) {
         submenu.removeAllItems()
         submenu.autoenablesItems = false
+        guard !zOrderedWindows.isEmpty else { return }
 
         let font = NSFont.menuFont(ofSize: 0)
+        let fontAttributes: [NSAttributedString.Key: Any] = [.font: font]
+        var maxLeftWidth: CGFloat = 0
 
         typealias WindowInfo = (
             imageWindow: ImageWindow,
             info: (leftText: String, rightText: String)
         )
-        let windowInfoList: [WindowInfo] = zOrderedWindows.enumerated().map { index, imageWindow in
+        var windowInfoList: [WindowInfo] = []
+        windowInfoList.reserveCapacity(zOrderedWindows.count)
+        for (index, imageWindow) in zOrderedWindows.enumerated() {
             let screen = imageWindow.window.screen
                 ?? NSScreen.screen(containing: imageWindow.window.frame)
             let rawName = screen?.localizedName ?? ""
@@ -271,31 +276,22 @@ extension AppDelegate {
                 ),
                 screenName: rawName.isEmpty ? L("image.unknown") : rawName
             )
-            return (imageWindow, info)
-        }
-
-        let maxLeftWidth: CGFloat = windowInfoList.reduce(0) { maxWidth, pair in
-            // swiftlint:disable:next legacy_objc_type
-            let width = (pair.info.leftText as NSString).size(withAttributes: [.font: font]).width
-            return max(maxWidth, width)
+            maxLeftWidth = max(maxLeftWidth, info.leftText.size(withAttributes: fontAttributes).width)
+            windowInfoList.append((imageWindow, info))
         }
         let tabPosition = maxLeftWidth + AppConstants.menuTabPadding
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.tabStops = [NSTextTab(textAlignment: .left, location: tabPosition)]
+        let titleAttributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraphStyle]
 
         let ghostIcon = menuIcon(AppConstants.ghostModeSymbol)
         let hiddenIcon = menuIcon(AppConstants.hiddenWindowSymbol)
         for (imageWindow, info) in windowInfoList {
             let fullText = "\(info.leftText)\t\(info.rightText)"
 
-            let attributedTitle = NSAttributedString(
-                string: fullText,
-                attributes: [.font: font, .paragraphStyle: paragraphStyle]
-            )
-
             let item = NSMenuItem(title: info.leftText, action: nil, keyEquivalent: "")
-            item.attributedTitle = attributedTitle
+            item.attributedTitle = NSAttributedString(string: fullText, attributes: titleAttributes)
             if imageWindow.isHidden {
                 item.image = hiddenIcon
             } else if imageWindow.isGhostMode {
