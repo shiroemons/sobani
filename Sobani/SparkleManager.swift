@@ -6,9 +6,19 @@ import Sparkle
 // MARK: - Sparkle Update Manager
 
 @MainActor
+protocol UpdateApplicationActivating {
+    @discardableResult func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool
+    func activate()
+}
+
+extension NSApplication: UpdateApplicationActivating {}
+
+@MainActor
 final class SparkleManager: NSObject, SPUUpdaterDelegate {
     static let shared = SparkleManager()
     private let logger = Logger(category: "SparkleManager")
+    private let defaults: UserDefaults
+    private let application: any UpdateApplicationActivating
 
     /// Sparkle がアップデートのインストールを開始したかどうか。
     /// `AppDelegate.applicationShouldTerminate` で終了を許可するために使用。
@@ -24,8 +34,17 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
         delegate: self
     )
 
-    override init() {
+    init(
+        updater: SPUUpdater? = nil,
+        defaults: UserDefaults = .standard,
+        application: any UpdateApplicationActivating = NSApplication.shared
+    ) {
+        self.defaults = defaults
+        self.application = application
         super.init()
+        if let updater {
+            self.updater = updater
+        }
     }
 
     /// Sparkle のアップデーターを開始する。
@@ -33,10 +52,10 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
     func startUpdater() {
         // 起動時に必ず更新チェックを実行するため、
         // 前回チェック時刻をリセット
-        UserDefaults.standard.removeObject(forKey: Self.sparkleLastCheckTimeKey)
+        defaults.removeObject(forKey: Self.sparkleLastCheckTimeKey)
         // ダイアログなしの自動インストールを無効化
         // （UserDefaultsに保存された値がInfo.plistの設定を上書きするため）
-        UserDefaults.standard.removeObject(forKey: Self.sparkleAutomaticallyUpdateKey)
+        defaults.removeObject(forKey: Self.sparkleAutomaticallyUpdateKey)
         do {
             try updater.start()
             logger.info("Sparkle アップデーターを開始しました")
@@ -82,12 +101,12 @@ final class SparkleManager: NSObject, SPUUpdaterDelegate {
     // MARK: - Private Helpers
 
     private func bringAppToForeground() {
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        application.setActivationPolicy(.regular)
+        application.activate()
     }
 
     private func restoreBackgroundPolicy() {
-        NSApp.setActivationPolicy(.accessory)
+        application.setActivationPolicy(.accessory)
     }
 
     // MARK: - SPUUpdaterDelegate

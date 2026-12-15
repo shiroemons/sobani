@@ -176,6 +176,18 @@ import Testing
 
     // MARK: - Persistence
 
+    @Test func pendingTargetsRespectVisibilityAndMatchReconnectedScreenByFrame() {
+        let screens = Self.singleScreen
+        manager.addPending(windowId: 1, originalState: makeState(originX: 1919), displayID: 0)
+        manager.addPending(windowId: 2, originalState: makeState(windowId: 2), displayID: 42, preSleepScreenFrame: screens[0].frame)
+        manager.addPending(windowId: 3, originalState: makeState(windowId: 3), displayID: 0)
+        let matches = manager.restorableEntries(screens: screens)
+        #expect(matches.map { $0.entry.windowId } == [2, 3])
+        #expect(matches.map { $0.screen.displayID } == [1, 1])
+        manager.removePending(windowIds: [2, 3])
+        #expect(manager.pendingRestorations.map(\.windowId) == [1])
+    }
+
     @Test func expiredWhileClosedDoesNotQueueMissingDisplayAgain() {
         let start = Date()
         manager.currentDate = { start }
@@ -230,6 +242,26 @@ import Testing
         }
         manager.savePending()
         ioManager.loadPending(matching: [makeState(windowId: 1, originX: 999), makeState(windowId: 2)])
+        #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
+    }
+
+    @Test func onlyExpiredUnambiguousWindowsUseFallbackAtLaunch() throws {
+        let start = Date()
+        let first = makeState(windowId: 1, originX: 2300)
+        let second = makeState(windowId: 2, originX: 2400)
+        let duplicate = makeState(windowId: 3, originX: 2500)
+        manager.currentDate = { start }
+        manager.addPending(windowId: 1, originalState: first, displayID: 42)
+        manager.addPending(windowId: 3, originalState: duplicate, displayID: 42)
+        manager.currentDate = { start.addingTimeInterval(100) }
+        manager.addPending(windowId: 2, originalState: second, displayID: 42)
+        let fallback = makeState(windowId: 1, originX: 350)
+        manager.recordFallbackOrigins([fallback, makeState(windowId: 2), makeState(windowId: 3)])
+        try #require(manager.savePending())
+
+        ioManager.currentDate = { start.addingTimeInterval(301) }
+        let states = ioManager.loadPending(matching: [second, duplicate, first, duplicate], screens: Self.singleScreen)
+        #expect(states == [second, duplicate, fallback, duplicate])
         #expect(ioManager.pendingRestorations.map(\.windowId) == [2])
     }
 
@@ -313,12 +345,219 @@ import Testing
         #expect(loader.pendingRestorations[0].originalState.originX == 999)
     }
 
-    /// 空キューの保存で空ファイルが生成されることを検証
-    @Test func saveEmptyQueueProducesEmptyFile() {
-        ioManager.savePending()
-        let loader = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
-        loader.loadPending()
-        #expect(loader.pendingRestorations.isEmpty)
+}
+
+extension WindowSessionTests {
+    @Test func duplicatePendingEntriesRestoreTheFirstPositionOnly() throws {
+        let screen = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1200, height: 900), displayID: 1, isMain: true)
+        session.restoreWindows([state()], screens: [screen], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let manager = session.screenRestorationManager
+        let file = try #require(manager.pendingFileURL)
+        let entries = [250, 500].map { x in
+            PendingRestoration(windowId: 1, originalState: state(x: CGFloat(x)), displayID: 1, createdAt: Date())
+        }
+        try JSONEncoder().encode(entries).write(to: file, options: .atomic)
+        manager.loadPending()
+        session.attemptPendingRestorations(screens: [screen])
+        #expect(window.imageFrameInScreen.origin == entries[0].originalState.frame.origin)
+        #expect(!manager.hasPending)
+    }
+
+    @Test func unnamedScreensKeepSeparateFramesAcrossWake() throws {
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let left = ScreenInfo(frame: frame, displayID: nil, isMain: true)
+        let right = ScreenInfo(frame: frame.offsetBy(dx: 1200, dy: 0), displayID: nil, isMain: false)
+        let states = [state(), state(id: 2, x: 1300)]
+        session.restoreWindows(states, screens: [left, right], images: images)
+        let first = try #require(session.imageWindow(forWindowId: 1))
+        let second = try #require(session.imageWindow(forWindowId: 2))
+        session.prepareForSleep(screens: [left, right])
+        #expect(session.wakeContext.capturedDisplayIDs == [AppConstants.unknownDisplayID])
+        second.setImageOrigin(CGPoint(x: 250, y: 100))
+        session.handleDidWake()
+        session.attemptWakeRestoration(screens: [right, left])
+        #expect(first.imageFrameInScreen.origin == states[0].frame.origin)
+        #expect(second.imageFrameInScreen.origin == states[1].frame.origin)
+    }
+
+    @Test func wakeRestoresByAnchorWhenTheDisplayNumberIsMissing() throws {
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let before = ScreenInfo(frame: frame, displayID: 1, isMain: true, displayUUID: "main")
+        let shifted = ScreenInfo(frame: frame.offsetBy(dx: 1200, dy: 0), displayID: 2, isMain: true, displayUUID: "main")
+        session.restoreWindows([state()], screens: [before], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let origin = window.imageFrameInScreen.origin
+        session.prepareForSleep(screens: [before])
+        session.wakeContext.displayIDs.removeAll()
+        session.handleDidWake()
+        session.attemptWakeRestoration(screens: [shifted])
+        #expect(window.imageFrameInScreen.origin == CGPoint(x: origin.x + 1200, y: origin.y))
+        #expect(!session.screenRestorationManager.hasPending)
+    }
+
+    @Test func wakeCompletionFinishesExpiredLaunchRestoration() throws {
+        let screen = ScreenInfo(
+            frame: NSRect(x: 0, y: 0, width: 1200, height: 900),
+            displayID: 1, isMain: true, displayUUID: "main"
+        )
+        var tracked = state()
+        tracked.displayAnchor = DisplayAnchor(screen: screen)
+        session.restoreWindows([tracked, state(id: 2, x: 250)], screens: [screen], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let timer = try #require(session.launchRestoreTimer)
+        session.prepareForSleep(screens: [screen])
+        session.processScreenChange(screens: [screen])
+        window.setImageOrigin(CGPoint(x: 400, y: 100))
+        timer.fire()
+        try #require(!timer.isValid)
+        try #require(session.launchContext.isActive)
+        try #require(session.wakeContext.states[2] != nil)
+
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            session.attemptWakeRestoration(screens: [screen])
+        }
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.launchContext.isActive)
+        #expect(session.launchRestoreTimer == nil)
+        #expect(window.imageFrameInScreen.origin == tracked.frame.origin)
+        #expect(session.screenSnapshot.states[1]?.frame.origin == tracked.frame.origin)
+    }
+
+    @Test func removingLastSleepingWindowFinishesExpiredLaunchRestoration() throws {
+        let screens = ScreenInfo.current()
+        let screen = try #require(screens.first { $0.displayUUID != nil })
+        let tracked = state().withPosition(
+            originX: screen.frame.minX + 100, originY: screen.frame.minY + 100, displayAnchor: DisplayAnchor(screen: screen)
+        )
+        let manual = state(id: 2).withPosition(
+            originX: tracked.originX + 150, originY: tracked.originY, displayAnchor: nil
+        )
+        session.restoreWindows([tracked, manual], screens: screens, images: images)
+        let movedWindow = try #require(session.imageWindow(forWindowId: 2))
+        let timer = try #require(session.launchRestoreTimer)
+        session.startWindowMonitoring()
+        session.prepareForSleep(screens: screens)
+        timer.fire()
+        try #require(!timer.isValid)
+        try #require(session.launchContext.isActive)
+        try #require(session.wakeContext.states[2] != nil)
+
+        let newOrigin = CGPoint(x: manual.originX + 150, y: manual.originY)
+        movedWindow.setPositionAndSize(origin: newOrigin, size: movedWindow.imageFrameInScreen.size)
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.launchContext.isActive)
+        #expect(session.launchRestoreTimer == nil)
+        #expect(movedWindow.imageFrameInScreen.origin == newOrigin)
+        #expect(session.screenSnapshot.states[2]?.frame.origin == newOrigin)
+    }
+
+    @Test func snapshotUpdateDuringWakeKeepsLastStableSnapshot() throws {
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        session.startWindowMonitoring()
+        session.updateScreenSnapshot()
+        let stable = try #require(session.screenSnapshot.states[1])
+        session.handleWillSleep()
+        session.handleDidWake()
+        window.toggleFlip()
+        try #require(session.snapshotDebouncer.isPending)
+        try #require(!session.pendingSnapshotTriggers.isEmpty)
+
+        session.snapshotDebouncer.flush()
+
+        #expect(session.wakeContext.isRestoring)
+        #expect(session.pendingSnapshotTriggers.isEmpty)
+        #expect(session.screenSnapshot.states[1] == stable)
+
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            session.screenChangeDebouncer.flush()
+        }
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(session.screenSnapshot.states[1]?.isFlippedHorizontally == true)
+    }
+}
+
+extension ScreenRestorationManagerTests {
+    @Test func unavailablePendingDirectoryPreservesSuppliedStates() throws {
+        let file = tempDirectory.appendingPathComponent("occupied")
+        try Data().write(to: file)
+        let unavailable = ScreenRestorationManager(baseDirectory: file)
+        #expect(unavailable.loadPending().isEmpty)
+        let states = [makeState()]
+        #expect(unavailable.loadPending(matching: states) == states)
+        #expect(!unavailable.savePending())
+    }
+
+    @Test func duplicateFallbackPositionsKeepTheFirstOrigin() throws {
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 250), makeState(originX: 500)])
+        let pending = try #require(manager.pendingRestorations.first)
+        #expect(pending.fallbackOrigin == CGPoint(x: 250, y: 200))
+    }
+
+    @Test func expiredLegacyEntriesWithoutFallbackUseTheVisibleAreaOnce() throws {
+        let file = try #require(manager.pendingFileURL)
+        let state = makeState(originX: 3200)
+        let entry = PendingRestoration(windowId: 1, originalState: state, displayID: 42, createdAt: .distantPast)
+        try JSONEncoder().encode([entry, entry]).write(to: file, options: .atomic)
+        let result = manager.loadPending(matching: [state], screens: Self.singleScreen)
+        try #require(result.count == 1)
+        #expect(Self.singleScreen[0].frame.contains(result[0].frame))
+        #expect(!manager.hasPending)
+    }
+
+    /// 空キューの保存で既存の保留情報が空配列に置き換わることを検証
+    @Test func saveEmptyQueueProducesEmptyFile() throws {
+        let url = try #require(ioManager.pendingFileURL)
+        ioManager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        try #require(ioManager.savePending())
+        ioManager.clearAllPending()
+        try #require(ioManager.savePending())
+        let entries = try JSONDecoder().decode([PendingRestoration].self, from: Data(contentsOf: url))
+        #expect(entries.isEmpty)
+    }
+
+    @Test func failedPendingWriteCanBeRetriedWithFallbackOrigin() throws {
+        let url = try #require(manager.pendingFileURL)
+        manager.addPending(windowId: 1, originalState: makeState(), displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        #expect(!manager.savePending())
+        try FileManager.default.removeItem(at: url)
+        #expect(manager.savePending())
+        #expect(manager.savePending())
+        ioManager.loadPending()
+        #expect(ioManager.pendingRestorations.first?.fallbackOrigin == CGPoint(x: 350, y: 200))
+    }
+
+    @Test(arguments: [299.0, 301.0])
+    func quittingWithoutSavingUsesInitialFallbackAndExcludesSleep(awakeSeconds: TimeInterval) throws {
+        let start = Date()
+        manager.currentDate = { start }
+        var original = makeState(originX: 2500)
+        original.displayAnchor = DisplayAnchor(displayUUID: "external", screenFrame: Self.singleScreen[0].frame)
+        manager.addPending(windowId: 1, originalState: original, displayID: 42)
+        manager.recordFallbackOrigins([makeState(originX: 350)])
+        try #require(manager.savePending())
+        ioManager.currentDate = { start }
+        let initial = ioManager.loadPending(matching: [original], screens: Self.singleScreen)
+        ioManager.clearAllPending()
+        try #require(ioManager.savePending())
+        ioManager.suspendExpiry()
+        ioManager.currentDate = { start.addingTimeInterval(600) }
+        ioManager.resumeExpiry()
+        let quit = start.addingTimeInterval(600 + awakeSeconds)
+        ioManager.currentDate = { quit }
+        try #require(ioManager.savePending(restoringInitial: true))
+
+        manager.currentDate = { quit }
+        let restored = manager.loadPending(matching: initial, screens: Self.singleScreen)
+        #expect(restored == (awakeSeconds > 300 ? [makeState(originX: 350)] : [original]))
+        #expect(manager.hasPending == (awakeSeconds <= 300))
     }
 
     /// displayIDが保存・読み込みで保持されることを検証
@@ -376,14 +615,25 @@ import Testing
         // 古いフォーマット（screenFrame フィールドなし）のJSONを読み込めることを確認。
         // 旧フォーマットにある adjustedOriginX / adjustedOriginY は現在使わないため無視される
         let createdAt = Date().timeIntervalSinceReferenceDate
-        // swiftlint:disable:next line_length
-        let oldFormatJSON = "[{\"windowId\":1,\"originalState\":{\"imageName\":\"テスト\",\"originX\":100,\"originY\":200,\"width\":300,\"height\":400,\"isFlippedHorizontally\":false,\"windowId\":1},\"displayID\":42,\"adjustedOriginX\":50,\"adjustedOriginY\":60,\"createdAt\":\(createdAt)}]"
+        let oldFormatJSON = """
+        [{
+          "windowId": 1,
+          "originalState": {
+            "imageName": "テスト", "originX": 100, "originY": 200,
+            "width": 300, "height": 400, "isFlippedHorizontally": false, "windowId": 1
+          },
+          "displayID": 42, "adjustedOriginX": 50, "adjustedOriginY": 60, "createdAt": \(createdAt)
+        }]
+        """
         let url = try #require(ioManager.pendingFileURL)
         try Data(oldFormatJSON.utf8).write(to: url, options: .atomic)
         let loader = ScreenRestorationManager(timeout: 300, baseDirectory: tempDirectory)
         loader.loadPending()
-        #expect(loader.pendingRestorations.count == 1)
-        #expect(loader.pendingRestorations[0].preSleepScreenFrame == nil)
+        try #require(loader.pendingRestorations.count == 1)
+        let restored = try #require(loader.pendingRestorations.first)
+        #expect(restored.preSleepScreenFrame == nil)
+        #expect(restored.originalState.originX == 100)
+        #expect(restored.originalState.originY == 200)
     }
 
     /// suspendExpiry中はスリープ経過でpurgeExpiredが誤破棄しないことを検証

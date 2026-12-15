@@ -4,6 +4,25 @@ import Testing
 
 /// WakeRestorationContextの初期化・クリア・変更操作を検証するテスト
 @Suite @MainActor struct WakeRestorationContextTests {
+    @Test func retriesSuccessfulRestorationOnlyUntilThreshold() {
+        var context = WakeRestorationContext()
+        for _ in 0..<AppConstants.wakeRetryCountThreshold {
+            let step = context.recordAttempt(restoredAll: true)
+            #expect(step == .retry)
+        }
+        let step = context.recordAttempt(restoredAll: true)
+        #expect(step == .finish)
+    }
+
+    @Test func missingWindowsAreQueuedAtRetryLimit() {
+        var context = WakeRestorationContext()
+        for _ in 1..<AppConstants.wakeRetryMaxAttempts {
+            let step = context.recordAttempt(restoredAll: false)
+            #expect(step == .retry)
+        }
+        let step = context.recordAttempt(restoredAll: false)
+        #expect(step == .queueMissing)
+    }
 
     /// 初期化時にすべてのプロパティが空/デフォルト値であることを検証
     @Test func initialization_AllPropertiesEmpty() {

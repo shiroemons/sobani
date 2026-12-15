@@ -98,14 +98,18 @@ final class ScreenRestorationManager {
         windowId: Int, originalState: WindowState, displayID: CGDirectDisplayID,
         preSleepScreenFrame: NSRect? = nil
     ) {
-        let existing = pendingRestorations.first { $0.windowId == windowId }
-        removePending(windowId: windowId)
+        var createdAt: Date?
+        pendingRestorations.removeAll { entry in
+            guard entry.windowId == windowId else { return false }
+            createdAt = createdAt ?? entry.createdAt
+            return true
+        }
         // 非有限値が 1 つでもあると JSON エンコードが失敗し、キュー全体が保存されなくなるため補正しておく
         let entry = PendingRestoration(
             windowId: windowId,
             originalState: originalState.sanitizedForPersistence(),
             displayID: displayID,
-            createdAt: existing?.createdAt ?? currentDate(),
+            createdAt: createdAt ?? currentDate(),
             preSleepScreenFrame: preSleepScreenFrame
         )
         pendingRestorations.append(entry)
@@ -117,6 +121,10 @@ final class ScreenRestorationManager {
 
     func removePending(windowId: Int) {
         pendingRestorations.removeAll { $0.windowId == windowId }
+    }
+
+    func removePending(windowIds: Set<Int>) {
+        pendingRestorations.removeAll { windowIds.contains($0.windowId) }
     }
 
     func clearAllPending() {
@@ -145,49 +153,51 @@ final class ScreenRestorationManager {
         for index in pendingRestorations.indices where pendingRestorations[index].createdAt <= suspendedAt {
             pendingRestorations[index].createdAt += suspendedDuration
         }
+        // 「保存せずに終了」で戻す起動時の保留期限にもスリープ時間を含めない。
+        for index in initialPending.indices {
+            initialPending[index].createdAt += suspendedDuration
+        }
     }
 
     /// 期限切れを除去したうえで、指定のスクリーン構成で元の位置へ復元できるエントリを返す。
-    func restorableEntries(screens: [ScreenInfo]) -> [PendingRestoration] {
+    func restorableEntries(screens: [ScreenInfo]) -> [(entry: PendingRestoration, screen: ScreenInfo)] {
         purgeExpired()
-        return pendingRestorations.filter { entry in
-            // アンカー（再起動をまたいで不変な UUID）があれば最優先で判定する
-            if let uuid = entry.originalState.displayAnchor?.displayUUID {
-                return screens.contains { $0.displayUUID == uuid }
+        return pendingRestorations.compactMap { entry in
+            let state = entry.originalState
+            // アンカーがあるときは、同じ位置に接続された別のモニターでは復元しない。
+            if let uuid = state.displayAnchor?.displayUUID {
+                return screens.first { $0.displayUUID == uuid }.map { (entry, $0) }
             }
-            if entry.displayID != AppConstants.unknownDisplayID {
-                let matchByID = screens.contains { $0.displayID == entry.displayID }
-                if matchByID { return true }
-                if let savedFrame = entry.preSleepScreenFrame {
-                    let tol = AppConstants.screenMatchTolerance
-                    return screens.contains {
-                        ScreenRestorationUtils.isFrameMatch($0.frame, savedFrame, tolerance: tol)
-                    }
-                }
-                return false
-            } else {
-                return entry.originalState.isPositionVisible(on: screens)
-            }
+            let search = ScreenRestorationUtils.PendingScreenSearch(
+                displayID: entry.displayID, savedScreenFrame: entry.preSleepScreenFrame,
+                originalRect: state.displayFrame, unknownDisplayID: AppConstants.unknownDisplayID
+            )
+            return ScreenRestorationUtils.findTargetScreenForPending(
+                search, availableScreens: screens, tolerance: AppConstants.screenMatchTolerance
+            ).map { (entry, $0) }
         }
     }
 
-    func savePending(restoringInitial: Bool = false) {
-        if restoringInitial { pendingRestorations = initialPending }
-        purgeExpired()
-        guard savedPending != pendingRestorations, let url = pendingFileURL else { return }
-        if JSONPersistence.save(
-            pendingRestorations, to: url, logger: logger,
+    @discardableResult
+    func savePending(restoringInitial: Bool = false) -> Bool {
+        // 起動時の本体は退避前の位置を持つ。期限切れでも次回の loadPending が退避先を必要とする。
+        if !restoringInitial { purgeExpired() }
+        let entries = restoringInitial ? initialPending : pendingRestorations
+        guard savedPending != entries else { return true }
+        guard let url = pendingFileURL, JSONPersistence.save(
+            entries, to: url, logger: logger,
             errorMessage: "Failed to save pending restorations"
-        ) {
-            savedPending = pendingRestorations
-        }
+        ) else { return false }
+        savedPending = entries
+        return true
     }
 
     func recordFallbackOrigins(_ current: [WindowState]) {
+        guard !pendingRestorations.isEmpty else { return }
+        let origins = Dictionary(current.lazy.map { ($0.windowId, $0.frame.origin) }, uniquingKeysWith: { first, _ in first })
         for index in pendingRestorations.indices {
             let id = pendingRestorations[index].windowId
-            if let origin = current.first(where: { $0.windowId == id })?.frame.origin,
-               origin.x.isFinite, origin.y.isFinite {
+            if let origin = origins[id], origin.x.isFinite, origin.y.isFinite {
                 pendingRestorations[index].fallbackOrigin = origin
             }
         }
@@ -205,11 +215,12 @@ final class ScreenRestorationManager {
         ) else { return states ?? [] }
         pendingRestorations = loaded
         savedPending = loaded
-        if let states {
+        if let states, !loaded.isEmpty {
             // 配置と退避情報は別ファイル。保存の途中で終了した場合は、新しい配置を優先する。
-            let byID = Dictionary(grouping: states, by: \.windowId)
+            let byID = Dictionary(grouping: states.indices, by: { states[$0].windowId })
             pendingRestorations.removeAll { entry in
-                guard let matches = byID[entry.windowId], matches.count == 1, let state = matches.first else { return true }
+                guard let matches = byID[entry.windowId], matches.count == 1, let index = matches.first else { return true }
+                let state = states[index]
                 return state.hasDifferentOrigin(from: entry.originalState)
                     || state.displayAnchor != entry.originalState.displayAnchor
             }
@@ -217,9 +228,13 @@ final class ScreenRestorationManager {
         let matched = pendingRestorations
         purgeExpired()
         initialPending = pendingRestorations
-        return (states ?? []).map { state in
-            guard let expired = matched.first(where: { $0.windowId == state.windowId }),
-                  !isPending(windowId: state.windowId) else { return state }
+        guard let states, matched.count != pendingRestorations.count else { return states ?? [] }
+        // 同じ ID が重複した旧データでは有効な保留を優先する。
+        var expiredIndices = Dictionary(matched.indices.lazy.map { (matched[$0].windowId, $0) }, uniquingKeysWith: { first, _ in first })
+        for entry in pendingRestorations { expiredIndices.removeValue(forKey: entry.windowId) }
+        return states.map { state in
+            guard let index = expiredIndices[state.windowId] else { return state }
+            let expired = matched[index]
             // 旧形式は退避先がないため、元の座標が画面外なら現在のメイン画面へ移す。
             let origin = expired.fallbackOrigin ?? state.frame.origin
             return state.withPosition(originX: origin.x, originY: origin.y, displayAnchor: nil)

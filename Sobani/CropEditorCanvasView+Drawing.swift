@@ -204,21 +204,4 @@ extension CropEditorCanvasView {
             context.fillEllipse(in: handleRect)
         }
     }
-
-    /// ヒット範囲内で最も近い角丸ハンドルとその距離を返す
-    func hitTestCornerRadiusHandle(
-        point: NSPoint, cropFrame: NSRect
-    ) -> (corner: CropGeometry.Corner, distance: CGFloat)? {
-        let tolerance = AppConstants.cornerRadiusHandleHitTolerance
-        return CropGeometry.Corner.allCases
-            .map { corner -> (corner: CropGeometry.Corner, distance: CGFloat) in
-                let pos = CropGeometry.cornerRadiusHandlePosition(
-                    corner: corner, cropFrame: cropFrame,
-                    normalizedRadius: cornerRadii.radius(for: corner)
-                )
-                return (corner, hypot(point.x - pos.x, point.y - pos.y))
-            }
-            .filter { $0.distance <= tolerance }
-            .min { $0.distance < $1.distance }
-    }
 }

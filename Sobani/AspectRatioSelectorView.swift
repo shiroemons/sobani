@@ -32,6 +32,8 @@ final class AspectRatioSelectorView: NSView {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        // アーカイブに含まれる古いボタンと再構築したボタンが重ならないようにする。
+        subviews = []
         setupSubviews()
     }
 

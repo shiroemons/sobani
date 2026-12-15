@@ -89,7 +89,6 @@ import os.log
     @Test func appConstants_FallbackValues() {
         #expect(AppConstants.fallbackScreenSize.width > 0)
         #expect(AppConstants.fallbackScreenSize.height > 0)
-        #expect(AppConstants.fallbackScreenHeight > 0)
     }
 
     /// 浮動小数点許容誤差・UI定数の正値を検証
@@ -152,6 +151,31 @@ import os.log
         #expect(result?.path == tempDir.path)
     }
 
+    @Test("保存ディレクトリと同名のファイルを保護し、利用可能な保存先だけを有効にする", arguments: [true, false])
+    func unavailableStoragePreservesExistingFiles(blockRoot: Bool) throws {
+        let base = makeTempDirectory()
+        let files = FileManager.default
+        defer { try? files.removeItem(at: base) }
+        if !blockRoot { try files.createDirectory(at: base, withIntermediateDirectories: true) }
+        let occupied = blockRoot ? [base] : ["images", "layouts"].map { base.appendingPathComponent($0) }
+        let marker = Data("preserve".utf8)
+        for url in occupied { try marker.write(to: url) }
+
+        let windows = WindowStateManager(baseDirectory: base)
+        #expect(windows.loadStates().isEmpty)
+        #expect(windows.isSaveBlocked == blockRoot)
+        #expect(windows.saveStates([]) == !blockRoot)
+        let queue = ScreenRestorationManager(baseDirectory: base)
+        #expect(queue.savePending() == !blockRoot)
+        let images = ImageManager(baseDirectory: base)
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(try images.registerPNGData(createTestPNGData(), name: "sample") == nil)
+        let presets = LayoutPresetManager(baseDirectory: base)
+        #expect(presets.layoutsDirectoryURL == nil)
+        #expect(!presets.savePreset(name: "sample", states: []))
+        for url in occupied { #expect(try Data(contentsOf: url) == marker) }
+    }
+
     /// nil baseDirectoryでデフォルトパスが使用されることを検証
     @Test func appSupportDirectory_NilBaseDirectoryUsesDefault() {
         let result = AppSupportDirectory.url(baseDirectory: nil, logger: logger)
@@ -205,6 +229,15 @@ import os.log
 
     // MARK: - SFSymbolUtils テスト
 
+    @Test func symbolConfigurationFailurePreservesTheOriginalIcon() {
+        final class UnsupportedIcon: NSImage {
+            override func withSymbolConfiguration(_ configuration: NSImage.SymbolConfiguration) -> NSImage? { nil }
+        }
+        let image = UnsupportedIcon(size: CGSize(width: 16, height: 16))
+        let icon = SFSymbolUtils.configuredIcon(image, pointSize: 20, weight: .medium, color: .red)
+        #expect(icon === image)
+    }
+
     /// 有効なSF Symbol名でnon-nilが返されることを検証
     @Test func sfSymbolUtils_ValidSymbolReturnsImage() {
         let image = SFSymbolUtils.icon("photo")
@@ -241,68 +274,45 @@ import os.log
     }
 
     /// 未設定時にデフォルト値が返されることを検証
-    @Test func ghostModeSettings_DefaultValue() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test func ghostModeSettings_DefaultValue() throws {
+        try withGhostModeDefaults { defaults in
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == AppConstants.ghostModeAlphaDefault)
         }
-
-        UserDefaults.standard.removeObject(forKey: key)
-        let alpha = GhostModeSettings.globalAlpha
-        #expect(
-            abs(alpha - AppConstants.ghostModeAlphaDefault) < AppConstants.floatingPointTolerance
-        )
     }
 
-    /// 範囲外の値がクランプされることを検証
-    @Test func ghostModeSettings_ClampsOutOfRange() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test(arguments: [(0.0, AppConstants.ghostModeAlphaMin), (1.0, AppConstants.ghostModeAlphaMax)])
+    func ghostModeSettings_ClampsOutOfRange(input: CGFloat, expected: CGFloat) throws {
+        try withGhostModeDefaults { defaults in
+            defaults.set(Double(input), forKey: AppConstants.ghostModeAlphaKey)
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == expected)
+
+            GhostModeSettings.saveAlpha(input, to: defaults)
+            #expect(defaults.double(forKey: AppConstants.ghostModeAlphaKey) == Double(expected))
         }
-
-        GhostModeSettings.globalAlpha = 0.0
-        #expect(
-            abs(GhostModeSettings.globalAlpha - AppConstants.ghostModeAlphaMin)
-                < AppConstants.floatingPointTolerance
-        )
-
-        GhostModeSettings.globalAlpha = 1.0
-        #expect(
-            abs(GhostModeSettings.globalAlpha - AppConstants.ghostModeAlphaMax)
-                < AppConstants.floatingPointTolerance
-        )
     }
 
     /// UserDefaultsへの保存・読み出しラウンドトリップを検証
-    @Test func ghostModeSettings_RoundTrip() {
-        let key = AppConstants.ghostModeAlphaKey
-        let hadValue = UserDefaults.standard.object(forKey: key) != nil
-        let saved = UserDefaults.standard.double(forKey: key)
-        defer {
-            if hadValue {
-                UserDefaults.standard.set(saved, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+    @Test func ghostModeSettings_RoundTrip() throws {
+        try withGhostModeDefaults { defaults in
+            GhostModeSettings.saveAlpha(0.5, to: defaults)
+            #expect(GhostModeSettings.loadAlpha(from: defaults) == 0.5)
         }
+    }
 
-        let testValue: CGFloat = 0.5
-        GhostModeSettings.globalAlpha = testValue
-        let readBack = GhostModeSettings.globalAlpha
-        #expect(abs(readBack - testValue) < AppConstants.floatingPointTolerance)
+    @Test func ghostModeSettings_NonFiniteWritePreservesSavedValue() throws {
+        try withGhostModeDefaults { defaults in
+            GhostModeSettings.saveAlpha(0.5, to: defaults)
+            GhostModeSettings.saveAlpha(.nan, to: defaults)
+            GhostModeSettings.saveAlpha(.infinity, to: defaults)
+            #expect(defaults.double(forKey: AppConstants.ghostModeAlphaKey) == 0.5)
+        }
+    }
+
+    private func withGhostModeDefaults(_ body: (UserDefaults) -> Void) throws {
+        let suiteName = "GhostModeSettingsTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        body(defaults)
     }
 
     // MARK: - FormatUtils テスト
@@ -370,6 +380,7 @@ import os.log
         #expect(FormatUtils.integerString(10.5) == "11")
         #expect(FormatUtils.integerString(-10.5) == "-11")
         #expect(FormatUtils.integerString(99.9, rule: .towardZero) == "99")
+        #expect(FormatUtils.formatDimensions(width: 99.9, height: 100) == "100×100 pt")
         #expect(FormatUtils.integerString(.nan).isEmpty)
         #expect(FormatUtils.integerString(.infinity).isEmpty)
         #expect(FormatUtils.integerString(1e300).isEmpty)
@@ -391,7 +402,7 @@ import os.log
         var calls = 0
         debouncer.schedule { calls += 1 }
         let deadline = Date().addingTimeInterval(0.2)
-        while calls == 0 && Date() < deadline {
+        while calls == 0, Date() < deadline {
             RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.005))
         }
         #expect(calls == 1)

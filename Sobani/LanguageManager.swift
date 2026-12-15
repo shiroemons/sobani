@@ -44,18 +44,28 @@ enum Language: String, CaseIterable, Sendable {
 final class LanguageManager {
     static let shared = LanguageManager()
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let updatesSharedBundle: Bool
     private(set) var currentBundle: Bundle?
 
-    var currentLanguage: Language {
-        get {
-            guard let raw = defaults.string(forKey: AppConstants.appLanguageKey),
-                  let lang = Language(rawValue: raw) else {
-                return .system
-            }
-            return lang
+    private static func savedLanguage(in defaults: UserDefaults) -> Language {
+        guard let raw = defaults.string(forKey: AppConstants.appLanguageKey),
+              let lang = Language(rawValue: raw) else { return .system }
+        return lang
+    }
+
+    /// システムの UI が初めて生成される前に、通常起動時だけ言語設定を反映する。
+    static func restoreLanguageAtLaunch(in defaults: UserDefaults = .standard) {
+        let language = savedLanguage(in: defaults)
+        guard language != .system else { return }
+        let preferred = [language.rawValue]
+        if defaults.stringArray(forKey: AppConstants.appleLanguagesKey) != preferred {
+            defaults.set(preferred, forKey: AppConstants.appleLanguagesKey)
         }
+    }
+
+    var currentLanguage: Language {
+        get { Self.savedLanguage(in: defaults) }
         set {
             if newValue == .system {
                 defaults.removeObject(forKey: AppConstants.appLanguageKey)
@@ -65,7 +75,7 @@ final class LanguageManager {
                 defaults.set([newValue.rawValue], forKey: AppConstants.appleLanguagesKey)
             }
             updateBundle()
-            NotificationCenter.default.post(name: .languageDidChange, object: nil)
+            NotificationCenter.default.post(name: .languageDidChange, object: self)
         }
     }
 
@@ -74,12 +84,6 @@ final class LanguageManager {
     init(defaults: UserDefaults = .standard, updatesSharedBundle: Bool = true) {
         self.defaults = defaults
         self.updatesSharedBundle = updatesSharedBundle
-        // Restore AppleLanguages from saved preference on launch
-        // This must happen before any UI is loaded so system strings respect the language
-        if let raw = defaults.string(forKey: AppConstants.appLanguageKey),
-           let lang = Language(rawValue: raw), lang != .system {
-            defaults.set([lang.rawValue], forKey: AppConstants.appleLanguagesKey)
-        }
         updateBundle()
     }
 
@@ -88,41 +92,32 @@ final class LanguageManager {
     }
     private static let defaultLangCode = Language.japanese.rawValue
 
-    func updateBundle() {
+    // 起動時にアプリ用に上書きされた言語のキャッシュより、OS の優先言語を優先する。
+    static func systemLanguageCode(
+        preferences: [String]?, fallback: () -> [String] = { Bundle.main.preferredLocalizations }
+    ) -> String {
+        let resolved: [String]
+        if let preferences, !preferences.isEmpty {
+            resolved = Bundle.preferredLocalizations(from: supportedLangCodes, forPreferences: preferences)
+        } else {
+            resolved = fallback()
+        }
+        return resolved.first { supportedLangCodes.contains($0) } ?? defaultLangCode
+    }
+
+    private func updateBundle() {
         let language = currentLanguage
         let langCode: String
         if language == .system {
-            // 起動時に上書きされた Bundle.main.preferredLocalizations のキャッシュを避け、
-            // OS のグローバル言語設定から優先言語を解決する
             let systemPreferences = UserDefaults.standard.persistentDomain(
                 forName: UserDefaults.globalDomain
             )?[AppConstants.appleLanguagesKey] as? [String]
-            let resolved: [String]
-            if let systemPreferences, !systemPreferences.isEmpty {
-                resolved = Bundle.preferredLocalizations(
-                    from: Self.supportedLangCodes,
-                    forPreferences: systemPreferences
-                )
-            } else {
-                resolved = Bundle.main.preferredLocalizations
-            }
-            langCode = resolved.first { Self.supportedLangCodes.contains($0) }
-                ?? Self.defaultLangCode
+            langCode = Self.systemLanguageCode(preferences: systemPreferences)
         } else {
             langCode = language.rawValue
         }
 
-        if let path = Bundle.main.path(forResource: langCode, ofType: "lproj"),
-           let bundle = Bundle(path: path) {
-            currentBundle = bundle
-            if updatesSharedBundle {
-                sharedLocalizationBundle = bundle
-            }
-        } else {
-            currentBundle = nil
-            if updatesSharedBundle {
-                sharedLocalizationBundle = nil
-            }
-        }
+        currentBundle = Bundle.main.path(forResource: langCode, ofType: "lproj").flatMap(Bundle.init(path:))
+        if updatesSharedBundle { sharedLocalizationBundle = currentBundle }
     }
 }

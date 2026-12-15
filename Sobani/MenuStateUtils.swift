@@ -7,6 +7,28 @@ struct StatusBadge {
 
 /// メニュー状態判定のユーティリティ
 enum MenuStateUtils {
+    struct WindowSummary {
+        private(set) var visibleCount = 0
+        private(set) var visibleGhostCount = 0
+        private(set) var hasGhostedWindows = false
+        private(set) var canResetRotation = false
+        private(set) var canResetOpacity = false
+        private var hasWindows = false
+
+        var allHidden: Bool { hasWindows && visibleCount == 0 }
+
+        mutating func include(isHidden: Bool, isGhosted: Bool, angle: CGFloat, opacity: CGFloat) {
+            hasWindows = true
+            if !isHidden {
+                visibleCount += 1
+                if isGhosted { visibleGhostCount += 1 }
+            }
+            hasGhostedWindows = hasGhostedWindows || isGhosted
+            canResetRotation = canResetRotation || MenuStateUtils.isRotationResetEnabled(angle: angle)
+            canResetOpacity = canResetOpacity || MenuStateUtils.isOpacityResetEnabled(opacity: opacity)
+        }
+    }
+
     /// 不透明度のデフォルト値（完全に不透明）。リセット可否の判定基準
     private static let defaultOpacity: CGFloat = AppConstants.opacityMax
 
@@ -23,7 +45,7 @@ enum MenuStateUtils {
         opacities: [CGFloat],
         tolerance: CGFloat = AppConstants.floatingPointTolerance
     ) -> Bool {
-        opacities.contains { abs($0 - defaultOpacity) > tolerance }
+        opacities.contains { isOpacityResetEnabled(opacity: $0, tolerance: tolerance) }
     }
 
     /// 個別ウィンドウ回転リセット有効判定
@@ -91,11 +113,12 @@ enum MenuStateUtils {
         index: Int,
         displayName: String,
         windowId: Int,
-        imageSize: (width: Int, height: Int),
+        imageSize: (width: CGFloat, height: CGFloat),
         screenName: String
     ) -> (leftText: String, rightText: String) {
         let leftText = "\(index + 1): \(displayName) (#\(windowId))"
-        let rightText = "[\(imageSize.width)\u{00d7}\(imageSize.height)] \(screenName)"
+        let dimensions = FormatUtils.formatDimensions(width: imageSize.width, height: imageSize.height)
+        let rightText = "[\(dimensions)] \(screenName)"
         return (leftText, rightText)
     }
 }

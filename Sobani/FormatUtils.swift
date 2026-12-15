@@ -8,9 +8,9 @@ enum FormatUtils {
         return percent.isEmpty ? "0%" : "\(percent)%"
     }
 
-    /// 幅と高さを "W×H px" 形式の文字列に変換（例: 400×300 px）
+    /// ウィンドウ寸法は編集欄と同じ丸めでポイント表示する。
     static func formatDimensions(width: CGFloat, height: CGFloat) -> String {
-        "\(integerString(width, rule: .towardZero))×\(integerString(height, rule: .towardZero)) px"
+        "\(integerString(width))×\(integerString(height)) pt"
     }
 
     /// 数値を整数の文字列にする。非有限値や `Int` の範囲外は空文字を返す（`Int(_:)` のトラップを避ける）。

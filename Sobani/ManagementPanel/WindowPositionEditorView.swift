@@ -1,9 +1,19 @@
 import SwiftUI
 
 struct WindowPositionEditorView: View {
-    @Bindable var viewModel: ManagementPanelViewModel
-    let windowInfo: ManagementPanelViewModel.WindowInfo
+    let viewModel: ManagementPanelViewModel
+    let windowId: Int
+    let currentFields: PositionEditorInput.Fields
     @State private var fields = PositionEditorInput.Fields()
+
+    init(viewModel: ManagementPanelViewModel, windowInfo: ManagementPanelViewModel.WindowInfo) {
+        self.viewModel = viewModel
+        windowId = windowInfo.windowId
+        currentFields = PositionEditorInput.fields(
+            originX: windowInfo.originX, originY: windowInfo.originY,
+            width: windowInfo.width, height: windowInfo.height
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -28,25 +38,11 @@ struct WindowPositionEditorView: View {
                 applyChanges()
             }
             .buttonStyle(.bordered)
-            .disabled(!hasEdits || PositionEditorInput.parseFrame(fields) == nil)
+            .disabled(fields == currentFields || PositionEditorInput.parseFrame(fields) == nil)
             .padding(.top, 4)
         }
-        .onAppear { loadValues() }
         // 位置・サイズ以外（不透明度・ゴーストなど）の変更では入力中の値を破棄しない
-        .onChange(of: currentFields) { loadValues() }
-        .onChange(of: windowInfo.windowId) { loadValues() }
-    }
-
-    private var currentFields: PositionEditorInput.Fields {
-        PositionEditorInput.fields(
-            originX: windowInfo.originX, originY: windowInfo.originY,
-            width: windowInfo.width, height: windowInfo.height
-        )
-    }
-
-    /// 現在の値から編集されているか。未編集のまま適用して丸め誤差でずれるのを防ぐ
-    private var hasEdits: Bool {
-        fields != currentFields
+        .onChange(of: currentFields, initial: true) { fields = currentFields }
     }
 
     @ViewBuilder
@@ -64,39 +60,9 @@ struct WindowPositionEditorView: View {
         }
     }
 
-    private func loadValues() {
-        fields = currentFields
-    }
-
     private func applyChanges() {
-        guard hasEdits, let frame = PositionEditorInput.parseFrame(fields) else { return }
-        let widthEdited = fields.width != currentFields.width
-        let heightEdited = fields.height != currentFields.height
-        let targetSize: CGSize
-        let preferWidth: Bool
-        if !widthEdited && !heightEdited {
-            // 位置のみ編集時は整数丸めによる誤差で意図しないリサイズが起きないよう実寸をそのまま渡す
-            targetSize = CGSize(width: windowInfo.width, height: windowInfo.height)
-            preferWidth = false
-        } else {
-            targetSize = frame.size
-            preferWidth = widthEdited && !heightEdited
-        }
-        viewModel.changePositionAndSize(
-            windowId: windowInfo.windowId,
-            origin: CGPoint(
-                x: fields.x == currentFields.x ? windowInfo.originX : frame.minX,
-                y: fields.y == currentFields.y ? windowInfo.originY : frame.minY
-            ),
-            size: targetSize,
-            preferWidth: preferWidth
-        )
-        // triggerRefresh() 後の最新 WindowInfo から入力欄を実値に揃える（古い windowInfo への巻き戻しを防ぐ）
-        if let latest = viewModel.windows.first(where: { $0.windowId == windowInfo.windowId }) {
-            fields = PositionEditorInput.fields(
-                originX: latest.originX, originY: latest.originY,
-                width: latest.width, height: latest.height
-            )
+        if let applied = viewModel.changePositionAndSize(windowId: windowId, from: currentFields, to: fields) {
+            fields = applied
         }
     }
 }

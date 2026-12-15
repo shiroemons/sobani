@@ -24,12 +24,14 @@ struct RoundedThumbnail: View {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFit()
+                .accessibilityHidden(true)
         } else {
             Rectangle()
                 .fill(.quaternary)
                 .overlay {
                     Image(systemName: "photo")
                         .font(iconFont)
+                        .accessibilityHidden(true)
                         .foregroundStyle(.secondary)
                 }
         }
@@ -46,7 +48,8 @@ struct ToolbarIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
+            Label(help, systemImage: systemImage)
+                .labelStyle(.iconOnly)
                 .frame(width: Self.iconSize, height: Self.iconSize)
         }
         .help(help)
@@ -59,17 +62,19 @@ struct OpacitySliderRow: View {
 
     @Binding var value: CGFloat
     let range: ClosedRange<CGFloat>
+    var accessibilityTitle: String = L("management.opacity")
     var leadingSystemImage: String?
     var valueFont: Font = .caption.monospaced()
-    var onEditingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         HStack {
             if let leadingSystemImage {
                 Image(systemName: leadingSystemImage)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-            Slider(value: $value, in: range, onEditingChanged: onEditingChanged)
+            Slider(value: $value, in: range)
+                .accessibilityLabel(accessibilityTitle)
             Text(FormatUtils.formatOpacity(value))
                 .font(valueFont)
                 .frame(width: Self.valueLabelWidth, alignment: .trailing)
@@ -121,6 +126,7 @@ struct EmptySelectionView: View {
         VStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 48))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text(message)
                 .font(.title3)
@@ -149,10 +155,12 @@ struct ImagePreviewBox: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
+                    .accessibilityLabel(L("management.image_preview"))
                     .frame(maxWidth: .infinity, maxHeight: AppConstants.managementPreviewMaxHeight)
             } else {
                 Image(systemName: "photo")
                     .font(.system(size: 48))
+                    .accessibilityLabel(L("management.preview_unavailable"))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: AppConstants.managementPreviewMaxHeight)
             }
@@ -170,7 +178,7 @@ private struct HoverRowHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onHover { isHovered = $0 }
+            .onRowHover { isHovered = $0 }
             .listRowBackground(
                 isHovered ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : nil
             )
@@ -178,6 +186,12 @@ private struct HoverRowHighlight: ViewModifier {
 }
 
 extension View {
+    /// スクロールで行が消えるとポインタの退出通知が届かない場合がある。
+    func onRowHover(perform update: @escaping (Bool) -> Void) -> some View {
+        onHover(perform: update)
+            .onDisappear { update(false) }
+    }
+
     func hoverRowHighlight() -> some View {
         modifier(HoverRowHighlight())
     }

@@ -72,7 +72,7 @@ extension AppDelegate {
 
     /// willPowerOff を受けてから、終了理由のない終了要求も許可する期間。
     /// ログアウトがキャンセルされた後まで終了ガードが外れたままにならないよう期限を設ける。
-    private nonisolated static let powerOffQuitGracePeriod: TimeInterval = 60
+    nonisolated private static let powerOffQuitGracePeriod: TimeInterval = 60
 
     /// 終了要求への応答を決める。
     ///
@@ -107,12 +107,12 @@ extension AppDelegate {
 
     // MARK: - Position Log
 
-    func logStates(event: String, _ states: [WindowState]) {
-        guard PositionLogSettings.isEnabled else { return }
-        PositionLogger.shared.log(
+    func logStates(event: String, _ states: [WindowState], screens: [ScreenInfo]) {
+        guard positionLogger.isEnabled else { return }
+        positionLogger.log(
             event: event,
-            screens: PositionLogger.shared.currentScreenSnapshots(),
-            windows: states.reversed().map { PositionLogger.shared.windowSnapshot(from: $0) },
+            screens: PositionLogger.screenSnapshots(from: screens),
+            windows: states.reversed().map { positionLogger.windowSnapshot(from: $0) },
             context: ["count": "\(states.count)"]
         )
     }
@@ -120,21 +120,10 @@ extension AppDelegate {
     // MARK: - Persistence
 
     /// デバウンス付きで保存を予約する。予約済みなら発火時刻を後ろへずらす（ドラッグ中の連続通知対策）。
-    ///
-    /// - Parameter interval: 待ち時間。省略時は `AppConstants.statePersistDebounceInterval`。
-    func schedulePersist(after interval: TimeInterval? = nil) {
+    func schedulePersist(after interval: TimeInterval? = nil, retryOnFailure: Bool = true) {
         persistDebouncer.schedule(after: interval) { [weak self] in
-            self?.persistIfSettled()
+            self?.persistIfSettled(retryOnFailure: retryOnFailure)
         }
-    }
-
-    func loadInitialStates() -> [WindowState] {
-        let states = WindowStateManager.shared.loadStates()
-        if WindowStateManager.shared.isSaveBlocked {
-            NSApp.activate()
-            AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
-        }
-        return states
     }
 
     /// 現在の状態を即時保存する。
@@ -143,18 +132,19 @@ extension AppDelegate {
     @discardableResult
     func persistNow() -> Int? {
         persistDebouncer.cancel()
-        guard !WindowStateManager.shared.isSaveBlocked else { return nil }
-        let states = persistableWindowStates()
+        guard !stateManager.isSaveBlocked else { return nil }
+        let screens = ScreenInfo.current()
+        let states = persistableWindowStates(screens: screens)
         if states != lastPersistedStates {
-            guard WindowStateManager.shared.saveStates(states) else { return nil }
-            logStates(event: "states.save", states)
+            guard stateManager.saveStates(states) else { return nil }
+            logStates(event: "states.save", states, screens: screens)
             lastPersistedStates = states
         }
-        screenRestorationManager.savePending()
+        guard screenRestorationManager.savePending() else { return nil }
         return states.count
     }
 
-    private func persistIfSettled() {
+    private func persistIfSettled(retryOnFailure: Bool) {
         // launchContext の意図位置は persistableWindowStates() で保護されるため、
         // 起動直後（120秒間）の通常操作の保存までブロックしない
         let settling = Self.isScreenConfigurationSettling(
@@ -165,10 +155,13 @@ extension AppDelegate {
         )
         guard !settling else {
             // 画面構成が落ち着くまで待ってから保存し直す
-            schedulePersist(after: AppConstants.statePersistScreenSettleInterval)
+            schedulePersist(after: AppConstants.statePersistScreenSettleInterval, retryOnFailure: retryOnFailure)
             return
         }
-        persistNow()
+        // 一時的な書き込み失敗を一度だけ再試行し、読み込み失敗時の上書き禁止は維持する。
+        if persistNow() == nil, retryOnFailure, !stateManager.isSaveBlocked {
+            schedulePersist(retryOnFailure: false)
+        }
     }
 
     /// 画面構成変更の直後、またはスリープ復帰の復元中かを判定する。
@@ -187,7 +180,7 @@ extension AppDelegate {
     ///
     /// 一時退避中のウィンドウは現在位置ではなく意図した位置で保存する。
     /// 優先順位: スリープ復帰の復元中 → 起動直後の復元中 → ペンディングキュー。
-    func persistableWindowStates() -> [WindowState] {
+    func persistableWindowStates(screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
         screenRestorationManager.purgeExpired()
         var intended: [Int: WindowState] = [:]
         for entry in screenRestorationManager.pendingRestorations {
@@ -195,7 +188,7 @@ extension AppDelegate {
         }
         intended.merge(launchContext.states) { _, launch in launch }
         intended.merge(wakeContext.states) { _, wake in wake }
-        let current = captureCurrentWindowStates()
+        let current = captureCurrentWindowStates(screens: screens)
         screenRestorationManager.recordFallbackOrigins(current)
         return Self.persistableStates(current: current, intendedPositions: intended)
     }
@@ -204,7 +197,8 @@ extension AppDelegate {
         current: [WindowState],
         intendedPositions: [Int: WindowState]
     ) -> [WindowState] {
-        current.map { state in
+        guard !intendedPositions.isEmpty else { return current }
+        return current.map { state in
             guard let intended = intendedPositions[state.windowId] else { return state }
             return state.preservingPosition(of: intended)
         }
@@ -261,9 +255,8 @@ extension AppDelegate {
     }
 
     /// 画面構成変化を受けて、アンカーのディスプレイ基準で位置を再適用する。
-    func attemptLaunchRestoration() {
+    func attemptLaunchRestoration(screens: [ScreenInfo]) {
         guard launchContext.isActive, !wakeContext.isRestoring else { return }
-        let screens = ScreenInfo.current()
         var applied = 0
         for imageWindow in zOrderedWindows {
             guard let state = launchContext.states[imageWindow.windowId] else { continue }
@@ -276,25 +269,26 @@ extension AppDelegate {
         )
     }
 
-    func endLaunchRestoration() {
+    func endLaunchRestoration(screens: [ScreenInfo] = ScreenInfo.current()) {
         // 復帰完了後に期限切れの起動復元を終了する。
         guard !wakeContext.isRestoring else { return }
         let wasRunning = launchContext.isActive
         if wasRunning {
-            queueLaunchWindowsWithMissingDisplay()
+            // 画面再接続のデバウンス中に追従期限を迎えた場合も、最後に一度アンカーを適用する。
+            attemptLaunchRestoration(screens: screens)
+            queueLaunchWindowsWithMissingDisplay(screens: screens)
         }
         cancelLaunchRestoration()
         guard wasRunning else { return }
         // ペンディング復元の最後にスナップショットも更新される
-        attemptPendingRestorations()
-        schedulePersist()
+        attemptPendingRestorations(screens: screens)
     }
 
     /// 追従を終える時点でアンカーのディスプレイが接続されていないウィンドウを、意図した位置のまま
     /// ペンディングキューへ移す（launchContext を消すと意図した位置が失われ、ディスプレイが戻っても復元されないため）。
-    private func queueLaunchWindowsWithMissingDisplay() {
+    private func queueLaunchWindowsWithMissingDisplay(screens: [ScreenInfo]) {
         var queuedCount = 0
-        for windowId in launchContext.windowIdsWithMissingDisplay(on: ScreenInfo.current())
+        for windowId in launchContext.windowIdsWithMissingDisplay(on: screens)
         where !screenRestorationManager.isPending(windowId: windowId) {
             guard let state = launchContext.states[windowId],
                   zOrderedWindows.contains(where: { $0.windowId == windowId }) else { continue }
@@ -319,7 +313,6 @@ extension AppDelegate {
         if !launchContext.isActive {
             // 手動移動の直後に画面外判定をすると、解除したばかりのウィンドウが再び退避される。
             cancelLaunchRestoration()
-            updateScreenSnapshot()
         }
     }
 

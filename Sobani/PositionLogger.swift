@@ -10,9 +10,11 @@ final class PositionLogger {
     static let shared = PositionLogger()
     private let logger = Logger(category: "PositionLogger")
     private let appSupportURL: URL?
+    private let defaults: UserDefaults
     static let maxEntries = 1000
     static let trimTarget = 900
     private static let logFileName = "position_log.jsonl"
+    private static let newline = UInt8(ascii: "\n")
     private static let lineEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -25,19 +27,17 @@ final class PositionLogger {
         return decoder
     }()
 
-    private lazy var entryCount: Int = {
-        guard let url = logFileURL, let data = try? Data(contentsOf: url) else { return 0 }
-        return data.split(separator: UInt8(ascii: "\n")).count
-    }()
+    private var fileState: (size: UInt64, count: Int)?
 
     /// テスト DI 用。プロダクションコードでは `shared` を使用すること。
-    init(baseDirectory: URL? = nil) {
+    init(baseDirectory: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.appSupportURL = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
     }
 
     var isEnabled: Bool {
-        get { PositionLogSettings.isEnabled }
-        set { PositionLogSettings.isEnabled = newValue }
+        get { defaults.bool(forKey: AppConstants.positionLogEnabledKey) }
+        set { defaults.set(newValue, forKey: AppConstants.positionLogEnabledKey) }
     }
 
     // MARK: - Data Types
@@ -69,6 +69,9 @@ final class PositionLogger {
         let imageWidth: CGFloat
         let imageHeight: CGFloat
         let displayID: UInt32?
+
+        var windowLabel: String { "#\(windowId)" }
+        var frame: CGRect { CGRect(x: originX, y: originY, width: width, height: height) }
     }
 
     // MARK: - Logging
@@ -95,52 +98,78 @@ final class PositionLogger {
 
     func loadEntries() -> [LogEntry] {
         guard let url = logFileURL,
-              let data = try? Data(contentsOf: url) else { return [] }
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         return data
-            .split(separator: UInt8(ascii: "\n"))
+            .split(separator: Self.newline)
             .compactMap { line in
-                try? Self.lineDecoder.decode(LogEntry.self, from: Data(line))
+                try? Self.lineDecoder.decode(LogEntry.self, from: line)
             }
     }
 
     // MARK: - Management
 
-    func clearAll() {
-        guard let url = logFileURL else { return }
-        if FileManager.default.fileExists(atPath: url.path) {
-            do {
-                try FileManager.default.removeItem(at: url)
-            } catch {
-                logger.error("Failed to clear position log: \(error.localizedDescription)")
-                return
+    func clearAll() throws {
+        guard let url = logFileURL else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            // 記録先がディレクトリやリンクに置き換わっていても、その内容を巻き込まない。
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileWriteNoPermission)
             }
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            // 確認中に外部で削除された場合も、次の追記で古い行数を使わない。
         }
-        entryCount = 0
+        fileState = nil
         logger.info("Position log cleared")
     }
 
     // MARK: - Export
 
-    func exportAsJSONL() -> Data {
-        guard let url = logFileURL,
-              let data = try? Data(contentsOf: url) else { return Data() }
-        return data
+    enum ExportFormat: String, CaseIterable {
+        case jsonl
+        case json
     }
 
-    func exportAsJSON() -> Data {
-        let entries = loadEntries()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return (try? encoder.encode(entries)) ?? Data()
+    /// JSON 配列の生成中に全行分の画面・ウィンドウ情報をデコード済みのまま保持しない。
+    private struct ExportEntries: Encodable {
+        let lines: [Data]
+        let decoder: JSONDecoder
+
+        func validate(onEntry: ((LogEntry) throws -> Void)? = nil) throws {
+            for line in lines {
+                let entry = try decoder.decode(LogEntry.self, from: line)
+                try onEntry?(entry)
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.unkeyedContainer()
+            try validate { try container.encode($0) }
+        }
+    }
+
+    /// 閲覧時に読み飛ばす破損行も、エクスポート時は保存先を上書きする前に検出する。
+    func export(_ format: ExportFormat, to destination: URL) throws {
+        guard let url = logFileURL else { throw CocoaError(.fileReadUnknown) }
+        guard !url.resolvingSymlinksInPath().isSameFile(as: destination.resolvingSymlinksInPath()) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let entries = ExportEntries(lines: data.split(separator: Self.newline), decoder: Self.lineDecoder)
+        switch format {
+        case .jsonl:
+            try entries.validate()
+            try data.write(to: destination, options: .atomic)
+        case .json:
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(entries).write(to: destination, options: .atomic)
+        }
     }
 
     // MARK: - Snapshot Helpers
-
-    /// 現在のスクリーン状態をスナップショットとして返す。
-    func currentScreenSnapshots() -> [ScreenSnapshot] {
-        Self.screenSnapshots(from: ScreenInfo.current())
-    }
 
     /// スクリーン情報をログ用のスナップショットに変換する。
     nonisolated static func screenSnapshots(from screens: [ScreenInfo]) -> [ScreenSnapshot] {
@@ -172,10 +201,10 @@ final class PositionLogger {
     }
 
     /// ImageWindow からスナップショットを生成する（実行時に使用）。
-    func windowSnapshot(from imageWindow: ImageWindow) -> WindowSnapshot {
+    func windowSnapshot(from imageWindow: ImageWindow, screens: [ScreenInfo] = ScreenInfo.current()) -> WindowSnapshot {
         let frame = imageWindow.window.frame
         let imageFrame = imageWindow.imageView.frame
-        let screen = NSScreen.screen(containing: frame)
+        let index = ScreenRestorationUtils.indexOfLargestOverlap(for: frame, in: screens.lazy.map(\.frame))
         return WindowSnapshot(
             windowId: imageWindow.windowId,
             originX: frame.origin.x,
@@ -184,7 +213,7 @@ final class PositionLogger {
             height: frame.size.height,
             imageWidth: imageFrame.width,
             imageHeight: imageFrame.height,
-            displayID: screen?.displayID
+            displayID: index.map { screens[$0].displayID }
         )
     }
 
@@ -197,8 +226,7 @@ final class PositionLogger {
     private func appendEntry(_ entry: LogEntry) {
         guard let url = logFileURL else { return }
         guard var lineData = try? Self.lineEncoder.encode(entry) else { return }
-        lineData.append(UInt8(ascii: "\n"))
-        let previousCount = entryCount
+        lineData.append(Self.newline)
 
         do {
             if FileManager.default.fileExists(atPath: url.path) {
@@ -206,35 +234,43 @@ final class PositionLogger {
                 // クラッシュするため、throws 版を使う
                 let handle = try FileHandle(forWritingTo: url)
                 defer { try? handle.close() }
-                try handle.seekToEnd()
+                let end = try handle.seekToEnd()
+                let previousCount: Int
+                if let fileState, fileState.size == end {
+                    previousCount = fileState.count
+                } else {
+                    // 再起動や書き込み中断の後は、改行のない末尾に新しい記録を連結しない。
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    previousCount = data.split(separator: Self.newline).count
+                    if !data.isEmpty, data.last != Self.newline {
+                        lineData.insert(Self.newline, at: lineData.startIndex)
+                    }
+                }
                 try handle.write(contentsOf: lineData)
+                fileState = (end + UInt64(lineData.count), previousCount + 1)
             } else {
                 try lineData.write(to: url, options: .atomic)
+                fileState = (UInt64(lineData.count), 1)
             }
         } catch {
+            fileState = nil
             logger.error("Failed to append position log: \(error.localizedDescription)")
             return
         }
 
-        entryCount = previousCount + 1
         trimIfNeeded()
     }
 
     private func trimIfNeeded() {
-        guard entryCount > Self.maxEntries, let url = logFileURL else { return }
-        guard let data = try? Data(contentsOf: url) else { return }
-        let newline = UInt8(ascii: "\n")
-        // JSON デコード/再エンコードを行わず生行単位で末尾を保持する
-        let lines = data.split(separator: newline, omittingEmptySubsequences: true)
-        let kept = Array(lines.suffix(Self.trimTarget))
-        var trimmed = Data()
-        for line in kept {
-            trimmed.append(line)
-            trimmed.append(newline)
-        }
+        guard let count = fileState?.count, count > Self.maxEntries, let url = logFileURL else { return }
         do {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let kept = data.split(separator: Self.newline).suffix(Self.trimTarget)
+            // 末尾の連続領域をそのまま書き出し、全行分のバッファを再構築しない。
+            guard let first = kept.first else { return }
+            let trimmed = data[first.startIndex...]
             try trimmed.write(to: url, options: .atomic)
-            entryCount = kept.count
+            fileState = (UInt64(trimmed.count), kept.count)
         } catch {
             logger.error("Failed to trim position log: \(error.localizedDescription)")
         }
@@ -244,13 +280,29 @@ final class PositionLogger {
 // MARK: - LogEntry Summary
 
 extension PositionLogger.LogEntry {
-    var summary: String {
-        var parts: [String] = []
-        if let ctx = context {
-            // Dictionary の列挙順は不定のため、キー順に並べて表示を安定させる
-            parts.append(contentsOf: ctx.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })
-        }
-        if let screens = screens {
+    var windowLabels: String? {
+        guard let windows, !windows.isEmpty else { return nil }
+        return windows.lazy.map(\.windowLabel).joined(separator: ", ")
+    }
+
+    func matches(event eventFilter: String?, query: String) -> Bool {
+        if let eventFilter, event != eventFilter { return false }
+        if query.isEmpty || event.lowercased().contains(query) { return true }
+        if windows?.contains(where: { $0.windowLabel.contains(query) }) == true { return true }
+        return context?.contains { key, value in
+            key.lowercased().contains(query) || value.lowercased().contains(query)
+        } == true
+    }
+
+    var orderedContext: [(key: String, value: String)] {
+        context?.sorted { $0.key < $1.key } ?? []
+    }
+
+    var summary: String { summary(orderedContext: orderedContext) }
+
+    func summary(orderedContext: [(key: String, value: String)]) -> String {
+        var parts = orderedContext.map { "\($0.key)=\($0.value)" }
+        if let screens {
             parts.append("screens=\(screens.count)")
         }
         return parts.isEmpty ? "-" : parts.joined(separator: " ")

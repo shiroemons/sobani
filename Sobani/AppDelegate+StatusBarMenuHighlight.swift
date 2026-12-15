@@ -17,7 +17,7 @@ extension AppDelegate {
         )
 
         // 画像変更サブメニュー内では親の画像の枠を維持する。
-        guard menu === statusItem?.menu || menu.items.contains(where: { $0.representedObject is Int }) else { return }
+        guard managesWindowHighlights(menu) else { return }
         guard item != nil else { return }
         lastHighlightedWindow?.hideHighlightBorder()
         lastHighlightedWindow = nil
@@ -29,9 +29,17 @@ extension AppDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         ImagePreviewPanel.shared.hide()
-        guard menu === statusItem?.menu || menu.items.contains(where: { $0.representedObject is Int }) else { return }
+        // 次回は先頭から作り直すため、追跡終了後にスライダーやプリセットを解放する。
+        if menu.supermenu == nil {
+            statusMenuCleanup.schedule { [weak menu] in menu?.removeAllItems() }
+        }
+        guard managesWindowHighlights(menu) else { return }
         lastHighlightedWindow?.hideHighlightBorder()
         lastHighlightedWindow = nil
+    }
+
+    private func managesWindowHighlights(_ menu: NSMenu) -> Bool {
+        menu === statusItem?.menu || menu.supermenu?.item(withMenuTag: .showCount)?.submenu === menu
     }
 
     func menuIcon(_ name: String) -> NSImage? {

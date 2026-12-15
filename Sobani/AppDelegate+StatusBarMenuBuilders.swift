@@ -1,20 +1,75 @@
 import Cocoa
 
+extension NSMenu {
+    @MainActor func addResetItems(for window: ImageWindow, via delegate: AppDelegate? = nil) {
+        func add(_ title: String, icon: String, local: Selector, byID: Selector, enabled: Bool = true) {
+            let item = addItem(withTitle: title, action: delegate == nil ? local : byID, keyEquivalent: "")
+            if let delegate {
+                item.target = delegate
+                item.tag = window.windowId
+            } else {
+                item.target = window
+            }
+            item.image = SFSymbolUtils.icon(icon)
+            item.isEnabled = enabled
+        }
+        add(
+            L("adjust.reset_rotation"), icon: "arrow.counterclockwise",
+            local: #selector(ImageWindow.resetRotation), byID: #selector(AppDelegate.resetRotationByWindowId(_:)),
+            enabled: MenuStateUtils.isRotationResetEnabled(angle: window.imageView.rotationAngle)
+        )
+        add(
+            L("adjust.reset_opacity"), icon: AppConstants.opacitySymbol,
+            local: #selector(ImageWindow.resetOpacity), byID: #selector(AppDelegate.resetOpacityByWindowId(_:)),
+            enabled: MenuStateUtils.isOpacityResetEnabled(opacity: window.imageView.opacityLevel)
+        )
+        addItem(.separator())
+        add(
+            L("adjust.reset_display"), icon: AppConstants.resetSymbol,
+            local: #selector(ImageWindow.resetDisplay), byID: #selector(AppDelegate.resetDisplayByWindowId(_:))
+        )
+    }
+
+    func addQuitItems(target: AnyObject, quit: Selector, quitWithoutSaving: Selector) {
+        let standard = addItem(withTitle: L("menu.quit"), action: quit, keyEquivalent: "q")
+        standard.keyEquivalentModifierMask = [.command]
+        standard.tag = MenuItemTag.quit.rawValue
+        standard.target = target
+        standard.image = SFSymbolUtils.icon("power")
+
+        let alternate = addItem(withTitle: L("menu.quit_without_saving"), action: quitWithoutSaving, keyEquivalent: "q")
+        alternate.keyEquivalentModifierMask = [.command, .option]
+        alternate.isAlternate = true
+        alternate.tag = MenuItemTag.quitWithoutSaving.rawValue
+        alternate.target = target
+        alternate.image = standard.image
+    }
+}
+
 // MARK: - Status Bar Menu Builder Helpers
 
 extension AppDelegate {
-    func buildWindowControlMenuItems(into menu: NSMenu, ghostCount: Int) {
-        let toggleTitle = areWindowsHidden ? L("window.show_all") : L("window.hide_all")
+    func submenuItem(title: String, tag: MenuItemTag, icon: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.tag = tag.rawValue
+        item.image = menuIcon(icon)
+        item.submenu = NSMenu()
+        item.submenu?.delegate = self
+        return item
+    }
+
+    func buildWindowControlMenuItems(into menu: NSMenu, summary: MenuStateUtils.WindowSummary) {
+        let toggleTitle = summary.allHidden ? L("window.show_all") : L("window.hide_all")
         let toggleItem = NSMenuItem(
             title: toggleTitle,
-            action: #selector(toggleAllWindowsVisibility),
+            action: summary.allHidden ? #selector(showAllWindows) : #selector(hideAllWindows),
             keyEquivalent: ""
         )
         applyShortcut(.toggleVisibility, to: toggleItem)
         toggleItem.target = self
         toggleItem.isEnabled = !zOrderedWindows.isEmpty
         toggleItem.image = menuIcon(
-            areWindowsHidden ? AppConstants.visibleWindowSymbol : AppConstants.hiddenWindowSymbol
+            summary.allHidden ? AppConstants.visibleWindowSymbol : AppConstants.hiddenWindowSymbol
         )
         menu.addItem(toggleItem)
 
@@ -27,11 +82,11 @@ extension AppDelegate {
         bringFrontItem.image = menuIcon("square.3.layers.3d.top.filled")
         menu.addItem(bringFrontItem)
 
-        menu.addItem(buildLayoutMenuItem())
+        menu.addItem(submenuItem(title: L("layout.title"), tag: .layoutSubmenu, icon: "square.grid.2x2"))
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildBulkResetMenuItem(ghostCount: ghostCount))
+        menu.addItem(buildBulkResetMenuItem(summary: summary))
 
         let closeAllItem = NSMenuItem(
             title: L("menu.close_all"),
@@ -44,7 +99,7 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildSettingsMenuItem())
+        menu.addItem(submenuItem(title: L("menu.settings"), tag: .settingsSubmenu, icon: "gearshape"))
 
         let managementItem = NSMenuItem(
             title: L("management.title"),
@@ -68,93 +123,41 @@ extension AppDelegate {
         menu.addItem(onboardingItem)
 
         menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(
-            title: L("menu.quit"),
-            action: #selector(quitFromMenu),
-            keyEquivalent: "q"
-        )
-        quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.target = self
-        quitItem.image = menuIcon("power")
-        menu.addItem(quitItem)
-
-        let quitWithoutSavingItem = NSMenuItem(
-            title: L("menu.quit_without_saving"),
-            action: #selector(quitWithoutSavingFromMenu),
-            keyEquivalent: "q"
-        )
-        quitWithoutSavingItem.keyEquivalentModifierMask = [.command, .option]
-        quitWithoutSavingItem.isAlternate = true
-        quitWithoutSavingItem.target = self
-        quitWithoutSavingItem.image = menuIcon("power")
-        menu.addItem(quitWithoutSavingItem)
+        menu.addQuitItems(target: self, quit: #selector(requestQuit), quitWithoutSaving: #selector(requestQuitWithoutSaving))
     }
 
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {
-        guard HotkeySettings.isEnabled, !CarbonHotkeyManager.shared.failedActions.contains(action) else { return }
-        let code = HotkeySettings.keyCode(for: action)
-        let modifiers = HotkeySettings.modifiers(for: action)
-        let key = KeyCodeMapper.displayName(for: code)
-        if key.count == 1 && key.first?.isASCII == true {
-            item.keyEquivalent = key.lowercased()
-            item.keyEquivalentModifierMask = modifiers
+        guard hotkeySettings.isEnabled,
+              let binding = hotkeyManager.registeredBinding(for: action) else { return }
+        item.applyShortcut(binding)
+    }
+}
+
+extension NSMenuItem {
+    @MainActor func applyShortcut(_ binding: AppDelegate.HotkeyBinding) {
+        let label = KeyCodeMapper.label(for: binding.keyCode)
+        if let key = label.menuKeyEquivalent {
+            keyEquivalent = key
+            keyEquivalentModifierMask = binding.modifiers
         } else {
-            item.title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: code, modifiers: modifiers)
+            title += "  " + KeyCodeMapper.shortcutDisplayString(keyName: label.displayName, modifiers: binding.modifiers)
         }
     }
+}
 
-    func buildAdjustmentMenuItems(
-        into submenu: NSMenu,
-        for imageWindow: ImageWindow,
-        windowId: Int
-    ) {
+extension AppDelegate {
+    func buildAdjustmentMenuItems(into submenu: NSMenu, for imageWindow: ImageWindow) {
         let adjustItem = NSMenuItem(
             title: L("adjust.open"),
             action: #selector(showAdjustmentPanelByWindowId(_:)),
             keyEquivalent: ""
         )
         adjustItem.target = self
-        adjustItem.tag = windowId
+        adjustItem.tag = imageWindow.windowId
         adjustItem.isEnabled = !imageWindow.isHidden
-        adjustItem.image = menuIcon("slider.horizontal.3")
+        adjustItem.image = menuIcon(WindowCommand.adjust.symbol)
         submenu.addItem(adjustItem)
 
-        let resetRotationItem = NSMenuItem(
-            title: L("adjust.reset_rotation"),
-            action: #selector(resetRotationByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetRotationItem.target = self
-        resetRotationItem.tag = windowId
-        resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
-            angle: imageWindow.imageView.rotationAngle
-        )
-        resetRotationItem.image = menuIcon("arrow.counterclockwise")
-        submenu.addItem(resetRotationItem)
-
-        let resetOpacityItem = NSMenuItem(
-            title: L("adjust.reset_opacity"),
-            action: #selector(resetOpacityByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetOpacityItem.target = self
-        resetOpacityItem.tag = windowId
-        resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
-            opacity: imageWindow.imageView.opacityLevel
-        )
-        resetOpacityItem.image = menuIcon(AppConstants.opacitySymbol)
-        submenu.addItem(resetOpacityItem)
-
-        submenu.addItem(NSMenuItem.separator())
-
-        let resetDisplayItem = NSMenuItem(
-            title: L("adjust.reset_display"),
-            action: #selector(resetDisplayByWindowId(_:)),
-            keyEquivalent: ""
-        )
-        resetDisplayItem.target = self
-        resetDisplayItem.tag = windowId
-        resetDisplayItem.image = menuIcon(AppConstants.resetSymbol)
-        submenu.addItem(resetDisplayItem)
+        submenu.addResetItems(for: imageWindow, via: self)
     }
 }

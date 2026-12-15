@@ -238,7 +238,7 @@ import os.log
 
     /// バックアップ先のファイル名が `<basename>.corrupt-<yyyyMMdd-HHmmss>.<ext>` 形式であることを検証
     @Test func corruptBackupURLFormat() throws {
-        let url = URL(fileURLWithPath: "/tmp/dir/window_states.json")
+        let url = URL.temporaryDirectory.appendingPathComponent("window_states.json")
         var components = DateComponents()
         components.year = 2026
         components.month = 1
@@ -250,7 +250,7 @@ import os.log
 
         let backup = JSONPersistence.corruptBackupURL(for: url, date: date)
 
-        #expect(backup.path == "/tmp/dir/window_states.corrupt-20260102-030405.json")
+        #expect(backup.path == URL.temporaryDirectory.appendingPathComponent("window_states.corrupt-20260102-030405.json").path)
     }
 
     /// 同一秒に連続してバックアップが発生しても連番サフィックスで両方を保存できることを検証

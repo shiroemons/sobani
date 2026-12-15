@@ -45,6 +45,7 @@ final class CropEditorCanvasView: NSView {
         }
     }
     var onCropRectChanged: ((CropRect) -> Void)?
+    var onInteractionBegan: (() -> Void)?
     var onDragEnded: (() -> Void)?
     private(set) var displayImage: NSImage?
     private(set) var sourcePixels: CGSize = .zero
@@ -64,7 +65,7 @@ final class CropEditorCanvasView: NSView {
     /// false に戻したときに、落ち着いた状態を高品質で描き直す
     var isExternallyAdjusting = false {
         didSet {
-            if oldValue && !isExternallyAdjusting {
+            if oldValue, !isExternallyAdjusting {
                 needsDisplay = true
             }
         }
@@ -83,7 +84,7 @@ final class CropEditorCanvasView: NSView {
 
     /// 編集対象の画像を設定する。大きな画像は表示用に縮小したコピーを使う（座標計算はポイントサイズ基準のまま）
     func setImage(_ image: NSImage) {
-        let source = DraggableImageView.extractCGImage(from: image)
+        let source = CropImageSource.extractCGImage(from: image)
         sourcePixels = source.map { CGSize(width: $0.width, height: $0.height) } ?? image.size
         displayImage = Self.makeDisplayImage(from: image, source: source)
         needsDisplay = true
@@ -186,9 +187,21 @@ final class CropEditorCanvasView: NSView {
         scrollEndDebouncer.flush()
     }
 
-    /// 待機中のスクロールズーム記録を破棄する（クローズ時用）
-    func cancelPendingScroll() {
+    // パネルを閉じた後も AppKit がビューを保持する間、画像と次の編集を切り離す。
+    func cleanup() {
+        cancelPendingInteraction()
+        onCropRectChanged = nil
+        onInteractionBegan = nil
+        onDragEnded = nil
+        isExternallyAdjusting = false
+        displayImage = nil
+        sourcePixels = .zero
+    }
+
+    private func cancelPendingInteraction() {
         scrollEndDebouncer.cancel()
+        dragState = .idle
+        activeDragCropFrame = nil
     }
 
     /// 幾何座標（x/y/width/height）・ズーム・オフセットを変えずに傾き・パース補正角のみを同期する
@@ -212,7 +225,8 @@ final class CropEditorCanvasView: NSView {
     /// 既存の CropRect からズーム/オフセットの初期状態を復元する
     /// コントローラから CropRect を反映するときは必ずこれを使う（ズームが残ったまま cropRect だけ差し替えると二重に効く）
     func initializeFromCropRect(_ rect: CropRect) {
-        scrollEndDebouncer.cancel()
+        // 履歴の復元後に以前のドラッグイベントが届いても、復元した枠を上書きしない。
+        cancelPendingInteraction()
         cropRect = rect
         imageZoom = Self.minZoom
         recalculateImageOffset()
@@ -220,26 +234,28 @@ final class CropEditorCanvasView: NSView {
     }
 
     /// パン・ズームの表示状態を cropRect に取り込み、ズーム 1 と対応するオフセットに戻す（見た目は変わらない）
-    func commitViewTransformToCropRect() {
+    @discardableResult
+    func commitViewTransformToCropRect() -> NSRect {
         cropRect = computeFinalCropRect()
         imageZoom = Self.minZoom
-        recalculateImageOffset()
+        return recalculateImageOffset()
     }
 
     /// cropRect に対応する imageOffset を再計算する（ズーム 1 を前提とする）
-    func recalculateImageOffset() {
+    @discardableResult
+    func recalculateImageOffset() -> NSRect {
         let cropFrame = calculateCropFrameRect()
         guard cropFrame.width > 0, cropFrame.height > 0,
-              cropRect.width > AppConstants.normalizedTolerance,
-              cropRect.height > AppConstants.normalizedTolerance else {
+              cropRect.width > 0, cropRect.height > 0 else {
             imageOffset = .zero
-            return
+            return .zero
         }
         let baseWidth = cropFrame.width / cropRect.width
         let baseHeight = cropFrame.height / cropRect.height
         let offsetX = baseWidth * (0.5 - cropRect.x) - cropFrame.width / 2
         let offsetY = baseHeight * (0.5 - cropRect.y) - cropFrame.height / 2
         imageOffset = CGPoint(x: offsetX, y: offsetY)
+        return cropFrame
     }
 }
 

@@ -1,27 +1,44 @@
 import SwiftUI
 
-struct LayoutPresetsView: View {
-    @Bindable var viewModel: ManagementPanelViewModel
-    @State private var presets: [LayoutPreset] = []
-    @State private var selectedPreset: LayoutPreset?
-    @State private var selectedPresetWindowIndex: Int?
-    @State private var screens = ScreenInfo.current()
-    /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
-    @State private var activeNameSheet: NameSheet?
-    /// プリセットごとのサムネイル（ウィンドウ順）。描画のたびにクロップ画像を作らないよう事前に計算する
-    @State private var presetThumbnails: [String: [NSImage?]] = [:]
-    @State private var presetToDelete: LayoutPreset?
-    @State private var isShowingDeleteConfirmation = false
-    @State private var activeToast: ToastType?
-    @State private var toastTimerTask: Task<Void, Never>?
-    @State private var presetImages: [String: NSImage] = [:]
+private struct PresetThumbnail: View {
+    let state: WindowState
+    let imageManager: ImageManager
+    @State private var preview: CroppedImageHelper.Preview?
 
-    private enum ToastType: Equatable {
-        case deleted(LayoutPreset)
-        case success(String)
+    var body: some View {
+        RoundedThumbnail(image: preview?.image, size: RoundedThumbnail.compactSize, iconFont: .caption2)
+            .onAppear { refresh() }
+            .onChange(of: state) { refresh() }
+            .onDisappear { preview = nil }
+            .onReceive(imageManager.changedImageNames) { names in
+                var changes = CroppedImageHelper.ImageChanges(names, in: imageManager)
+                guard let preview, changes.affects(preview, savedName: state.imageName) else { return }
+                refresh()
+            }
     }
 
-    private enum NameSheet: Identifiable {
+    private func refresh() {
+        preview = CroppedImageHelper.previews(for: [state], maxPixelSize: CroppedImageHelper.compactPixelSize, in: imageManager).first
+    }
+}
+
+struct LayoutPresetsView: View {
+    let viewModel: ManagementPanelViewModel
+    private var browser: LayoutPresetBrowser { viewModel.presetBrowser }
+    /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
+    @State private var activeNameSheet: NameSheet?
+    @State private var presetToDelete: LayoutPreset?
+
+    private var isShowingDeleteConfirmation: Binding<Bool> {
+        Binding(
+            get: { presetToDelete != nil },
+            set: { presented in
+                if !presented { presetToDelete = nil }
+            }
+        )
+    }
+
+    enum NameSheet: Identifiable {
         case save
         case create
         case rename(LayoutPreset)
@@ -42,41 +59,56 @@ struct LayoutPresetsView: View {
             }
         }
 
-        var initialName: String {
-            if case .rename(let preset) = self { return preset.name }
-            return ""
-        }
-
         /// 重複判定から除外する名前（リネーム時の自分自身。大文字小文字だけの変更を重複扱いしない）
         var excludedName: String? {
             if case .rename(let preset) = self { return preset.name }
             return nil
         }
+
+        @MainActor
+        func apply(name: String, to model: ManagementPanelViewModel) {
+            switch self {
+            case .save:
+                guard let states = model.captureCurrentWindowStates(), model.savePreset(name: name, states: states) else {
+                    model.appDelegate?.showLayoutError()
+                    return
+                }
+            case .create:
+                model.createNewLayout(name: name)
+            case .rename(let preset):
+                if name != preset.name, !model.renamePreset(preset, to: name) {
+                    model.appDelegate?.showLayoutError()
+                }
+            }
+        }
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if let preset = selectedPreset {
-                presetDetailScreen(preset: preset)
-            } else {
-                presetListScreen
+            if viewModel.isPanelVisible {
+                if let preset = browser.selected {
+                    presetDetailScreen(preset: preset)
+                } else {
+                    presetListScreen
+                }
             }
 
             // Toast banner
-            if let toast = activeToast {
+            if viewModel.isPanelVisible, let toast = browser.toast {
                 HStack(spacing: 12) {
                     switch toast {
                     case .deleted(let preset):
                         Text(String(format: L("layout.deleted_message"), preset.name))
                             .lineLimit(1)
                         Button(L("layout.undo")) {
-                            restoreDeletedPreset()
+                            if !viewModel.restoreDeletedPreset(preset) { viewModel.appDelegate?.showLayoutError() }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     case .success(let message):
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
+                            .accessibilityHidden(true)
                         Text(message)
                             .lineLimit(1)
                     }
@@ -89,41 +121,46 @@ struct LayoutPresetsView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: activeToast)
+        .animation(.easeInOut(duration: 0.3), value: browser.toast)
         .confirmationDialog(
             L("layout.delete_confirm_title"),
-            isPresented: $isShowingDeleteConfirmation,
+            isPresented: isShowingDeleteConfirmation,
             presenting: presetToDelete
         ) { preset in
             Button(L("layout.delete_button"), role: .destructive) {
-                performDeletePreset(preset)
+                if !viewModel.deletePreset(preset) { viewModel.appDelegate?.showLayoutError() }
             }
-            Button(L("management.cancel"), role: .cancel) {}
+            Button(L("management.cancel"), role: .cancel) { presetToDelete = nil }
         } message: { preset in
             Text(String(format: L("layout.delete_confirm_message"), preset.name))
         }
         .sheet(item: $activeNameSheet) { sheet in
             PresetNameSheetView(
                 title: sheet.title,
-                initialName: sheet.initialName,
-                isNameTaken: { viewModel.presetExists(named: $0, excluding: sheet.excludedName) },
-                onApply: { name in performNameSheetAction(sheet, name: name) }
+                initialName: sheet.excludedName ?? "",
+                isNameTaken: { viewModel.presetManager.presetExists(named: $0, excluding: sheet.excludedName) },
+                onApply: { name in sheet.apply(name: name, to: viewModel) }
             )
         }
+        .onAppear { refreshPresets() }
+        .onChange(of: viewModel.isPanelVisible) { _, visible in
+            if !visible { clearPresentations() }
+        }
         .onDisappear {
-            toastTimerTask?.cancel()
+            clearPresentations()
+            browser.releasePreviews()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = ScreenInfo.current()
+            guard viewModel.isPanelVisible, browser.selected != nil else { return }
+            browser.updateScreens(ScreenInfo.current())
         }
         // この画面・メニューなど、すべての経路からの保存・更新・削除・リネーム・復元をここで反映する
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.layoutPresetsDidChange, object: viewModel.presetManager)) { _ in
             refreshPresets()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.registeredImagesDidChange)) { _ in
-            CroppedImageHelper.invalidateCache()
-            rebuildThumbnails()
-            rebuildPresetImages(for: selectedPreset)
+        .onReceive(viewModel.imageManager.changedImageNames) { names in
+            guard viewModel.isPanelVisible else { return }
+            browser.refresh(.images(names))
         }
     }
 
@@ -152,26 +189,27 @@ struct LayoutPresetsView: View {
             .padding(.vertical, 8)
 
             // List
-            if presets.isEmpty {
+            if browser.presets.isEmpty {
                 EmptySelectionView(
                     message: L("management.select_preset"),
                     icon: "rectangle.3.group"
                 )
             } else {
                 List {
-                    ForEach(presets, id: \.name) { preset in
+                    ForEach(browser.presets, id: \.name) { preset in
                         presetRow(for: preset)
                     }
                 }
             }
         }
-        .onAppear { refreshPresets() }
     }
 
     // MARK: - Preset Row
 
     @ViewBuilder
     private func presetRow(for preset: LayoutPreset) -> some View {
+        let select = { browser.openPreset(preset) }
+        let actions = makePresetActionButtons(for: preset)
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(preset.name)
@@ -192,63 +230,42 @@ struct LayoutPresetsView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(Array(thumbnails(for: preset).enumerated()), id: \.offset) { _, image in
-                        RoundedThumbnail(image: image, size: RoundedThumbnail.compactSize, iconFont: .caption2)
+                LazyHStack(spacing: 4) {
+                    ForEach(preset.states.indices.reversed(), id: \.self) { index in
+                        PresetThumbnail(state: preset.states[index], imageManager: viewModel.imageManager)
                     }
                 }
             }
             .frame(maxWidth: .infinity)
 
-            makePresetActionButtons(for: preset)
+            actions
 
             Image(systemName: "chevron.right")
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture {
-            selectPreset(preset)
-            selectedPresetWindowIndex = nil
-        }
+        .onTapGesture(perform: select)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(preset.name)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, select)
         .hoverRowHighlight()
-        .contextMenu {
-            Button { applyPreset(preset) } label: {
-                Label(L("layout.apply"), systemImage: "play")
-            }
-            Button { updatePreset(preset) } label: {
-                Label(L("layout.update"), systemImage: "arrow.triangle.2.circlepath")
-            }
-            Button {
-                startRename(preset)
-            } label: {
-                Label(L("layout.rename"), systemImage: "pencil")
-            }
-            Divider()
-            Button(role: .destructive) { confirmDeletePreset(preset) } label: {
-                Label(L("layout.delete"), systemImage: "trash")
-            }
-        }
+        .contextMenu { actions.menuItems }
     }
 
     // MARK: - Shared Components
 
-    private func thumbnails(for preset: LayoutPreset) -> [NSImage?] {
-        presetThumbnails[preset.name] ?? []
-    }
-
-    private func thumbnail(for preset: LayoutPreset, at index: Int) -> NSImage? {
-        let images = thumbnails(for: preset)
-        return images.indices.contains(index) ? images[index] : nil
-    }
-
-    @ViewBuilder
-    private func makePresetActionButtons(for preset: LayoutPreset) -> some View {
+    func makePresetActionButtons(for preset: LayoutPreset) -> PresetActionButtonsView {
         PresetActionButtonsView(
-            onApply: { applyPreset(preset) },
-            onUpdate: { updatePreset(preset) },
-            onRename: { startRename(preset) },
-            onDelete: { confirmDeletePreset(preset) }
+            canApply: !preset.states.isEmpty,
+            canUpdate: !viewModel.windows.isEmpty,
+            onApply: {
+                if !preset.states.isEmpty, !viewModel.applyLayout(preset) { viewModel.appDelegate?.showLayoutError() }
+            },
+            onUpdate: { viewModel.updateLayout(preset) },
+            onRename: { activeNameSheet = .rename(preset) },
+            onDelete: { presetToDelete = preset }
         )
     }
 }
@@ -256,17 +273,24 @@ struct LayoutPresetsView: View {
 // MARK: - Detail Screen
 
 extension LayoutPresetsView {
+    func windowSelection(in preset: LayoutPreset) -> Binding<Int?> {
+        Binding(get: { browser.selectedIndex }, set: { index in
+            // 再読み込み前の行番号で別の窓を選択しない。
+            guard browser.selected == preset else { return }
+            browser.selectWindow(index)
+        })
+    }
+
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
-        let states = preset.frontToBackStates.map { state in
-            let name = presetImages[state.imageName] == nil ? AppConstants.defaultImageName : state.imageName
-            return state.forDisplayedImage(named: name).resolvedForRestore(on: screens).state
-        }
+        let states = browser.states
+        let previews = browser.previews
+        let selection = windowSelection(in: preset)
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
                 Button {
-                    selectPreset(nil)
+                    browser.select(nil)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
@@ -288,24 +312,23 @@ extension LayoutPresetsView {
             // Minimap
             PresetMinimapView(
                 states: states,
-                images: presetImages,
+                globalGhostAlpha: viewModel.globalGhostAlpha,
+                imageAt: { previews[$0].image },
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
-                selectedIndices: selectedPresetWindowIndex.map { [$0] } ?? [],
-                onWindowTapped: { index in
-                    selectedPresetWindowIndex = index
-                }
+                selectedIndices: browser.selectedIndex.map { [$0] } ?? [],
+                onWindowTapped: { selection.wrappedValue = $0 }
             )
 
             Divider()
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(preset: preset, states: states)
+                presetWindowList(states: states, previews: previews, selection: selection)
                     .splitPanelFrame()
                 PresetDetailView(
-                    viewModel: viewModel,
+                    previews: previews,
                     states: states,
-                    selectedIndex: selectedPresetWindowIndex
+                    selectedIndex: browser.selectedIndex
                 )
                 .splitPanelFrame()
             }
@@ -313,11 +336,14 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(preset: LayoutPreset, states: [WindowState]) -> some View {
-        List(selection: $selectedPresetWindowIndex) {
-            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+    private func presetWindowList(
+        states: [WindowState], previews: [CroppedImageHelper.Preview], selection: Binding<Int?>
+    ) -> some View {
+        List(selection: selection) {
+            ForEach(states.indices, id: \.self) { index in
+                let state = states[index]
                 HStack(spacing: 8) {
-                    RoundedThumbnail(image: thumbnail(for: preset, at: index), iconFont: .caption2)
+                    RoundedThumbnail(image: previews[index].image, iconFont: .caption2)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.imageName)
@@ -344,142 +370,15 @@ extension LayoutPresetsView {
 // MARK: - Actions
 
 extension LayoutPresetsView {
-    private func startRename(_ preset: LayoutPreset) {
-        activeNameSheet = .rename(preset)
-    }
-
-    /// 名前入力シートの確定処理。`name` は正規化済みで、既存プリセットと重複しない。
-    private func performNameSheetAction(_ sheet: NameSheet, name: String) {
-        switch sheet {
-        case .save: savePreset(name: name)
-        case .create: createNewLayout(name: name)
-        case .rename(let preset): renamePreset(preset, to: name)
-        }
-    }
-
     private func refreshPresets() {
-        let presetsBeforeRefresh = presets
-        let newPresets = viewModel.loadPresets()
-        if newPresets != presets || presetThumbnails.isEmpty {
-            presets = newPresets
-            rebuildThumbnails()
-        }
-        // 詳細表示中のプリセットを最新の内容に差し替える（他の経路で削除された場合は一覧へ戻る）
-        if let selected = selectedPreset {
-            // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
-            let duplicated = presetsBeforeRefresh.filter { $0.id == selected.id }.count > 1
-            let candidates = newPresets.filter { $0.id == selected.id }
-            let latest = candidates.first { $0.name == selected.name } ?? (!duplicated && candidates.count == 1 ? candidates.first : nil)
-            if latest != selected {
-                selectPreset(latest)
-            }
-            if latest?.states != selected.states {
-                selectedPresetWindowIndex = nil
-            }
-        }
+        guard viewModel.isPanelVisible else { return }
+        browser.reload(viewModel.presetManager.loadPresets())
     }
 
-    private func selectPreset(_ preset: LayoutPreset?) {
-        rebuildPresetImages(for: preset)
-        selectedPreset = preset
-    }
-
-    private func rebuildPresetImages(for preset: LayoutPreset?) {
-        guard let preset else {
-            presetImages = [:]
-            return
-        }
-        presetImages = preset.states.reduce(into: [String: NSImage]()) { dict, state in
-            guard dict[state.imageName] == nil else { return }
-            let resolved = AppDelegate.resolvedImage(named: state.imageName)
-            dict[resolved.displayName] = resolved.image
-        }
-    }
-
-    private func rebuildThumbnails() {
-        // 旧版で ID が重複したレイアウトも一覧と同じ名前で識別する。
-        presetThumbnails = Dictionary(
-            presets.map { preset in
-                (preset.name, preset.frontToBackStates.map { viewModel.croppedPreviewImage(for: $0) })
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
-    private func savePreset(name: String) {
-        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        if !viewModel.savePreset(name: name, states: states) {
-            AlertFactory.showLayoutError()
-        }
-    }
-
-    private func applyPreset(_ preset: LayoutPreset) {
-        guard !preset.states.isEmpty else { return }
-        viewModel.applyLayout(preset)
-        showToast(.success(String(format: L("layout.applied_message"), preset.name)))
-    }
-
-    private func updatePreset(_ preset: LayoutPreset) {
-        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        guard AlertFactory.confirmLayoutUpdate(preset.name) else { return }
-        guard viewModel.updatePreset(preset, states: states) else {
-            AlertFactory.showLayoutError()
-            return
-        }
-        showToast(.success(String(format: L("layout.updated_message"), preset.name)))
-    }
-
-    private func renamePreset(_ preset: LayoutPreset, to newName: String) {
-        guard newName != preset.name else { return }
-        if !viewModel.renamePreset(from: preset.name, to: newName) {
-            AlertFactory.showLayoutError()
-        }
-    }
-
-    private func confirmDeletePreset(_ preset: LayoutPreset) {
-        presetToDelete = preset
-        isShowingDeleteConfirmation = true
-    }
-
-    private func performDeletePreset(_ preset: LayoutPreset) {
-        // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        guard viewModel.deletePreset(named: preset.name) else {
-            AlertFactory.showLayoutError()
-            return
-        }
-        showToast(.deleted(preset))
-    }
-
-    private func restoreDeletedPreset() {
-        guard case .deleted(let preset) = activeToast else { return }
-        toastTimerTask?.cancel()
-        if !viewModel.restorePreset(preset) {
-            AlertFactory.showLayoutError()
-        }
-        withAnimation {
-            activeToast = nil
-        }
-    }
-
-    private func showToast(_ toast: ToastType) {
-        toastTimerTask?.cancel()
-        withAnimation {
-            activeToast = toast
-        }
-        toastTimerTask = Task {
-            do {
-                try await Task.sleep(for: .seconds(AppConstants.layoutUndoTimeoutSeconds))
-                withAnimation {
-                    activeToast = nil
-                }
-            } catch {
-                // Cancelled — do nothing
-            }
-        }
-    }
-
-    private func createNewLayout(name: String) {
-        viewModel.createNewLayout(name: name)
+    private func clearPresentations() {
+        activeNameSheet = nil
+        presetToDelete = nil
+        if case .success = browser.toast { browser.dismissToast() }
     }
 }
 
@@ -506,15 +405,19 @@ struct PresetNameSheetView: View {
         _name = State(initialValue: initialName)
     }
 
+    private var validation: PresetNameValidation {
+        PresetNameValidation.validate(name, isNameTaken: isNameTaken)
+    }
+
     var body: some View {
-        let validation = PresetNameValidation.validate(name, isNameTaken: isNameTaken)
+        let displayedValidation = validation
         VStack(spacing: 16) {
             Text(title)
                 .font(.headline)
             TextField(L("layout.name_placeholder"), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: AppConstants.layoutDialogFieldWidth)
-            if validation == .duplicate {
+            if displayedValidation == .duplicate {
                 Label(L("layout.name_exists"), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.red)
@@ -525,12 +428,13 @@ struct PresetNameSheetView: View {
                 }
                 .keyboardShortcut(.cancelAction)
                 Button(L("management.apply")) {
-                    guard case .valid(let validName) = validation else { return }
+                    // 入力直後の Return では、直前の描画時点の名前が残っていることがある。
+                    guard let validName = validation.validName else { return }
                     onApply(validName)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(validation.validName == nil)
+                .disabled(displayedValidation.validName == nil)
             }
         }
         .padding(20)
@@ -541,6 +445,10 @@ struct PresetNameSheetView: View {
 
 enum LayoutPresetText {
     private static let itemsCountKey = "layout.items_count"
+
+    static func frontPosition(at index: Int) -> String {
+        String(format: L("layout.front_position"), index + 1)
+    }
 
     /// プリセットのウィンドウ数の表示（例: "1 item" / "3 items" / "3件"）。
     ///
@@ -579,44 +487,63 @@ enum PresetNameValidation: Equatable {
 // MARK: - PresetActionButtonsView
 
 struct PresetActionButtonsView: View {
+    let canApply: Bool
+    let canUpdate: Bool
     let onApply: () -> Void
     let onUpdate: () -> Void
     let onRename: () -> Void
     let onDelete: () -> Void
 
+    @ViewBuilder
+    var menuItems: some View {
+        Button(action: onApply) { Label(L("layout.apply"), systemImage: "play") }
+            .disabled(!canApply)
+        Button(action: onUpdate) { Label(L("layout.update"), systemImage: "arrow.triangle.2.circlepath") }
+            .disabled(!canUpdate)
+        Button(action: onRename) { Label(L("layout.rename"), systemImage: "pencil") }
+        Divider()
+        Button(role: .destructive, action: onDelete) { Label(L("layout.delete"), systemImage: "trash") }
+    }
+
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 8) {
-                Button { onApply() } label: {
+                Button(action: onApply) {
                     Image(systemName: "play")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.green)
+                .disabled(!canApply)
+                .accessibilityLabel(L("layout.apply"))
                 .help(L("layout.apply"))
 
-                Button { onUpdate() } label: {
+                Button(action: onUpdate) {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
+                .disabled(!canUpdate)
+                .accessibilityLabel(L("layout.update"))
                 .help(L("layout.update"))
             }
 
             HStack(spacing: 8) {
-                Button { onRename() } label: {
+                Button(action: onRename) {
                     Image(systemName: "pencil")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(L("layout.rename"))
                 .help(L("layout.rename"))
 
-                Button { onDelete() } label: {
+                Button(action: onDelete) {
                     Image(systemName: "trash")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.red)
+                .accessibilityLabel(L("layout.delete"))
                 .help(L("layout.delete"))
             }
         }

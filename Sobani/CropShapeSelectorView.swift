@@ -41,6 +41,8 @@ final class CropShapeSelectorView: NSView {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        // アーカイブに含まれる古いボタンと再構築したボタンが重ならないようにする。
+        subviews = []
         setupSubviews()
     }
 
@@ -79,46 +81,30 @@ final class CropShapeSelectorView: NSView {
         updateLinkButtonAppearance()
     }
 
-    private static let shapeTooltipKeys: [CropShape: String] = [
-        .rectangle: "crop_editor.shape_rectangle",
-        .circle: "crop_editor.shape_circle",
-        .roundedRectangle: "crop_editor.shape_rounded_rect"
-    ]
-
     private func createShapeButtons() {
         for (index, shape) in CropShape.allCases.enumerated() {
-            let button = NSButton(frame: .zero)
-            button.isBordered = false
+            let button = makeSelectorButton(action: #selector(shapeButtonTapped(_:)))
             button.tag = index
-            button.wantsLayer = true
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.imagePosition = .imageOnly
             button.image = SFSymbolUtils.icon(
                 symbolName(for: shape), pointSize: AppConstants.menuIconPointSize, weight: .medium
             )
-            button.toolTip = L(Self.shapeTooltipKeys[shape, default: ""])
-            button.target = self
-            button.action = #selector(shapeButtonTapped(_:))
-            button.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-
-            NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: AppConstants.shapeButtonSize),
-                button.heightAnchor.constraint(equalToConstant: AppConstants.shapeButtonSize)
-            ])
-
-            stackView.addArrangedSubview(button)
+            button.toolTip = switch shape {
+            case .rectangle: L("crop_editor.shape_rectangle")
+            case .circle: L("crop_editor.shape_circle")
+            case .roundedRectangle: L("crop_editor.shape_rounded_rect")
+            }
             shapeButtons.append(button)
         }
     }
 
-    private func createLinkButton() {
+    private func makeSelectorButton(action: Selector) -> NSButton {
         let button = NSButton(frame: .zero)
         button.isBordered = false
         button.wantsLayer = true
         button.translatesAutoresizingMaskIntoConstraints = false
         button.imagePosition = .imageOnly
         button.target = self
-        button.action = #selector(linkButtonTapped)
+        button.action = action
         button.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
         NSLayoutConstraint.activate([
@@ -127,7 +113,11 @@ final class CropShapeSelectorView: NSView {
         ])
 
         stackView.addArrangedSubview(button)
-        linkButton = button
+        return button
+    }
+
+    private func createLinkButton() {
+        linkButton = makeSelectorButton(action: #selector(linkButtonTapped))
     }
 
     // MARK: - Actions
@@ -191,9 +181,7 @@ final class CropShapeSelectorView: NSView {
             return "oval.portrait"
         case (.roundedRectangle, .square):
             return "square"
-        case (.roundedRectangle, .landscape):
-            return "rectangle.roundedtop"
-        case (.roundedRectangle, .portrait):
+        case (.roundedRectangle, .landscape), (.roundedRectangle, .portrait):
             return "rectangle.roundedtop"
         }
     }

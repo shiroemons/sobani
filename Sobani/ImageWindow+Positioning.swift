@@ -3,11 +3,17 @@ import AppKit
 // MARK: - ImageWindow + Positioning
 
 extension ImageWindow {
+    var localizedScreenName: String {
+        let screen = window.screen ?? NSScreen.screen(containing: window.frame)
+        guard let name = screen?.localizedName, !name.isEmpty else { return L("image.unknown") }
+        return name
+    }
+
     /// 画像を今いる画面（なければメイン画面）の可視領域の中央に置く。
     ///
     /// UI 操作のため `.position` を通知する（通知しないと起動時・スリープ復帰の復元で元の位置に戻される）。
     func centerOnScreen() {
-        guard let screen = window.screen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(window.screen) else { return }
         let visibleFrame = screen.visibleFrame
         placeImage(center: CGPoint(x: visibleFrame.midX, y: visibleFrame.midY), size: imageView.frame.size)
         notifyStateDidChange(.position)
@@ -49,13 +55,9 @@ extension ImageWindow {
             notifyStateDidChange(.position)
             return
         }
-        let targetHeight: CGFloat
-        if preferWidth && imageView.aspectRatio > 0 {
-            targetHeight = size.width / imageView.aspectRatio
-        } else {
-            targetHeight = size.height
-        }
-        let newSize = Self.clampedImageSize(height: targetHeight, aspectRatio: imageView.aspectRatio)
+        let useWidth = preferWidth && imageView.aspectRatio.isFinite && imageView.aspectRatio > 0
+        let newSize = Self.clampedImageSize(
+            dimension: useWidth ? size.width : size.height, isWidth: useWidth, aspectRatio: imageView.aspectRatio)
         let sizeChanged = !GeometryUtils.isApproximatelyEqual(newSize.width, oldSize.width)
             || !GeometryUtils.isApproximatelyEqual(newSize.height, oldSize.height)
         // サイズが変わらないときは現在のサイズのまま置く（縦横比から計算し直した幅の誤差で大きさを変えない）

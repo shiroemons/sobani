@@ -2,6 +2,47 @@ import Cocoa
 import Testing
 @testable import Sobani
 
+extension WindowDetailTests {
+    @Test func detailActionsRequireTheSameSingleSelectionInTheVisibleTab() throws {
+        let delegate = AppDelegate()
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 60, height: 40)
+        let windows = (1...2).map { delegate.makeImageWindow(image: image, displayName: "test.png", windowId: $0) }
+        delegate.zOrderedWindows = windows
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        defer {
+            model.setPanelVisible(false)
+            windows.forEach { $0.dismiss() }
+        }
+        model.selectedWindowIds = [1]
+        let detail = WindowDetailView(viewModel: model)
+        let flip = detail.selectionAction(id: 1, action: model.flipWindow)
+        flip()
+        #expect(windows[0].imageView.isFlippedHorizontally)
+        let reset = detail.selectionAction(id: 1, action: model.resetDisplay)
+        for selection: Set<Int> in [[], [2], [1, 2]] {
+            model.selectedWindowIds = selection
+            reset()
+            #expect(windows[0].imageView.isFlippedHorizontally)
+        }
+        model.selectedWindowIds = [1]
+        let opacity = detail.opacityBinding(detail.selectedWindows.opacity)
+        model.selectedTab = .settings
+        opacity.wrappedValue = 0.25
+        #expect(windows[0].imageView.opacityLevel == 1)
+        reset()
+        #expect(windows[0].imageView.isFlippedHorizontally)
+        model.selectedTab = nil
+        #expect(model.activeTab == .images)
+        reset()
+        #expect(!windows[0].imageView.isFlippedHorizontally)
+        model.setPanelVisible(false)
+        flip()
+        #expect(!windows[0].imageView.isFlippedHorizontally)
+        #expect(!windows[1].imageView.isFlippedHorizontally)
+    }
+}
+
 @Suite("ImageWindow Static Methods Tests")
 struct ImageWindowTests {
 
@@ -46,35 +87,25 @@ struct ImageWindowTests {
         #expect(abs(result.width - 1200) < AppConstants.floatingPointTolerance)
     }
 
-    // MARK: - calculateImageDimensions Tests
-
-    @Test("正方形画像のアスペクト比")
-    func calculateImageDimensionsSquare() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 600, imageSize: NSSize(width: 500, height: 500)
-        )
-        #expect(abs(result.aspectRatio - 1.0) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.width - 600) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("横長画像の幅計算")
-    func calculateImageDimensionsLandscape() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 300, imageSize: NSSize(width: 800, height: 400)
-        )
-        // scale = 300/400 = 0.75, width = 800 * 0.75 = 600
-        #expect(abs(result.width - 600) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.aspectRatio - 2.0) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test("縦長画像の幅計算")
-    func calculateImageDimensionsPortrait() {
-        let result = ImageWindow.calculateImageDimensions(
-            baseHeight: 600, imageSize: NSSize(width: 200, height: 800)
-        )
-        // scale = 600/800 = 0.75, width = 200 * 0.75 = 150
-        #expect(abs(result.width - 150) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.aspectRatio - 0.25) < AppConstants.floatingPointTolerance)
+    @MainActor @Test("初期表示と差し替えで同じ画像比率と寸法制限を使う", arguments: [
+        CGSize(width: 500, height: 500), CGSize(width: 800, height: 400), CGSize(width: 200, height: 800),
+        CGSize(width: 16_384, height: 1), CGSize(width: 1, height: 16_384)
+    ])
+    func initialSizeMatchesReplacement(sourceSize: CGSize) {
+        let image = NSImage(size: sourceSize)
+        let initial = ImageWindow(image: image)
+        let replacement = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
+        defer {
+            initial.dismiss()
+            replacement.dismiss()
+        }
+        replacement.applyImage(image)
+        let size = initial.imageView.frame.size
+        #expect(size == replacement.imageView.frame.size)
+        #expect(size == ImageWindow.calculateWindowSize(imageSize: sourceSize, maxHeight: AppConstants.defaultWindowHeight))
+        #expect(size.width >= 1 && size.height >= 1)
+        #expect(initial.imageView.aspectRatio == sourceSize.width / sourceSize.height)
+        #expect(replacement.imageView.aspectRatio == initial.imageView.aspectRatio)
     }
 
     // MARK: - anchoredFrames Tests
@@ -223,7 +254,7 @@ struct ImageWindowTests {
         let result = ImageWindow.formatLocalizedDisplayName(
             displayName: "", defaultName: "default", localizedDefault: "デフォルト"
         )
-        #expect(result == "")
+        #expect(result.isEmpty)
     }
 
     // MARK: - menuTitleLocalizationKey Tests
@@ -252,6 +283,258 @@ struct ImageWindowTests {
             ImageWindow.menuTitleLocalizationKey(forTag: MenuItemTag.close.rawValue)
                 == "menu.close_image"
         )
+    }
+}
+
+extension WindowSessionTests {
+    @Test func dropsAndWindowMenusUseTheRestoredImageLibrary() throws {
+        session.restoreWindowSession(images: images)
+        let first = try #require(session.zOrderedWindows.first)
+        let url = directory.appendingPathComponent("dropped.png")
+        var failures: [String] = []
+        session.presentAlert = {
+            failures.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        first.imageView.onDropImage?(url, true)
+        #expect(failures.count == 1)
+        #expect(session.zOrderedWindows.count == 1)
+        try createTestPNGData().write(to: url)
+        first.imageView.onDropImage?(url, false)
+        #expect(first.displayName == "dropped.png")
+        #expect(images.registeredImageNames() == ["dropped.png"])
+        first.imageView.onDropImage?(url, true)
+        #expect(session.zOrderedWindows.count == 2)
+        let second = try #require(session.zOrderedWindows.first)
+        #expect(second !== first)
+        #expect(second.imageManager === images)
+        #expect(images.registeredImageNames().count == 2)
+        first.imageView.onMouseDown?()
+        #expect(session.zOrderedWindows.first === first)
+
+        let item = NSMenuItem()
+        item.representedObject = second.displayName
+        first.selectRegisteredImage(item)
+        #expect(first.imageView.sourceImage === second.imageView.sourceImage)
+        first.resetToDefault()
+        #expect(first.imageView.sourceImage === images.defaultImage())
+        first.addNewWindowWithImage(item)
+        #expect(session.zOrderedWindows.first?.displayName == second.displayName)
+        first.addNewWindow()
+        #expect(session.zOrderedWindows.first?.displayName == AppConstants.defaultImageName)
+        #expect(session.zOrderedWindows.count == 4)
+        #expect(failures.count == 1)
+    }
+
+    @Test func replaceImageOnlyAfterSuccessfulRegistration() throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = ImageWindow(image: source, imageManager: images)
+        window.delegate = session
+        defer { window.dismiss() }
+        window.enterCropMode()
+        let name = window.displayName
+        let url = directory.appendingPathComponent("replacement.png")
+        var failures: [String] = []
+        session.presentAlert = {
+            failures.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        session.selectImageFile = { _ in url }
+        window.changeImage()
+        #expect(failures.count == 1)
+        #expect(failures.first?.hasPrefix("replacement.png\n\n") == true)
+        #expect(window.isEditingCrop)
+        #expect(window.imageView.sourceImage === source)
+        #expect(window.displayName == name)
+
+        try createTestPNGData().write(to: url)
+        window.changeImage()
+        #expect(failures.count == 1)
+        #expect(!window.isEditingCrop)
+        #expect(window.displayName == url.lastPathComponent)
+        let saved = try #require(images.registeredImage(named: window.displayName))
+        #expect(window.imageView.sourceImage === saved.image)
+    }
+}
+
+@Suite("画像ウィンドウのメニュー")
+@MainActor
+struct ImageWindowMenuTests {
+    @Test func containerRoutesClicksToOpaquePixelsUnlessAdjusting() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64, transparentRight: true)
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        let container = try #require(window.window.contentView)
+        let left = CGPoint(x: container.bounds.width / 4, y: container.bounds.midY)
+        let right = CGPoint(x: container.bounds.width * 0.75, y: container.bounds.midY)
+        #expect(container.hitTest(left) === window.imageView)
+        #expect(container.hitTest(right) == nil)
+        window.toggleFlip()
+        #expect(container.hitTest(left) == nil)
+        #expect(container.hitTest(right) === window.imageView)
+        window.showAdjustmentPanel()
+        #expect(container.hitTest(left) === window.imageView)
+        window.showAdjustmentPanel()
+        #expect(container.hitTest(left) == nil)
+    }
+
+    @Test func contextMenuReusesOpacitySliderAndRefreshesItsLanguage() throws {
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
+        defer { window.dismiss() }
+        let menu = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(menu)
+        let container = try #require(menu.item(withMenuTag: .opacitySliderContext)?.view)
+        let slider = try #require(SliderMenuItemFactory.slider(in: container))
+        slider.doubleValue = 0.5
+        let action = try #require(slider.action)
+        try #require(NSApp.sendAction(action, to: slider.target, from: slider))
+        #expect(window.imageView.opacityLevel == 0.5)
+        SliderMenuItemFactory.update(container, value: 1, title: "旧言語")
+        window.menuNeedsUpdate(menu)
+        #expect(slider.accessibilityLabel() == L("adjust.opacity"))
+        #expect(container.subviews.contains { ($0 as? NSTextField)?.stringValue == L("adjust.opacity") })
+        #expect(slider.doubleValue == 0.5)
+    }
+
+    @Test func contextSubmenusLoadOnlyOnDemandAndReflectEdits() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+        let window = ImageWindow(image: image, imageManager: manager)
+        defer {
+            window.dismiss()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let menu = try #require(window.imageView.menu)
+        #expect(menu.numberOfItems == 0)
+        window.toggleFlip()
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let quit = try #require(menu.item(withMenuTag: .quit))
+        let alternate = try #require(menu.item(withMenuTag: .quitWithoutSaving))
+        #expect(quit.action == #selector(ImageWindow.quitApp))
+        #expect(quit.keyEquivalentModifierMask == [.command])
+        #expect(alternate.action == #selector(ImageWindow.quitAppWithoutSaving))
+        #expect(alternate.isAlternate && alternate.keyEquivalentModifierMask == [.command, .option])
+        let change = try #require(menu.item(withMenuTag: .changeImageSubmenu)?.submenu)
+        let add = try #require(menu.item(withMenuTag: .addNewWindowSubmenu)?.submenu)
+        let other = try #require(menu.item(withMenuTag: .otherSubmenu)?.submenu)
+        #expect(menu.item(withMenuTag: .flipContext)?.state == .on)
+        #expect([change, add, other].allSatisfy { $0.delegate === window && $0.items.isEmpty })
+
+        let name = try #require(manager.registerImage(image, name: "sample"))
+        window.displayName = name
+        window.menuNeedsUpdate(change)
+        let selected = try #require(change.items.first { $0.representedObject as? String == name })
+        #expect(selected.action == #selector(ImageWindow.selectRegisteredImage(_:)))
+        #expect(selected.state == .on)
+        #expect(add.items.isEmpty && other.items.isEmpty)
+        window.menuNeedsUpdate(add)
+        #expect(add.items.last?.representedObject as? String == name)
+        #expect(add.items.last?.action == #selector(ImageWindow.addNewWindowWithImage(_:)))
+
+        window.applyRotation(45)
+        window.applyOpacity(0.5)
+        window.menuNeedsUpdate(menu)
+        #expect(menu.item(withMenuTag: .otherSubmenu)?.submenu === other)
+        try #require(window.imageView.applyCrop(.full.with(shape: .circle)))
+        window.menuNeedsUpdate(other)
+        #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == true)
+        #expect(other.items.first { $0.action == #selector(ImageWindow.resetRotation) }?.isEnabled == true)
+        let deletion = try #require(other.items.first { $0.hasSubmenu }?.submenu)
+        #expect(deletion.items.first?.representedObject as? String == name)
+        window.menuNeedsUpdate(deletion)
+        #expect(deletion.items.count == 1)
+
+        try #require(manager.removeRegisteredImage(named: name))
+        window.resetCrop()
+        window.resetRotation()
+        window.resetOpacity()
+        window.menuNeedsUpdate(other)
+        #expect(other.item(withMenuTag: .resetCrop)?.isEnabled == false)
+        #expect(other.items.first { $0.action == #selector(ImageWindow.resetOpacity) }?.isEnabled == false)
+        #expect(other.items.first { $0.hasSubmenu }?.isEnabled == false)
+        window.menuNeedsUpdate(change)
+        #expect(!change.items.contains { $0.representedObject as? String == name })
+        window.menuDidClose(menu)
+        #expect(!add.items.isEmpty)
+        window.menuNeedsUpdate(menu)
+        window.contextMenuCleanup.flush()
+        #expect(!add.items.isEmpty)
+        window.menuDidClose(menu)
+        window.contextMenuCleanup.flush()
+        #expect([change, add, other].allSatisfy { $0.items.isEmpty })
+        window.menuNeedsUpdate(add)
+        #expect(!add.items.isEmpty)
+        #expect(!add.items.contains { $0.representedObject as? String == name })
+    }
+
+    @Test func floatingMenuReusesControlsUntilHidden() throws {
+        let window = ImageWindow(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64))
+        defer { window.dismiss() }
+        window.imageView.onDoubleClick?()
+        weak var retainedMenu: FloatingMenuController?
+        do {
+            let menu = try #require(window.floatingMenuController)
+            retainedMenu = menu
+            #expect(menu.isVisible)
+            menu.dismiss()
+            window.floatingMenu(menu, didChangeOpacity: 0.5)
+            window.floatingMenuDidSelectFlip(menu)
+            #expect(window.imageView.isFlippedHorizontally)
+            window.imageView.onDoubleClick?()
+            #expect(window.floatingMenuController === menu)
+            #expect(menu.currentOpacity == 0.5)
+            window.floatingMenuDidSelectGhostMode(menu)
+            #expect(window.window.ignoresMouseEvents)
+            window.floatingMenuDidSelectResetDisplay(menu)
+            #expect(!window.isGhostMode)
+            #expect(!window.imageView.isFlippedHorizontally)
+            #expect(window.imageView.opacityLevel == 1)
+            window.floatingMenuDidSelectHide(menu)
+            #expect(!menu.isVisible)
+        }
+        window.imageView.onDoubleClick?()
+        #expect(window.floatingMenuController == nil)
+        #expect(retainedMenu == nil)
+        window.setHidden(false)
+        #expect(window.window.isVisible)
+        window.imageView.onDoubleClick?()
+        let reopened = try #require(window.floatingMenuController)
+        window.floatingMenuDidSelectClose(reopened)
+        #expect(!window.window.isVisible && !reopened.isVisible)
+    }
+
+    @Test func cropFromMenuBlocksReentryAndDismissesOnHide() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        window.floatingMenuDidSelectCrop(FloatingMenuController())
+        let editor = try #require(window.cropEditorController)
+        window.enterCropModeAction()
+        window.imageView.onDoubleClick?()
+        #expect(window.cropEditorController === editor)
+        #expect(window.floatingMenuController == nil)
+        editor.flipTapped()
+        editor.doneTapped()
+        #expect(!window.isEditingCrop)
+        #expect(window.imageView.savedCrop?.isFlippedInCrop == true)
+        window.resetCrop()
+        #expect(window.imageView.savedCrop == nil)
+        #expect(window.imageView.image === image)
+        window.enterCropMode()
+        let pending = try #require(window.cropEditorController)
+        pending.flipTapped()
+        window.floatingMenuDidSelectRemoveBackground(FloatingMenuController())
+        #expect(!window.isRemovingBackground)
+        pending.cancelTapped()
+        #expect(!window.isEditingCrop && window.imageView.savedCrop == nil)
+        window.enterCropMode()
+        let finalEditor = try #require(window.cropEditorController)
+        finalEditor.flipTapped()
+        window.setHidden(true)
+        #expect(!finalEditor.isVisible)
+        #expect(window.cropEditorController == nil)
+        #expect(window.imageView.savedCrop == nil)
     }
 }
 
@@ -288,12 +571,80 @@ struct ImageWindowNotificationTests {
         }
     }
 
+    @Test func equivalentRotationDoesNotNotifyAgain() {
+        let window = ImageWindow(image: NSImage(size: NSSize(width: 40, height: 20)))
+        defer { window.dismiss() }
+        let capture = NotificationCapture()
+        let observer = observeStateChanges(of: window, into: capture)
+        defer { NotificationCenter.default.removeObserver(observer) }
+        window.applyRotation(45)
+        window.applyRotation(405)
+        window.applyRotation(-315)
+        #expect(capture.triggers == [AppConstants.SnapshotTrigger.rotation.rawValue])
+    }
+
+    @Test func adjustmentPanelFollowsOnlyItsWindowUntilClosed() throws {
+        let window = ImageWindow(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64))
+        defer { window.dismiss() }
+        window.floatingMenuDidSelectAdjust(FloatingMenuController())
+        let panel = try #require(window.adjustmentPanelController)
+        #expect(panel.isVisible)
+        #expect(window.imageView.isAdjustmentPanelActive)
+        window.imageView.scrollRotationHandler?(10)
+        #expect(window.imageView.rotationAngle == 10 * AppConstants.dialScrollSensitivity)
+        window.rotationPanel(panel, didChangeAngle: 0)
+        #expect(window.imageView.rotationAngle == 0)
+        let screen = try #require(NSScreen.main)
+        window.window.setFrameOrigin(screen.visibleFrame.origin)
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window.window)
+        #expect(panel.currentPosition == window.imageFrameInScreen.origin)
+        window.adjustmentPanel(panel, didSelectMonitor: screen)
+        #expect(screen.visibleFrame.intersects(window.window.frame))
+        window.showAdjustmentPanel()
+        #expect(!panel.isVisible)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(window.imageView.scrollRotationHandler == nil)
+        #expect(!window.imageView.isAdjustmentPanelActive)
+        let previous = panel.currentPosition
+        window.showAdjustmentPanel()
+        window.window.setFrameOrigin(CGPoint(x: previous.x + 20, y: previous.y))
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window.window)
+        #expect(panel.currentPosition == previous)
+        #expect(window.adjustmentPanelController?.currentPosition == window.imageFrameInScreen.origin)
+        window.setHidden(true)
+        #expect(window.adjustmentPanelController == nil)
+        #expect(!window.imageView.isAdjustmentPanelActive)
+    }
+
     @Test func backgroundRemovalBlocksCropEditor() {
         let window = ImageWindow(image: NSImage(size: NSSize(width: 10, height: 10)))
         window.isRemovingBackground = true
         window.enterCropMode()
         #expect(!window.isEditingCrop)
         #expect(!window.isRemoveBackgroundAvailable)
+    }
+
+    @Test(arguments: [true, false])
+    func confirmingUnchangedCropKeepsImageAndFractionalSize(hasCrop: Bool) throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 50, height: 50)
+        let imageWindow = ImageWindow(image: source)
+        defer { imageWindow.dismiss() }
+        let crop = CropRect(x: 0.25, y: 0, width: 0.5, height: 1)
+        if hasCrop { #expect(imageWindow.imageView.applyCrop(crop)) }
+        imageWindow.setPositionAndSize(origin: .zero, size: CGSize(width: 140, height: 234.3))
+        let frame = imageWindow.imageFrameInScreen
+        let image = imageWindow.imageView.image
+        let saved = imageWindow.imageView.savedCrop
+        let capture = NotificationCapture()
+        let observer = observeStateChanges(of: imageWindow, into: capture)
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        #expect(imageWindow.cropEditorDidConfirm(CropEditorPanelController(), cropRect: saved ?? .full))
+
+        #expect(imageWindow.imageView.image === image)
+        #expect(imageWindow.imageView.savedCrop == saved)
+        #expect(imageWindow.imageFrameInScreen == frame)
+        #expect(capture.triggers == [AppConstants.SnapshotTrigger.editing.rawValue])
     }
 
     @Test("サイズ変更時に状態変更通知が送られる")
@@ -347,6 +698,11 @@ struct ImageWindowNotificationTests {
         imageWindow.setPositionAndSize(origin: NSPoint(x: 10, y: 20), size: currentSize)
 
         #expect(capture.triggers == [AppConstants.SnapshotTrigger.position.rawValue])
+        // 高さを優先して縦横比を維持する場合、要求幅だけが異なってもサイズは変わらない。
+        let wider = CGSize(width: currentSize.width + 1, height: currentSize.height)
+        imageWindow.setPositionAndSize(origin: NSPoint(x: 15, y: 25), size: wider)
+        #expect(imageWindow.imageView.frame.size == currentSize)
+        #expect(capture.triggers == Array(repeating: AppConstants.SnapshotTrigger.position.rawValue, count: 2))
     }
 
     @Test("位置・サイズのリセットは回転・反転・不透明度を保ち、既定の高さで画面中央に置く")

@@ -148,6 +148,15 @@ import Testing
         #expect(!history.canUndo)
     }
 
+    @Test func onePixelCropCanBeUndone() {
+        let history = CropEditHistory(initialState: .full)
+        let pixel = 1 / CGFloat(AppConstants.maxImagePixelDimension)
+        let crop = CropRect.full.with(x: pixel, width: 1 - pixel)
+        history.record(crop)
+        #expect(history.undo() == .full)
+        #expect(history.redo() == crop)
+    }
+
     // MARK: - 空履歴でのundo/redoテスト
 
     /// 履歴が空の状態でundo()はnilを返すことを検証

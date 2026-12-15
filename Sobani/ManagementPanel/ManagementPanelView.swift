@@ -2,9 +2,15 @@ import SwiftUI
 
 struct ManagementPanelView: View {
     @Bindable var viewModel: ManagementPanelViewModel
+    @State private var columnVisibility: NavigationSplitViewVisibility
+
+    init(viewModel: ManagementPanelViewModel) {
+        self.viewModel = viewModel
+        _columnVisibility = State(initialValue: .all)
+    }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
                 .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(200)
@@ -12,16 +18,15 @@ struct ManagementPanelView: View {
             detailContent
         }
         .id(viewModel.languageRefreshId)
-        .environment(\.locale, currentLocale)
+        .environment(\.locale, viewModel.currentLocale)
         .navigationSplitViewStyle(.balanced)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    NSApp.sendAction(
-                        #selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil
-                    )
+                    columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
                 } label: {
                     Image(systemName: "sidebar.left")
+                        .accessibilityLabel(L("management.toggle_sidebar"))
                 }
             }
         }
@@ -29,14 +34,6 @@ struct ManagementPanelView: View {
             minWidth: AppConstants.managementPanelWidth,
             minHeight: AppConstants.managementPanelHeight
         )
-    }
-
-    private var currentLocale: Locale {
-        switch LanguageManager.shared.currentLanguage {
-        case .system: return .autoupdatingCurrent
-        case .japanese: return Locale(identifier: "ja")
-        case .english: return Locale(identifier: "en")
-        }
     }
 
     @ViewBuilder
@@ -90,19 +87,21 @@ struct ManagementPanelView: View {
 
     @ViewBuilder
     private var detailContent: some View {
-        switch viewModel.selectedTab {
+        switch viewModel.activeTab {
         case .images:
             WindowManagementView(viewModel: viewModel)
         case .layouts:
             LayoutPresetsView(viewModel: viewModel)
         case .registeredImages:
-            RegisteredImagesView(viewModel: viewModel)
+            if viewModel.isPanelVisible {
+                RegisteredImagesView(viewModel: viewModel)
+            }
         case .logs:
             PositionLogView(viewModel: viewModel)
         case .settings:
-            SettingsView(viewModel: viewModel)
-        case .none:
-            WindowManagementView(viewModel: viewModel)
+            if viewModel.isPanelVisible {
+                SettingsView(viewModel: viewModel)
+            }
         }
     }
 }

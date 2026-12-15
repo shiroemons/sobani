@@ -7,46 +7,79 @@ import os.log
 
 @MainActor @Observable
 final class CarbonHotkeyManager {
+    @MainActor
+    struct Backend {
+        var install: (EventHandlerUPP, EventTypeSpec, UnsafeMutableRawPointer,
+                      inout EventHandlerRef?) -> OSStatus = { callback, spec, context, output in
+            var eventType = spec
+            return InstallEventHandler(
+                GetApplicationEventTarget(), callback, 1, &eventType, context, &output
+            )
+        }
+        var remove: (EventHandlerRef) -> OSStatus = RemoveEventHandler
+        var register: (UInt32, UInt32, EventHotKeyID, inout EventHotKeyRef?) -> OSStatus = {
+            RegisterEventHotKey($0, $1, $2, GetApplicationEventTarget(), 0, &$3)
+        }
+        var unregister: (EventHotKeyRef) -> OSStatus = UnregisterEventHotKey
+        var isEnabled = { HotkeySettings.shared.isEnabled }
+        var perform: (AppDelegate.KeyboardAction) -> Void = { action in
+            (NSApp.delegate as? AppDelegate)?.performKeyboardAction(action)
+        }
+    }
+
     static let shared = CarbonHotkeyManager()
+    static let registrationDidChange = Notification.Name("\(AppConstants.loggerSubsystem).hotkeyRegistrationDidChange")
     private let logger = Logger(category: "CarbonHotkeyManager")
 
-    private var registeredHotkeys: [UInt32: (ref: EventHotKeyRef, action: AppDelegate.KeyboardAction)] = [:]
+    private let backend: Backend
+    private var registeredHotkeys: [UInt32: (binding: AppDelegate.HotkeyBinding, ref: EventHotKeyRef)] = [:]
     private var eventHandlerRef: EventHandlerRef?
-    @ObservationIgnored private(set) var nextID: UInt32 = 0
+    // 解除失敗やキューに残った通知から、解放済みのマネージャーを参照させない。
+    private static var lastHandlerID: UInt = 0
+    private static var handlers: [UInt: (UInt32) -> Void] = [:]
+    @ObservationIgnored private var handlerID: UInt = 0
+    @ObservationIgnored private var nextID: UInt32 = 0
     private(set) var failedActions: [AppDelegate.KeyboardAction] = []
 
-    private init() {
-        installCarbonEventHandler()
+    init(backend: Backend = Backend()) {
+        self.backend = backend
+    }
+
+    isolated deinit {
+        teardown()
     }
 
     // MARK: - Setup
 
     private func installCarbonEventHandler() {
-        var eventType = EventTypeSpec(
+        let eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
 
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-
-        let status = InstallEventHandler(
-            GetApplicationEventTarget(),
-            carbonHotkeyCallback,
-            1,
-            &eventType,
-            selfPtr,
-            &eventHandlerRef
+        Self.lastHandlerID += 1
+        handlerID = Self.lastHandlerID
+        guard let context = UnsafeMutableRawPointer(bitPattern: handlerID) else { return }
+        let status = backend.install(
+            carbonHotkeyCallback, eventType, context, &eventHandlerRef
         )
 
-        if status != noErr {
+        if status != noErr || eventHandlerRef == nil {
+            eventHandlerRef = nil
             logger.error("Failed to install Carbon event handler: \(status)")
+            return
+        }
+        Self.handlers[handlerID] = { [weak self] id in
+            self?.handleHotkeyEvent(id: id)
         }
     }
 
     // MARK: - Registration
 
     func registerAll(config: AppDelegate.HotkeyConfig) {
-        unregisterAll()
+        removeRegistrations()
+        defer { NotificationCenter.default.post(name: Self.registrationDidChange, object: self) }
+        guard !config.bindings.isEmpty else { return }
         if eventHandlerRef == nil { installCarbonEventHandler() }
         guard eventHandlerRef != nil else {
             failedActions = config.bindings.map(\.action)
@@ -60,20 +93,14 @@ final class CarbonHotkeyManager {
                 id: nextID
             )
             nextID &+= 1
-            let carbonMods = Self.carbonModifiers(from: binding.modifiers)
-
             var hotkeyRef: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                UInt32(binding.keyCode),
-                carbonMods,
-                hotkeyID,
-                GetApplicationEventTarget(),
-                0,
+            let status = backend.register(
+                UInt32(binding.keyCode), Self.carbonModifiers(from: binding.modifiers), hotkeyID,
                 &hotkeyRef
             )
 
-            if status == noErr, let ref = hotkeyRef {
-                registeredHotkeys[hotkeyID.id] = (ref: ref, action: binding.action)
+            if status == noErr, let hotkeyRef {
+                registeredHotkeys[hotkeyID.id] = (binding: binding, ref: hotkeyRef)
                 logger.debug("Registered hotkey: \(String(describing: binding.action)) (keyCode: \(binding.keyCode))")
             } else {
                 failedActions.append(binding.action)
@@ -83,28 +110,43 @@ final class CarbonHotkeyManager {
     }
 
     func unregisterAll() {
+        removeRegistrations()
+        NotificationCenter.default.post(name: Self.registrationDidChange, object: self)
+    }
+
+    private func removeRegistrations() {
         failedActions.removeAll()
         for entry in registeredHotkeys.values {
-            UnregisterEventHotKey(entry.ref)
+            let status = backend.unregister(entry.ref)
+            if status != noErr { logger.error("Failed to unregister hotkey: \(status)") }
         }
         registeredHotkeys.removeAll()
     }
 
     /// アプリ終了時にメインスレッドで安全にイベントハンドラも解放する
     func teardown() {
-        unregisterAll()
+        removeRegistrations()
         if let handlerRef = eventHandlerRef {
-            RemoveEventHandler(handlerRef)
+            Self.handlers[handlerID] = nil
+            let status = backend.remove(handlerRef)
+            if status != noErr { logger.error("Failed to remove Carbon event handler: \(status)") }
             eventHandlerRef = nil
         }
     }
 
     // MARK: - Event Handling
 
+    fileprivate static func deliver(_ hotkeyID: UInt32, to handlerID: UInt) {
+        handlers[handlerID]?(hotkeyID)
+    }
+
+    func registeredBinding(for action: AppDelegate.KeyboardAction) -> AppDelegate.HotkeyBinding? {
+        registeredHotkeys.values.first { $0.binding.action == action }?.binding
+    }
+
     func handleHotkeyEvent(id: UInt32) {
-        guard let entry = registeredHotkeys[id] else { return }
-        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-        appDelegate.performKeyboardAction(entry.action)
+        guard backend.isEnabled(), let action = registeredHotkeys[id]?.binding.action else { return }
+        backend.perform(action)
     }
 
     // MARK: - Modifier Conversion
@@ -142,11 +184,11 @@ private func carbonHotkeyCallback(
     guard hotkeyID.signature == AppConstants.hotkeySignature else { return OSStatus(eventNotHandledErr) }
 
     guard let userData else { return OSStatus(eventNotHandledErr) }
-    let manager = Unmanaged<CarbonHotkeyManager>.fromOpaque(userData).takeUnretainedValue()
+    let handlerID = UInt(bitPattern: userData)
     let capturedID = hotkeyID.id
 
     DispatchQueue.main.async {
-        manager.handleHotkeyEvent(id: capturedID)
+        CarbonHotkeyManager.deliver(capturedID, to: handlerID)
     }
 
     return noErr

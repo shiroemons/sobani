@@ -1,6 +1,4 @@
 import Cocoa
-import os.log
-import UniformTypeIdentifiers
 
 // MARK: - Rotatable Container
 
@@ -20,14 +18,15 @@ private final class RotatableContainer: NSView {
 /// Z-order は `AppDelegate.zOrderedWindows` 配列で管理される。
 @MainActor
 final class ImageWindow: NSObject, NSMenuDelegate {
-    private static let logger = Logger(category: "ImageWindow")
     let window: NSWindow
     let imageView: DraggableImageView
+    let imageManager: ImageManager
+    lazy var contextMenuCleanup = Debouncer(delay: 0, mode: .default)
     weak var delegate: ImageWindowDelegate? {
         didSet { imageView.imageWindowDelegate = delegate }
     }
     var displayName: String = AppConstants.defaultImageName
-    /// ウィンドウの一意識別子。`AppDelegate.nextWindowId` から順次割り当てられる。
+    /// 保存した位置とメニューの操作対象を対応付ける一意識別子。
     var windowId: Int = 0
     var isApplyingState = false
     private(set) var adjustmentPanelController: AdjustmentPanelController?
@@ -36,6 +35,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         didSet { notifyStateDidChange(.editing) }
     }
     var backgroundRemovalToken = UUID()
+    var backgroundRemovalRequest: BackgroundRemovalManager.Request?
     /// 背景除去を実行できるか（処理中でなく、元画像がまだ透過を含まない）
     var isRemoveBackgroundAvailable: Bool {
         !isRemovingBackground && !isEditingCrop && !imageView.sourceImageHasAlpha()
@@ -47,16 +47,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var isGhostMode: Bool = false
     private(set) var isHidden: Bool = false
     private(set) var customGhostAlpha: CGFloat?
-    private var floatingMenuController: FloatingMenuController?
-    private var cropEditorController: CropEditorPanelController?
-    nonisolated(unsafe) private var windowMoveObserver: NSObjectProtocol?
+    private(set) var floatingMenuController: FloatingMenuController?
+    private(set) var cropEditorController: CropEditorPanelController?
 
-    init(image: NSImage) {
-        let windowSize = Self.calculateWindowSize(imageSize: image.size, maxHeight: AppConstants.defaultWindowHeight)
-        let windowWidth = windowSize.width
-        let windowHeight = windowSize.height
+    init(image: NSImage, imageManager: ImageManager = .shared) {
+        self.imageManager = imageManager
+        let aspectRatio = GeometryUtils.aspectRatio(of: image.size) ?? 1
+        let imageFrame = NSRect(origin: .zero, size: Self.clampedImageSize(height: AppConstants.defaultWindowHeight, aspectRatio: aspectRatio))
         window = UnconstrainedWindow(
-            contentRect: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight),
+            contentRect: imageFrame,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -69,15 +68,15 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isRestorable = false
 
-        imageView = DraggableImageView(frame: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        imageView = DraggableImageView(frame: imageFrame)
         imageView.image = image
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.imageAlignment = .alignCenter
-        imageView.aspectRatio = windowWidth / windowHeight
+        imageView.aspectRatio = aspectRatio
         imageView.wantsLayer = true
         imageView.autoresizingMask = []
 
-        let container = RotatableContainer(frame: NSRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        let container = RotatableContainer(frame: imageFrame)
         container.wantsLayer = true
         container.addSubview(imageView)
         window.contentView = container
@@ -94,7 +93,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
             self.showFloatingMenu(at: NSEvent.mouseLocation)
         }
         imageView.onRotationChanged = { [weak self] in
-            self?.adjustmentPanelController?.updateAngle(self?.imageView.rotationAngle ?? 0)
+            guard let self else { return }
+            self.adjustmentPanelController?.updateAngle(self.imageView.rotationAngle)
         }
         imageView.onOpacityChanged = { [weak self] in
             self?.refreshImageAlpha()
@@ -124,12 +124,6 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         ))
     }
 
-    deinit {
-        if let observer = windowMoveObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
-
     func notifyStateDidChange(_ trigger: AppConstants.SnapshotTrigger) {
         guard !isApplyingState else { return }
         NotificationCenter.default.post(
@@ -141,18 +135,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     /// 表示画像を別の画像に差し替える。旧画像のクロップは破棄し、高さを保ったまま新しい縦横比にする。
     func applyImage(_ image: NSImage) {
-        guard image.size.width.isFinite, image.size.height.isFinite,
-              image.size.width > 0, image.size.height > 0 else { return }
+        guard imageView.replaceImage(image) else { return }
         // 進行中の背景除去があればキャンセル扱いにしてスピナーを外す
         cancelPendingBackgroundRemoval()
         // 開いているクロップエディタは旧画像を編集しているため閉じる
         closeCropEditor()
         let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
-        let dims = Self.calculateImageDimensions(baseHeight: baseHeight, imageSize: image.size)
-        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: dims.aspectRatio)
+        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: imageView.aspectRatio)
         let previousSize = imageView.frame.size
-        imageView.replaceImage(image)
-        imageView.aspectRatio = dims.aspectRatio
         adjustWindowForRotation(imageSize: clampedSize)
         if previousSize != clampedSize { notifyStateDidChange(.size) }
         notifyStateDidChange(.image)
@@ -163,37 +153,31 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         cropEditorController = nil
     }
 
-    @objc func toggleFlip() {
+    func toggleFlip() {
         imageView.isFlippedHorizontally.toggle()
         notifyStateDidChange(.flip)
     }
 
     @objc func showAdjustmentPanel() {
-        if adjustmentPanelController?.isVisible == true {
-            closeAdjustmentPanel()
-            return
-        }
-        // 前回のオブザーバーが万一残っていれば解除してリークを防ぐ
-        if let observer = windowMoveObserver {
-            NotificationCenter.default.removeObserver(observer)
-            windowMoveObserver = nil
+        if let controller = adjustmentPanelController {
+            let wasVisible = controller.isVisible
+            controller.close()
+            if wasVisible { return }
         }
         let controller = AdjustmentPanelController()
         controller.delegate = self
         controller.onClose = { [weak self] in
-            self?.imageView.scrollRotationHandler = nil
-            if let observer = self?.windowMoveObserver {
-                NotificationCenter.default.removeObserver(observer)
-                self?.windowMoveObserver = nil
-            }
-            self?.imageView.isAdjustmentPanelActive = false
-            self?.adjustmentPanelController = nil
+            guard let self else { return }
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didMoveNotification, object: self.window)
+            self.imageView.scrollRotationHandler = nil
+            self.imageView.isAdjustmentPanelActive = false
+            self.adjustmentPanelController = nil
         }
         controller.show(
             near: window,
             state: AdjustmentPanelState(
                 angle: imageView.rotationAngle,
-                position: currentImageOrigin(),
+                position: imageFrameInScreen.origin,
                 size: imageView.frame.size,
                 aspectRatio: imageView.aspectRatio
             )
@@ -201,25 +185,17 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         adjustmentPanelController = controller
         imageView.isAdjustmentPanelActive = true
         imageView.scrollRotationHandler = { [weak self] delta in
-            guard let self = self else { return }
+            guard let self else { return }
             let angleDelta = delta * AppConstants.dialScrollSensitivity
-            var newAngle = self.imageView.rotationAngle + angleDelta
-            newAngle = GeometryUtils.normalizeAngle(newAngle)
-            self.applyRotation(newAngle)
+            self.applyRotation(self.imageView.rotationAngle + angleDelta)
         }
-        windowMoveObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification, object: window, queue: .main
-        ) { @Sendable [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self = self else { return }
-                self.adjustmentPanelController?.updatePosition(self.currentImageOrigin())
-                self.adjustmentPanelController?.updateMonitor(self.window)
-            }
-        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowDidMove), name: NSWindow.didMoveNotification, object: window
+        )
     }
 
-    private func closeAdjustmentPanel() {
-        adjustmentPanelController?.close()
+    @objc private func windowDidMove(_ notification: Notification) {
+        adjustmentPanelController?.updatePosition(of: self)
     }
 
     /// 開いている調整パネルに現在のサイズと縦横比を反映する（クロップ・画像変更後に古い値が残らないように）。
@@ -232,7 +208,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     func applyOpacity(_ opacity: CGFloat) {
         guard opacity.isFinite else { return }
-        let clamped = min(max(opacity, AppConstants.opacityMin), AppConstants.opacityMax)
+        let clamped = GeometryUtils.clampedOpacity(opacity)
         guard clamped != imageView.opacityLevel else { return }
         imageView.opacityLevel = clamped
         notifyStateDidChange(.opacity)
@@ -242,9 +218,9 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         // NaN/無限大はフレームや CALayer を壊し、JSON 保存も失敗させるため無視する
         guard angle.isFinite else { return }
         let normalized = GeometryUtils.normalizeAngle(angle)
+        guard normalized != imageView.rotationAngle else { return }
         imageView.rotationAngle = normalized
         adjustWindowForRotation()
-        adjustmentPanelController?.updateAngle(normalized)
         notifyStateDidChange(.rotation)
     }
 
@@ -267,15 +243,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         window.setFrame(frames.windowFrame, display: false)
         imageView.frame = frames.imageViewFrame
         imageView.needsLayout = true
+        // 窓の移動通知が来ない微小な変更でも、画像の原点は変わりうる。
+        adjustmentPanelController?.updatePosition(of: self)
         syncAdjustmentPanelSize()
     }
 
     @objc func changeImage() {
-        NSApp.activate()
-        let panel = ImageFileDialog.makeOpenPanel()
-        if panel.runModal() == .OK, let url = panel.url {
-            loadAndApplyImage(from: url)
-        }
+        let select = delegate?.selectImageFile ?? ImageFileDialog.selectFile
+        if let url = select(ImageFileDialog.makeOpenPanel()) { loadAndApplyImage(from: url) }
     }
 
     /// 外部の画像ファイルを登録してから表示する。
@@ -283,15 +258,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     /// 登録できなかった画像を表示すると、`displayName` が保存先に存在しない名前になり
     /// 再起動後にデフォルト画像へ戻ってしまうため、登録・読み込みに失敗したら画像は変えずにアラートで知らせる。
     func loadAndApplyImage(from url: URL) {
-        guard let savedName = ImageManager.shared.registerImage(from: url) else {
-            Self.logger.error("Failed to register image: \(url.lastPathComponent, privacy: .public)")
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
+        guard let loaded = imageManager.registerAndLoadImage(from: url) else {
+            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent], using: delegate?.presentAlert)
             return
         }
-        if !selectRegisteredImage(named: savedName) {
-            Self.logger.error("Failed to load registered image: \(savedName, privacy: .public)")
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-        }
+        applyRegisteredImage(loaded)
     }
 
     /// 登録済み画像に切り替える。
@@ -299,10 +270,18 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     /// - Returns: 画像を読み込めて切り替えた場合 true。
     @discardableResult
     func selectRegisteredImage(named name: String) -> Bool {
-        guard let image = ImageManager.shared.image(named: name) else { return false }
-        displayName = name
-        applyImage(image)
+        guard let resolved = imageManager.registeredImage(named: name) else {
+            ImageFileDialog.showLoadFailedAlert(fileNames: [name], using: delegate?.presentAlert)
+            return false
+        }
+        applyRegisteredImage(resolved)
         return true
+    }
+
+    private func applyRegisteredImage(_ resolved: (image: NSImage, displayName: String)) {
+        if displayName == resolved.displayName, imageView.sourceImage === resolved.image { return }
+        displayName = resolved.displayName
+        applyImage(resolved.image)
     }
 
     @objc func selectRegisteredImage(_ sender: NSMenuItem) {
@@ -311,10 +290,12 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func resetToDefault() {
-        if let defaultImage = ImageManager.shared.defaultImage() {
-            displayName = AppConstants.defaultImageName
-            applyImage(defaultImage)
-        }
+        if let image = imageManager.defaultImage() { applyDefaultImage(image) }
+    }
+
+    func applyDefaultImage(_ image: NSImage) {
+        displayName = AppConstants.defaultImageName
+        applyImage(image)
     }
 
     @objc func addNewWindow() {
@@ -327,16 +308,19 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func addNewWindowWithNewImage(_ sender: NSMenuItem) {
-        NSApp.activate()
+        guard let delegate else { return }
         let panel = ImageFileDialog.makeOpenPanel(message: L("dialog.select_add_image_message"))
-        if panel.runModal() == .OK, let url = panel.url {
-            delegate?.imageWindowRequestedNewWindowWithFileURL(self, fileURL: url)
+        if let url = delegate.selectImageFile(panel) {
+            delegate.imageWindowRequestedNewWindowWithFileURL(self, fileURL: url)
         }
     }
 
     @objc func closeThisWindow() {
-        dismiss()
-        delegate?.imageWindowDidClose(self)
+        if let delegate {
+            delegate.imageWindowDidClose(self)
+        } else {
+            dismiss()
+        }
     }
 
     @objc func quitApp() {
@@ -358,10 +342,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         imageView.isFlippedHorizontally = false
         imageView.resetCrop()
         imageView.rotationAngle = 0
-        adjustmentPanelController?.updateAngle(0)
         resetPositionAndSize()
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
-        adjustmentPanelController?.updateMonitor(window)
         isApplyingState = false
         notifyStateDidChange(.reset)
     }
@@ -380,15 +361,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
 extension ImageWindow {
     var effectiveGhostAlpha: CGFloat {
-        customGhostAlpha ?? GhostModeSettings.globalAlpha
+        customGhostAlpha ?? inheritedGhostAlpha
     }
 
-    private var composedImageAlpha: CGFloat {
-        let ghostFactor = isGhostMode ? effectiveGhostAlpha : 1.0
-        return imageView.opacityLevel * ghostFactor
+    private var inheritedGhostAlpha: CGFloat {
+        delegate?.preferences.ghostAlpha ?? GhostModeSettings.globalAlpha
     }
 
-    @objc func toggleGhostMode() {
+    func toggleGhostMode() {
         setGhostMode(!isGhostMode)
     }
 
@@ -400,11 +380,18 @@ extension ImageWindow {
         } else {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = AppConstants.ghostModeAnimationDuration
-                imageView.animator().alphaValue = composedImageAlpha
+                refreshImageAlpha(animated: true)
             }
         }
         window.ignoresMouseEvents = enabled
         notifyStateDidChange(.ghost)
+    }
+
+    var canAdjustCustomGhostAlpha: Bool { isGhostMode && customGhostAlpha != nil }
+
+    func setCustomGhostAlphaEnabled(_ enabled: Bool) {
+        guard isGhostMode, enabled != (customGhostAlpha != nil) else { return }
+        setCustomGhostAlpha(enabled ? effectiveGhostAlpha : nil)
     }
 
     func setCustomGhostAlpha(_ alpha: CGFloat?) {
@@ -420,10 +407,14 @@ extension ImageWindow {
 
     /// 不透明度とゴーストモードを合成した alpha を imageView に再適用する。
     ///
-    /// ゴーストの共通 alpha（`GhostModeSettings.globalAlpha`）を変えたときなど、
+    /// ゴーストの共通 alpha を変えたときなど、
     /// ウィンドウ側の状態が変わらないまま見た目だけ更新したい場合に呼ぶ。
-    func refreshImageAlpha() {
-        imageView.alphaValue = composedImageAlpha
+    func refreshImageAlpha(globalGhostAlpha: CGFloat? = nil, animated: Bool = false) {
+        let target = animated ? imageView.animator() : imageView
+        target.alphaValue = GeometryUtils.effectiveOpacity(
+            imageView.opacityLevel, isGhost: isGhostMode,
+            ghostAlpha: customGhostAlpha ?? globalGhostAlpha ?? inheritedGhostAlpha
+        )
     }
 }
 
@@ -433,25 +424,28 @@ extension ImageWindow {
     /// 付属パネル（フローティングメニュー・調整パネル・クロップエディタ）をすべて閉じ、ウィンドウを画面から消す。
     ///
     /// 非表示化・クローズ・レイアウト適用など、ウィンドウが画面から消えるすべての経路で呼ぶこと。
-    /// 付属パネルを閉じずに解放するとクロップエディタのキー監視などが残る。
     func dismiss() {
         cancelPendingBackgroundRemoval()
         floatingMenuController?.dismiss()
+        floatingMenuController = nil
         adjustmentPanelController?.close()
         closeCropEditor()
         window.orderOut(nil)
     }
 
-    func setHidden(_ hidden: Bool) {
+    func setHidden(_ hidden: Bool, deferOrdering: Bool = false) {
         guard hidden != isHidden else { return }
         isHidden = hidden
         if hidden {
             dismiss()
             imageView.releaseAlphaMaskCache()
-        } else {
-            window.orderFront(nil)
+        } else if !deferOrdering {
+            if let delegate {
+                delegate.applyZOrderToWindows()
+            } else {
+                window.orderFront(nil)
+            }
         }
-        delegate?.imageWindowDidChangeHidden(self)
         notifyStateDidChange(.hidden)
     }
 
@@ -464,16 +458,14 @@ extension ImageWindow {
 
 extension ImageWindow: FloatingMenuDelegate {
     func showFloatingMenu(at screenPoint: NSPoint) {
-        guard cropEditorController?.isVisible != true else { return }
-        if floatingMenuController == nil {
-            floatingMenuController = FloatingMenuController()
-            floatingMenuController?.delegate = self
-        }
-        floatingMenuController?.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
-        floatingMenuController?.isCropEnabled = !isRemovingBackground
-        let windowPoint = window.convertPoint(fromScreen: screenPoint)
-        floatingMenuController?.currentOpacity = imageView.opacityLevel
-        floatingMenuController?.show(at: windowPoint, in: window)
+        guard !isHidden, !isEditingCrop else { return }
+        let menu = floatingMenuController ?? FloatingMenuController()
+        floatingMenuController = menu
+        menu.delegate = self
+        menu.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
+        menu.isCropEnabled = !isRemovingBackground
+        menu.currentOpacity = imageView.opacityLevel
+        menu.show(atScreenPoint: screenPoint, in: window)
     }
 
     func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) { enterCropMode() }
@@ -494,18 +486,9 @@ extension ImageWindow: FloatingMenuDelegate {
 
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
-        guard !isRemovingBackground, !isEditingCrop else { return }
+        guard !isRemovingBackground, !isEditingCrop, let sourceImage = imageView.sourceImage else { return }
         let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full)
         controller.delegate = self
-
-        let sourceImage: NSImage
-        if let original = imageView.originalImage {
-            sourceImage = original
-        } else if let current = imageView.image {
-            sourceImage = current
-        } else {
-            return
-        }
 
         controller.show(image: sourceImage, near: window)
         cropEditorController = controller
@@ -525,6 +508,12 @@ extension ImageWindow: CropEditorPanelDelegate {
     }
 
     func cropEditorDidConfirm(_ editor: CropEditorPanelController, cropRect: CropRect) -> Bool {
+        // 復元時に描けなかった保存値はここで再試行できるようにする。
+        if imageView.savedCrop == imageView.cropRect, cropRect.isEffectivelyEqual(to: imageView.cropRect ?? .full) {
+            cropEditorController = nil
+            notifyStateDidChange(.editing)
+            return true
+        }
         let oldSize = imageView.frame.size
         guard imageView.applyCrop(cropRect) else { return false }
         fitImageViewToAspectRatio(preservingAreaOf: oldSize)
@@ -554,10 +543,6 @@ extension ImageWindow: AdjustmentPanelDelegate {
         applyRotation(angle)
     }
 
-    func rotationPanelDidReset(_ panel: AdjustmentPanelController) {
-        applyRotation(0)
-    }
-
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangePosition position: CGPoint) {
         setImageOrigin(position)
         notifyStateDidChange(.position)
@@ -565,14 +550,13 @@ extension ImageWindow: AdjustmentPanelDelegate {
 
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangeSize size: CGSize) {
         adjustWindowForRotation(imageSize: size)
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
         notifyStateDidChange(.size)
     }
 
     func adjustmentPanel(_ panel: AdjustmentPanelController, didSelectMonitor screen: NSScreen) {
         // 元のディスプレイ上の相対位置を保って移し、移動先の可視領域に収める
         let newImageOrigin = ScreenRestorationUtils.computeRestoredOrigin(
-            savedOrigin: currentImageOrigin(),
+            savedOrigin: imageFrameInScreen.origin,
             oldScreenFrame: NSScreen.screen(containing: window.frame)?.frame,
             currentScreenFrame: screen.frame
         )
@@ -580,22 +564,15 @@ extension ImageWindow: AdjustmentPanelDelegate {
         window.setFrameOrigin(ScreenRestorationUtils.clampOrigin(
             window.frame.origin, windowSize: window.frame.size, to: screen.visibleFrame
         ))
-        adjustmentPanelController?.updatePosition(currentImageOrigin())
+        panel.updatePosition(of: self)
         notifyStateDidChange(.position)
     }
 
     func adjustmentPanelDidResetPositionAndSize(_ panel: AdjustmentPanelController) {
         // パネルの「リセット」は位置・サイズのみ。クロップ・反転・回転などは保つ
         resetPositionAndSize()
-        panel.updatePosition(currentImageOrigin())
-        panel.updateMonitor(window)
         notifyStateDidChange(.position)
         notifyStateDidChange(.size)
-    }
-
-    // MARK: Helpers
-    private func currentImageOrigin() -> CGPoint {
-        imageFrameInScreen.origin
     }
 }
 
@@ -603,14 +580,17 @@ extension ImageWindow: AdjustmentPanelDelegate {
 
 @MainActor
 protocol ImageWindowDelegate: AnyObject {
+    var preferences: AppPreferences { get }
     var allImageWindows: [ImageWindow] { get }
+    var presetManager: LayoutPresetManager { get }
+    var presentAlert: AlertFactory.Presenter { get }
+    var selectImageFile: ImageFileDialog.Picker { get }
     func applyZOrderToWindows()
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?)
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL)
     func imageWindowDidClose(_ sender: ImageWindow)
-    func imageWindowDidDeleteImage(named name: String)
+    func imageWindowDidDeleteImage(named name: String, in manager: ImageManager)
     func imageWindowDidBecomeActive(_ sender: ImageWindow)
-    func imageWindowDidChangeHidden(_ sender: ImageWindow)
     func requestQuit()
     func requestQuitWithoutSaving()
 }

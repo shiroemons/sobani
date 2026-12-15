@@ -5,8 +5,6 @@ import AppKit
 extension ManagementPanelViewModel {
 
     /// 管理パネルに表示するウィンドウ情報。位置・サイズは画像（imageView）基準。
-    ///
-    /// 浮動小数点を許容誤差で比較するため `Hashable` にはしない（ハッシュと `==` の整合が取れないため）。
     struct WindowInfo: Identifiable, Equatable {
         let windowId: Int
         var id: Int { windowId }
@@ -20,7 +18,7 @@ extension ManagementPanelViewModel {
         let cropRect: CropRect?
         let customGhostAlpha: CGFloat?
         let effectiveGhostAlpha: CGFloat
-        let isRemoveBackgroundEnabled: Bool
+        let isEditingCrop: Bool
         let isRemovingBackground: Bool
         let originX: CGFloat
         let originY: CGFloat
@@ -31,8 +29,18 @@ extension ManagementPanelViewModel {
         let rotationAngle: CGFloat
 
         static func == (lhs: Self, rhs: Self) -> Bool {
-            let tol = AppConstants.floatingPointTolerance
-            return lhs.windowId == rhs.windowId
+            matches(lhs, rhs, geometryMatches: ==)
+        }
+
+        /// 許容誤差による比較には推移律が成り立たないため、再描画の判定にだけ使う。
+        func matchesForDisplay(_ other: Self) -> Bool {
+            Self.matches(self, other, geometryMatches: GeometryUtils.isApproximatelyEqual)
+        }
+
+        private static func matches(
+            _ lhs: Self, _ rhs: Self, geometryMatches: (CGFloat, CGFloat) -> Bool
+        ) -> Bool {
+            lhs.windowId == rhs.windowId
                 && lhs.isHidden == rhs.isHidden
                 && lhs.isGhostMode == rhs.isGhostMode
                 && lhs.opacityLevel == rhs.opacityLevel
@@ -44,15 +52,15 @@ extension ManagementPanelViewModel {
                 && lhs.customGhostAlpha == rhs.customGhostAlpha
                 && lhs.effectiveGhostAlpha == rhs.effectiveGhostAlpha
                 && lhs.cropRect == rhs.cropRect
-                && lhs.isRemoveBackgroundEnabled == rhs.isRemoveBackgroundEnabled
+                && lhs.isEditingCrop == rhs.isEditingCrop
                 && lhs.isRemovingBackground == rhs.isRemovingBackground
-                && abs(lhs.originX - rhs.originX) < tol
-                && abs(lhs.originY - rhs.originY) < tol
-                && abs(lhs.width - rhs.width) < tol
-                && abs(lhs.height - rhs.height) < tol
+                && geometryMatches(lhs.originX, rhs.originX)
+                && geometryMatches(lhs.originY, rhs.originY)
+                && geometryMatches(lhs.width, rhs.width)
+                && geometryMatches(lhs.height, rhs.height)
                 && lhs.imageName == rhs.imageName
                 && lhs.isFlippedHorizontally == rhs.isFlippedHorizontally
-                && abs(lhs.rotationAngle - rhs.rotationAngle) < tol
+                && geometryMatches(lhs.rotationAngle, rhs.rotationAngle)
         }
 
         func toWindowState() -> WindowState {

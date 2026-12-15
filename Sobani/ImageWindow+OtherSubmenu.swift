@@ -5,52 +5,27 @@ import Cocoa
 extension ImageWindow {
     @objc func deleteRegisteredImage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        let count = delegate?.allImageWindows.filter { $0.displayName == name }.count ?? 0
-        NSApp.activate()
-        let alert = AlertFactory.confirmation(
-            messageText: L("registered_images.delete_confirm_title"),
-            informativeText: AlertFactory.imageDeletionMessage(name: name, windowCount: count),
-            okTitle: L("registered_images.delete")
-        )
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard ImageManager.shared.removeRegisteredImage(named: name) else {
-            AlertFactory.showImageDeletionError()
+        guard let deletion = RegisteredImageDeletion(
+            name: name, windows: delegate?.allImageWindows ?? [],
+            presets: delegate?.presetManager ?? .shared, images: imageManager
+        ) else {
+            AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
             return
         }
-        delegate?.imageWindowDidDeleteImage(named: name)
+        let alert = AlertFactory.confirmation(
+            messageText: L("registered_images.delete_confirm_title"),
+            informativeText: deletion.message,
+            okTitle: L("registered_images.delete")
+        )
+        let present = delegate?.presentAlert ?? AlertFactory.present
+        guard present(alert) == .alertFirstButtonReturn else { return }
+        deletion.perform(notifying: delegate)
     }
 
     func populateOtherSubmenu(_ otherSubmenu: NSMenu, names: [String]) {
         otherSubmenu.removeAllItems()
 
-        let resetRotationItem = NSMenuItem(
-            title: L("adjust.reset_rotation"), action: #selector(resetRotation), keyEquivalent: ""
-        )
-        resetRotationItem.target = self
-        resetRotationItem.isEnabled = MenuStateUtils.isRotationResetEnabled(
-            angle: imageView.rotationAngle
-        )
-        resetRotationItem.image = SFSymbolUtils.icon("arrow.counterclockwise")
-        otherSubmenu.addItem(resetRotationItem)
-
-        let resetOpacityItem = NSMenuItem(
-            title: L("adjust.reset_opacity"), action: #selector(resetOpacity), keyEquivalent: ""
-        )
-        resetOpacityItem.target = self
-        resetOpacityItem.isEnabled = MenuStateUtils.isOpacityResetEnabled(
-            opacity: imageView.opacityLevel
-        )
-        resetOpacityItem.image = SFSymbolUtils.icon(AppConstants.opacitySymbol)
-        otherSubmenu.addItem(resetOpacityItem)
-
-        otherSubmenu.addItem(NSMenuItem.separator())
-
-        let resetDisplayItem = NSMenuItem(
-            title: L("adjust.reset_display"), action: #selector(resetDisplay), keyEquivalent: ""
-        )
-        resetDisplayItem.target = self
-        resetDisplayItem.image = SFSymbolUtils.icon(AppConstants.resetSymbol)
-        otherSubmenu.addItem(resetDisplayItem)
+        otherSubmenu.addResetItems(for: self)
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
@@ -60,7 +35,7 @@ extension ImageWindow {
         cropItem.tag = MenuItemTag.cropImage.rawValue
         cropItem.target = self
         cropItem.isEnabled = !isRemovingBackground
-        cropItem.image = SFSymbolUtils.icon("crop")
+        cropItem.image = SFSymbolUtils.icon(WindowCommand.crop.symbol)
         otherSubmenu.addItem(cropItem)
 
         let resetCropItem = NSMenuItem(
@@ -69,33 +44,17 @@ extension ImageWindow {
         resetCropItem.tag = MenuItemTag.resetCrop.rawValue
         resetCropItem.target = self
         resetCropItem.isEnabled = imageView.savedCrop != nil
-        resetCropItem.image = SFSymbolUtils.icon("crop")
+        resetCropItem.image = SFSymbolUtils.icon(WindowCommand.crop.symbol)
         otherSubmenu.addItem(resetCropItem)
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
-        let deleteRegisteredItem = NSMenuItem(
-            title: L("image.delete_registered"), action: nil, keyEquivalent: ""
-        )
-        deleteRegisteredItem.image = SFSymbolUtils.icon("trash")
-        let deleteSubmenu = NSMenu()
-        deleteSubmenu.delegate = self
-        for name in names {
-            let item = NSMenuItem(
-                title: name, action: #selector(deleteRegisteredImage(_:)), keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = name
-            deleteSubmenu.addItem(item)
-        }
-        deleteRegisteredItem.submenu = deleteSubmenu
-        deleteRegisteredItem.isEnabled = !names.isEmpty
-        otherSubmenu.addItem(deleteRegisteredItem)
+        otherSubmenu.addItem(deletionMenuItem(names: names))
 
         otherSubmenu.addItem(NSMenuItem.separator())
 
         let ghostItem = NSMenuItem(
-            title: L("ghost.toggle"), action: #selector(toggleGhostMode), keyEquivalent: ""
+            title: L("ghost.toggle"), action: #selector(applyGhostModeFromMenu(_:)), keyEquivalent: ""
         )
         ghostItem.tag = MenuItemTag.ghostModeToggle.rawValue
         ghostItem.target = self
@@ -114,4 +73,18 @@ extension ImageWindow {
         otherSubmenu.addItem(hideItem)
     }
 
+    private func deletionMenuItem(names: [String]) -> NSMenuItem {
+        let parent = NSMenuItem(title: L("image.delete_registered"), action: nil, keyEquivalent: "")
+        parent.image = SFSymbolUtils.icon("trash")
+        parent.isEnabled = !names.isEmpty
+        let submenu = NSMenu()
+        submenu.delegate = self
+        for name in names {
+            let item = submenu.addItem(withTitle: name, action: #selector(deleteRegisteredImage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = name
+        }
+        parent.submenu = submenu
+        return parent
+    }
 }

@@ -3,50 +3,110 @@ import Testing
 @testable import Sobani
 
 /// レイアウトプリセットの複数WindowState保存・プロパティ保持・削除後の存在確認を検証するテスト
-@Suite @MainActor final class LayoutPresetManagerExtendedTests {
-    let tempDirectory: URL
-    let presetManager: LayoutPresetManager
-
-    init() throws {
-        tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SobaniTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: tempDirectory, withIntermediateDirectories: true
-        )
-        presetManager = LayoutPresetManager(baseDirectory: tempDirectory)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: tempDirectory)
-    }
-
-    // MARK: - Helpers
-
-    private func makeState(
-        imageName: String = AppConstants.defaultImageName,
-        originX: CGFloat = 100,
-        originY: CGFloat = 200,
-        width: CGFloat = 300,
-        height: CGFloat = 400,
-        isFlippedHorizontally: Bool = false,
-        rotationAngle: CGFloat = 0,
-        opacityLevel: CGFloat = 1.0,
-        windowId: Int = 0
-    ) -> WindowState {
-        WindowState(
-            imageName: imageName,
-            originX: originX,
-            originY: originY,
-            width: width,
-            height: height,
-            isFlippedHorizontally: isFlippedHorizontally,
-            rotationAngle: rotationAngle,
-            opacityLevel: opacityLevel,
-            windowId: windowId
-        )
-    }
+extension LayoutPresetManagerTests {
 
     // MARK: - Multiple States Tests
+
+    @Test func panelCreatesAndRestoresLayoutsUsingThePreviewImageStore() throws {
+        let images = ImageManager(baseDirectory: tempDirectory)
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(
+            appDelegate: delegate, presetManager: presetManager, imageManager: images
+        )
+        defer {
+            model.setPanelVisible(false)
+            delegate.teardownStatePersistenceObservers()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 60)
+        let name = try #require(images.registerImage(source, name: UUID().uuidString))
+        defer { CroppedImageHelper.invalidateCache(forImageNamed: name) }
+        let url = try #require(images.registeredImageURL(named: name))
+        try #require(images.setCustomDefault(from: url))
+        let custom = try #require(images.defaultImage())
+        model.selectedTab = .layouts
+        model.createNewLayout(name: "  New  ")
+        let created = try #require(presetManager.loadPreset(named: "New"))
+        let initial = try #require(created.states.first)
+        #expect(initial.width == 2 * initial.height)
+        #expect(delegate.zOrderedWindows.first?.imageView.image === custom)
+
+        var state = makeState(imageName: name, width: 60, height: 60)
+        state.cropRect = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(model.savePreset(name: "Cropped", states: [state]))
+        model.setPanelVisible(true)
+        let selected = try #require(model.presetBrowser.presets.first { $0.name == "Cropped" })
+        model.presetBrowser.select(selected)
+        let preview = try #require(model.presetBrowser.previews.first)
+        let pixels = try #require(images.image(named: name))
+        try #require(model.applyLayout(selected))
+        let restored = try #require(delegate.zOrderedWindows.first)
+        #expect(restored.displayName == name)
+        #expect(restored.displayName == preview.displayName)
+        #expect(restored.imageView.originalImage === pixels)
+        #expect(restored.imageView.cropRect == state.cropRect)
+        #expect(restored.imageView.image?.size == preview.image?.size)
+    }
+
+    @Test func panelAppliesLatestContentsButKeepsWindowsAfterNameReuse() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        defer {
+            delegate.persistDebouncer.cancel()
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        try #require(presetManager.updatePreset(selection, states: [makeState(opacityLevel: 0.5)]))
+        #expect(!presetManager.updatePreset(selection, states: []))
+        try #require(model.applyLayout(selection))
+        let window = try #require(delegate.zOrderedWindows.first)
+        #expect(window.imageView.opacityLevel == 0.5)
+        try #require(presetManager.deletePreset(selection) != nil)
+        #expect(!model.applyLayout(selection))
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        #expect(!model.applyLayout(selection))
+        #expect(delegate.zOrderedWindows.first === window)
+    }
+
+    @Test func panelDoesNotOverwriteAnotherLayoutOnSaveOrRename() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        let original = [makeState(originX: 10)]
+        let other = [makeState(originX: 20)]
+        #expect(!model.savePreset(name: "Work", states: []))
+        try #require(model.savePreset(name: "Work", states: original))
+        try #require(model.savePreset(name: "Home", states: other))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        #expect(!model.savePreset(name: "Work", states: other))
+        #expect(!model.renamePreset(selection, to: "Home"))
+        #expect(presetManager.loadPreset(named: "Home")?.states == other)
+        #expect(model.renamePreset(selection, to: "Office"))
+        #expect(presetManager.loadPreset(named: "Office")?.states == original)
+        #expect(!model.renamePreset(selection, to: "Old"))
+    }
+
+    @Test func selectionTracksRenameButNeverSwitchesToADuplicateOrReplacement() {
+        let selected = LayoutPreset(name: "First", createdAt: Date(), states: [])
+        var renamed = selected
+        renamed.name = "Second"
+        let replacement = LayoutPreset(name: selected.name, createdAt: Date(), states: [])
+        #expect(selected.selectionAfterReload(from: [selected], to: [renamed]) == renamed)
+        #expect(selected.selectionAfterReload(from: [selected], to: [replacement]) == nil)
+        #expect(selected.selectionAfterReload(from: [selected, renamed], to: [renamed]) == nil)
+        #expect(selected.selectionAfterReload(from: [selected], to: [renamed, selected]) == selected)
+        #expect(selected.selectionAfterReload(from: [selected], to: []) == nil)
+    }
+
+    @Test func countsAliasesOnlyWhenTheyReferToTheRegisteredFile() throws {
+        let manager = ImageManager(baseDirectory: tempDirectory)
+        let data = try createTestPNGData()
+        let name = try #require(manager.registerPNGData(data, name: "Cat.png"))
+        let alias = try #require(manager.registeredImageURL(named: "cat.png"))
+        let sameFile = FileManager.default.fileExists(atPath: alias.path)
+        #expect(presetManager.savePreset(name: "Cat", states: [makeState(imageName: "cat.png")]))
+        #expect(presetManager.countPresets(using: name, in: manager) == (sameFile ? 1 : 0))
+    }
 
     @Test func frontToBackPresentationPreservesStorageOrderWithLegacyIDs() throws {
         let states = ["C", "B", "A"].map { makeState(imageName: $0) }
@@ -82,7 +142,7 @@ import Testing
         #expect(presetManager.savePreset(name: "Work_Home", states: []))
         #expect(!presetManager.restorePreset(original))
         #expect(!presetManager.updatePreset(original, states: [makeState()]))
-        #expect(presetManager.loadPreset(named: "Work_Home")?.states == [])
+        #expect(presetManager.loadPreset(named: "Work_Home")?.states.isEmpty == true)
     }
 
     @Test func staleSelectionCannotReplaceRecreatedLayout() throws {
@@ -90,7 +150,24 @@ import Testing
         let original = try #require(presetManager.loadPreset(named: "Work"))
         #expect(presetManager.savePreset(name: "Work", states: []))
         #expect(!presetManager.updatePreset(original, states: original.states))
-        #expect(presetManager.loadPreset(named: "Work")?.states == [])
+        #expect(presetManager.deletePreset(original) == nil)
+        #expect(!presetManager.renamePreset(original, to: "Other"))
+        #expect(presetManager.loadPreset(named: "Work")?.states.isEmpty == true)
+    }
+
+    @Test func deletingUpdatedPresetRestoresLatestContentDespiteCopy() throws {
+        let directory = try #require(presetManager.layoutsDirectoryURL)
+        try #require(presetManager.savePreset(name: "Work", states: []))
+        let selection = try #require(presetManager.loadPreset(named: "Work"))
+        let copy = directory.appendingPathComponent("Work copy.json")
+        try FileManager.default.copyItem(at: directory.appendingPathComponent("Work.json"), to: copy)
+        let latest = [makeState(windowId: 7)]
+        try #require(presetManager.updatePreset(selection, states: latest))
+        let deleted = try #require(presetManager.deletePreset(selection))
+        #expect(presetManager.loadPresets().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(presetManager.restorePreset(deleted))
+        #expect(presetManager.loadPreset(named: selection.name)?.states == latest)
     }
 
     @Test func sameTimestampOrdersByName() {

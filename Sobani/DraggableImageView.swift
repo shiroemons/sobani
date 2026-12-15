@@ -17,6 +17,12 @@ extension NSEvent {
 
 // MARK: - Draggable Image View
 
+private struct DragTarget {
+    // mouseUp 前にウィンドウが閉じても、ビューや画像を保持し続けない。
+    weak var imageView: DraggableImageView?
+    let origin: NSPoint
+}
+
 @MainActor
 final class DraggableImageView: NSImageView {
     private let logger = Logger(category: "DraggableImageView")
@@ -25,11 +31,11 @@ final class DraggableImageView: NSImageView {
     private var initialMouseInWindow: NSPoint = .zero
     private var dragStartScreenLocation: NSPoint = .zero
     private var isDraggingAll = false
-    private var isSnapEnabled = false
     private var cachedOtherWindowFrames: [CGRect]?
     /// ドラッグ対象（一括ドラッグでは表示中の全ウィンドウ）と開始時の原点。
     /// mouseUp で実際に動いたウィンドウだけ位置変更を通知する。
-    private var dragStartOrigins: [(imageView: DraggableImageView, origin: NSPoint)] = []
+    private var dragStartOrigins: [DragTarget] = []
+
     var isFlippedHorizontally: Bool = false {
         didSet { needsLayout = true }
     }
@@ -62,6 +68,7 @@ final class DraggableImageView: NSImageView {
     // 復元時に描画できなかった範囲は、実表示には使わず再保存と再編集のために残す。
     private var unrenderedCrop: CropRect?
     var savedCrop: CropRect? { cropRect ?? unrenderedCrop }
+    var sourceImage: NSImage? { originalImage ?? image }
     private(set) var originalImage: NSImage? {
         didSet { cachedSourceHasAlpha = nil }
     }
@@ -83,8 +90,8 @@ final class DraggableImageView: NSImageView {
     weak var imageWindowDelegate: ImageWindowDelegate?
 
     /// 一括ドラッグ・一括リサイズ・スナップの対象にする、表示中のウィンドウ
-    private var visibleImageWindows: [ImageWindow] {
-        (imageWindowDelegate?.allImageWindows ?? []).filter { !$0.isHidden }
+    private var visibleImageWindows: some Sequence<ImageWindow> {
+        (imageWindowDelegate?.allImageWindows ?? []).lazy.filter { !$0.isHidden }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -95,24 +102,28 @@ final class DraggableImageView: NSImageView {
             onMouseDown?()
         }
         if event.clickCount >= 2 {
-            isDraggingAll = false
-            dragStartOrigins = []
+            clearDrag()
             if event.clickCount == 2 { onDoubleClick?() }
             return
         }
-        isDraggingAll = moveAll
-        isSnapEnabled = SnapSettings.isEnabled
+        beginDrag(at: event.locationInWindow, moveAll: moveAll, snapEnabled: !moveAll && AppPreferences.shared.isSnapEnabled)
+    }
 
-        if isDraggingAll {
-            guard let currentWindow = window else { return }
-            dragStartScreenLocation = currentWindow.convertPoint(toScreen: event.locationInWindow)
-            dragStartOrigins = visibleImageWindows.map { ($0.imageView, $0.window.frame.origin) }
-        } else if let currentWindow = window {
-            initialMouseInWindow = event.locationInWindow
-            cachedOtherWindowFrames = visibleImageWindows
-                .filter { $0.window !== currentWindow }
-                .map { $0.window.frame }
-            dragStartOrigins = [(self, currentWindow.frame.origin)]
+    func beginDrag(at point: NSPoint, moveAll: Bool, snapEnabled: Bool) {
+        clearDrag()
+        guard let currentWindow = window else { return }
+        isDraggingAll = moveAll
+        if moveAll {
+            dragStartScreenLocation = currentWindow.convertPoint(toScreen: point)
+            dragStartOrigins = visibleImageWindows.map { DragTarget(imageView: $0.imageView, origin: $0.window.frame.origin) }
+        } else {
+            initialMouseInWindow = point
+            if snapEnabled {
+                cachedOtherWindowFrames = visibleImageWindows.compactMap {
+                    $0.window === currentWindow ? nil : $0.window.frame
+                }
+            }
+            dragStartOrigins = [DragTarget(imageView: self, origin: currentWindow.frame.origin)]
         }
     }
 
@@ -124,7 +135,7 @@ final class DraggableImageView: NSImageView {
             let totalDeltaX = screenPoint.x - dragStartScreenLocation.x
             let totalDeltaY = screenPoint.y - dragStartScreenLocation.y
             for target in dragStartOrigins {
-                guard let targetWindow = target.imageView.window else { continue }
+                guard let targetWindow = target.imageView?.window else { continue }
                 targetWindow.setFrameOrigin(NSPoint(
                     x: target.origin.x + totalDeltaX,
                     y: target.origin.y + totalDeltaY
@@ -138,16 +149,12 @@ final class DraggableImageView: NSImageView {
             origin.x += deltaX
             origin.y += deltaY
 
-            if isSnapEnabled {
+            if let otherFrames = cachedOtherWindowFrames {
                 let proposedFrame = NSRect(origin: origin, size: currentWindow.frame.size)
-                let otherFrames = cachedOtherWindowFrames ?? []
-                let screenFrame = currentWindow.screen?.visibleFrame
-                    ?? NSScreen.main?.visibleFrame
-                    ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
                 let snap = SnapUtils.calculateSnap(
                     draggingFrame: proposedFrame,
                     otherFrames: otherFrames,
-                    screenVisibleFrame: screenFrame
+                    screenVisibleFrame: currentWindow.visibleScreenFrame
                 )
                 if !GeometryUtils.isApproximatelyZero(snap.deltaX) {
                     origin.x += snap.deltaX
@@ -161,17 +168,21 @@ final class DraggableImageView: NSImageView {
         }
     }
 
-    override func mouseUp(with event: NSEvent) {
+    private func clearDrag() {
         isDraggingAll = false
         cachedOtherWindowFrames = nil
+        dragStartOrigins = []
+    }
+
+    override func mouseUp(with event: NSEvent) {
         // クリックだけで動いていないウィンドウには位置変更を通知しない
         let movedViews = dragStartOrigins.filter { target in
-            guard let currentOrigin = target.imageView.window?.frame.origin else { return false }
+            guard let currentOrigin = target.imageView?.window?.frame.origin else { return false }
             return Self.hasMoved(from: target.origin, to: currentOrigin)
         }
-        dragStartOrigins = []
+        clearDrag()
         for target in movedViews {
-            target.imageView.onPositionChanged?()
+            target.imageView?.onPositionChanged?()
         }
     }
 
@@ -189,7 +200,7 @@ final class DraggableImageView: NSImageView {
                     imageWindow.window, imageView: imageWindow.imageView, scaleFactor: scaleFactor)
             }
         } else {
-            guard let window = window else { return }
+            guard let window else { return }
             resizeWindow(window, imageView: self, scaleFactor: scaleFactor)
         }
     }
@@ -231,18 +242,29 @@ final class DraggableImageView: NSImageView {
 
     // MARK: - Crop Support
 
-    func restoreCrop(_ crop: CropRect?) {
+    func restoreCrop(_ crop: CropRect?, reusing source: DraggableImageView?) {
         resetCrop()
-        guard let crop, !applyCrop(crop) else { return }
+        guard let crop else { return }
+        if let source, source.cropRect == crop, let original = source.originalImage,
+           image === original, let rendered = source.image {
+            setRenderedCrop(crop, original: original, rendered: rendered)
+            return
+        }
+        guard !applyCrop(crop) else { return }
         unrenderedCrop = crop
-        if let size = image?.size, size.width > 0, size.height > 0 {
-            aspectRatio = size.width / size.height
+        if let image, let ratio = GeometryUtils.aspectRatio(of: image.size) {
+            aspectRatio = ratio
         }
     }
 
     @discardableResult
     func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
-        guard let original = source ?? originalImage ?? image else { return false }
+        guard let original = source ?? sourceImage else { return false }
+        if crop.isEffectivelyEqual(to: .full) {
+            if source != nil { return replaceImage(original) }
+            resetCrop()
+            return true
+        }
         guard let cgImage = Self.extractCGImage(from: original) else {
             logger.error("Failed to get CGImage from original image for crop")
             return false
@@ -251,45 +273,49 @@ final class DraggableImageView: NSImageView {
             logger.error("CropImageProcessor.applyFullCrop returned nil")
             return false
         }
+        let croppedImage = NSImage(
+            cgImage: croppedCG,
+            size: NSSize(width: croppedCG.width, height: croppedCG.height))
+        setRenderedCrop(crop, original: original, rendered: croppedImage)
+        return true
+    }
+
+    private func setRenderedCrop(_ crop: CropRect, original: NSImage, rendered: NSImage) {
         // 描画に成功するまでは、直前のクロップと元画像を一緒に保つ。
         originalImage = original
         unrenderedCrop = nil
         cropRect = crop
-        let croppedImage = NSImage(
-            cgImage: croppedCG,
-            size: NSSize(width: croppedCG.width, height: croppedCG.height))
-        image = croppedImage
-        if CGFloat(croppedCG.height) > 0 {
-            aspectRatio = CGFloat(croppedCG.width) / CGFloat(croppedCG.height)
+        image = rendered
+        if let ratio = GeometryUtils.aspectRatio(of: rendered.size) {
+            aspectRatio = ratio
         }
         needsDisplay = true
-        return true
     }
 
     /// 表示する画像そのものを差し替える（画像変更・ドロップ・デフォルトに戻す等）。
     ///
     /// 旧画像に対するクロップ範囲と元画像は新しい画像とは無関係なので破棄する。
-    func replaceImage(_ newImage: NSImage) {
+    @discardableResult
+    func replaceImage(_ newImage: NSImage) -> Bool {
+        guard let ratio = GeometryUtils.aspectRatio(of: newImage.size) else { return false }
         unrenderedCrop = nil
         originalImage = nil
         cropRect = nil
+        aspectRatio = ratio
         image = newImage
+        return true
     }
 
     @discardableResult
     func setOriginalImage(_ newImage: NSImage) -> Bool {
-        if let cropRect { return applyCrop(cropRect, source: newImage) }
-        replaceImage(newImage)
-        return true
+        if let savedCrop { return applyCrop(savedCrop, source: newImage) }
+        return replaceImage(newImage)
     }
 
     func resetCrop() {
         unrenderedCrop = nil
         guard let originalImage else { return }
         replaceImage(originalImage)
-        if originalImage.size.height > 0 {
-            aspectRatio = originalImage.size.width / originalImage.size.height
-        }
     }
 
     // MARK: - Testable Static Methods
@@ -358,70 +384,8 @@ final class DraggableImageView: NSImageView {
 // MARK: - CGImage Extraction
 
 extension DraggableImageView {
-    /// NSImage から CGImage を安全に取得する（EXIF 回転・非正方 DPI も表示向きへ正規化）
-    /// cgImage(forProposedRect:) が nil、または向き・縦横比が NSImage.size と一致しない場合は
-    /// NSBitmapImageRep に描画して正規化する
-    nonisolated static func extractCGImage(from nsImage: NSImage) -> CGImage? {
-        let imageSize = nsImage.size
-        // 高速パス: 埋め込みCGImageがNSImageの表示向き・縦横比と一致し、EXIF回転がない場合のみ直接取得
-        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-           !needsOrientationNormalization(nsImage: nsImage, cgImage: cgImage) {
-            return cgImage
-        }
-
-        // 低速パス: NSBitmapImageRep に描画して向きと DPI を正規化（Retina対応）
-        let pixelSize = normalizedPixelSize(for: nsImage, imageSize: imageSize)
-        guard pixelSize.width > 0, pixelSize.height > 0 else { return nil }
-
-        guard let bitmapRep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: pixelSize.width, pixelsHigh: pixelSize.height,
-            bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0) else {
-            return nil
-        }
-
-        guard let context = NSGraphicsContext(bitmapImageRep: bitmapRep) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        nsImage.draw(
-            in: NSRect(x: 0, y: 0, width: pixelSize.width, height: pixelSize.height),
-            from: .zero, operation: .copy, fraction: 1.0)
-        NSGraphicsContext.restoreGraphicsState()
-
-        return bitmapRep.cgImage
-    }
-
-    private nonisolated static func needsOrientationNormalization(
-        nsImage: NSImage, cgImage: CGImage
-    ) -> Bool {
-        let imageSize = nsImage.size
-        guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
-            return false
-        }
-        let imageRatio = imageSize.width / imageSize.height
-        let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
-        return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01
-    }
-
-    private nonisolated static func normalizedPixelSize(
-        for nsImage: NSImage, imageSize: NSSize
-    ) -> (width: Int, height: Int) {
-        if let rep = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil),
-           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-            let maxPixel = max(rep.pixelsWide, rep.pixelsHigh)
-            if imageSize.width > 0, imageSize.height > 0 {
-                let scale = CGFloat(maxPixel) / max(imageSize.width, imageSize.height)
-                return (
-                    width: max(1, Int((imageSize.width * scale).rounded())),
-                    height: max(1, Int((imageSize.height * scale).rounded()))
-                )
-            }
-            return (width: rep.pixelsWide, height: rep.pixelsHigh)
-        }
-        return (width: Int(imageSize.width), height: Int(imageSize.height))
+    nonisolated static func extractCGImage(from image: NSImage) -> CGImage? {
+        CropImageSource.extractCGImage(from: image)
     }
 }
 
@@ -486,7 +450,7 @@ extension DraggableImageView {
     /// CGImageAlphaInfo が透明情報を持つかどうかを判定
     nonisolated static func isAlphaInfoTransparent(_ alphaInfo: CGImageAlphaInfo) -> Bool {
         switch alphaInfo {
-        case .first, .last, .premultipliedFirst, .premultipliedLast: return true
+        case .first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly: return true
         default: return false
         }
     }
@@ -559,9 +523,14 @@ extension DraggableImageView {
     func ensureAlphaMask() -> AlphaMask? {
         if alphaMaskBuildAttempted { return cachedAlphaMask }
         alphaMaskBuildAttempted = true
-        guard let img = image, let cgImage = Self.extractCGImage(from: img) else { return nil }
-        cachedAlphaMask = Self.buildAlphaMask(from: cgImage)
+        cachedAlphaMask = Self.alphaMask(for: image)
         return cachedAlphaMask
+    }
+
+    private static func alphaMask(for image: NSImage?) -> AlphaMask? {
+        guard let image, let cgImage = Self.extractCGImage(from: image),
+              Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return nil }
+        return Self.buildAlphaMask(from: cgImage)
     }
 
     /// 元画像（クロップ前）が透過ピクセルを含むか。背景除去の可否判定に使う。
@@ -570,17 +539,10 @@ extension DraggableImageView {
     /// クロップしていなければヒットテスト用のマスクを流用する。
     func sourceImageHasAlpha() -> Bool {
         if let cached = cachedSourceHasAlpha { return cached }
-        let result = computeSourceImageHasAlpha()
+        let mask = if let originalImage { Self.alphaMask(for: originalImage) } else { ensureAlphaMask() }
+        let result = mask?.containsTransparency ?? false
         cachedSourceHasAlpha = result
         return result
-    }
-
-    private func computeSourceImageHasAlpha() -> Bool {
-        guard let source = originalImage ?? image,
-              let cgImage = Self.extractCGImage(from: source),
-              Self.isAlphaInfoTransparent(cgImage.alphaInfo) else { return false }
-        let mask = originalImage == nil ? ensureAlphaMask() : Self.buildAlphaMask(from: cgImage)
-        return mask?.bytes.contains { $0 < UInt8.max } ?? false
     }
 }
 
@@ -594,7 +556,7 @@ extension DraggableImageView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let img = image, let superview = superview else { return super.hitTest(point) }
+        guard let img = image, let superview else { return super.hitTest(point) }
         let imageSize = img.size
         let localPoint = convert(point, from: superview)
         guard let imagePoint = Self.imagePointFromViewPoint(
@@ -612,7 +574,7 @@ extension DraggableImageView {
             imageSize: imageSize,
             mask: mask
         ) else { return nil }
-        return mask.bytes[idx] >= AppConstants.hitTestAlphaThreshold ? self : nil
+        return mask.isHit(at: idx) ? self : nil
     }
 }
 
@@ -620,8 +582,7 @@ extension DraggableImageView {
 
 extension DraggableImageView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let urls = DragDropUtils.extractImageURLs(from: sender)
-        guard !urls.isEmpty else { return [] }
+        guard DragDropUtils.firstImageURL(from: sender.draggingPasteboard) != nil else { return [] }
         onDragEntered?()
         return .copy
     }
@@ -632,8 +593,7 @@ extension DraggableImageView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         onDragExited?()
-        let urls = DragDropUtils.extractImageURLs(from: sender)
-        guard let url = urls.first else { return false }
+        guard let url = DragDropUtils.firstImageURL(from: sender.draggingPasteboard) else { return false }
         let isOption = NSEvent.modifierFlags.contains(.option)
         onDropImage?(url, isOption)
         return true
@@ -650,6 +610,37 @@ extension DraggableImageView {
 struct AlphaMask {
     let width: Int
     let height: Int
-    /// row-major, top-down (CGImage座標系)
-    let bytes: [UInt8]
+    let containsTransparency: Bool
+    private let hits: Storage
+
+    private enum Storage {
+        case uniform(Bool)
+        case bits([UInt8])
+    }
+
+    init(width: Int, height: Int, bytes: [UInt8]) {
+        self.width = width
+        self.height = height
+        containsTransparency = bytes.contains { $0 < .max }
+        let threshold = AppConstants.hitTestAlphaThreshold
+        // 全領域が同じ応答なら配列は不要。混在時もヒットテストは各画素 1 ビットで足りる。
+        if !containsTransparency || !bytes.contains(where: { $0 < threshold }) {
+            hits = .uniform(true)
+        } else if !bytes.contains(where: { $0 >= threshold }) {
+            hits = .uniform(false)
+        } else {
+            var bits = [UInt8](repeating: 0, count: (bytes.count + 7) / 8)
+            for (index, alpha) in bytes.enumerated() where alpha >= threshold {
+                bits[index / 8] |= 1 << (index % 8)
+            }
+            hits = .bits(bits)
+        }
+    }
+
+    func isHit(at index: Int) -> Bool {
+        switch hits {
+        case .uniform(let hit): return hit
+        case .bits(let bits): return bits[index / 8] & (1 << (index % 8)) != 0
+        }
+    }
 }

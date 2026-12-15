@@ -337,6 +337,24 @@
         }
       }
     },
+    "image.default_reset_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "デフォルト画像をリセットできませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not reset the default image." } }
+      }
+    },
+    "onboarding.hotkey.disabled": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "グローバルホットキーは設定でオフになっています。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Global hotkeys are turned off in Settings." } }
+      }
+    },
+    "onboarding.hotkey.unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "利用不可" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Unavailable" } }
+      }
+    },
     "image.default_reset": {
       "localizations": {
         "ja": {
@@ -2577,6 +2595,24 @@
         }
       }
     },
+    "crop_editor.redo": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "やり直す" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Redo" } }
+      }
+    },
+    "crop_editor.correction": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "傾きとパースの補正" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Straighten and adjust perspective" } }
+      }
+    },
+    "crop_editor.aspect_ratio": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "縦横比" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Aspect ratio" } }
+      }
+    },
     "crop_editor.reset": {
       "localizations": {
         "ja": {
@@ -3039,6 +3075,30 @@
             "value": "Management Panel"
           }
         }
+      }
+    },
+    "management.toggle_sidebar": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "サイドバーの表示を切り替える" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Toggle sidebar" } }
+      }
+    },
+    "management.image_preview": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像プレビュー" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Image preview" } }
+      }
+    },
+    "management.crop_preview": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "切り抜き範囲のプレビュー" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Crop preview" } }
+      }
+    },
+    "management.preview_unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "プレビューを表示できません" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Preview unavailable" } }
       }
     },
     "management.images": {
@@ -4301,6 +4361,12 @@
         }
       }
     },
+    "log.clear.failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "ログを消去できませんでした" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Could not clear the log" } }
+      }
+    },
     "log.export": {
       "localizations": {
         "ja": {
@@ -4331,6 +4397,12 @@
             "value": "Could not export the log"
           }
         }
+      }
+    },
+    "log.filter.clear": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "検索条件を消去" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Clear search" } }
       }
     },
     "log.filter": {

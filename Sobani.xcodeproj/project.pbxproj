@@ -16,6 +16,7 @@
 		A1B2C3D40100000D /* WindowDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40100000C /* WindowDetailView.swift */; };
 		A1B2C3D40100000F /* WindowPositionEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40100000E /* WindowPositionEditorView.swift */; };
 		A1B2C3D401000011 /* LayoutPresetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000010 /* LayoutPresetsView.swift */; };
+		B72A1C4B657C48D18FBD5002 /* LayoutPresetBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */; };
 		A1B2C3D401000013 /* PresetDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000012 /* PresetDetailView.swift */; };
 		A1B2C3D401000015 /* PresetMinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000014 /* PresetMinimapView.swift */; };
 		A1B2C3D401000017 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000016 /* SettingsView.swift */; };
@@ -33,6 +34,9 @@
 		5B0B1A000000000000000004 /* HotkeyInputValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000003 /* HotkeyInputValidatorTests.swift */; };
 		5B0B1A000000000000000006 /* PositionEditorInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000005 /* PositionEditorInputTests.swift */; };
 		5B0B1A000000000000000008 /* LayoutPresetsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */; };
+		1CC951E366F94BD0BC5EF9E2 /* ManagementPanelTestHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */; };
+		5BA05B39A7D247908A051BAC /* WindowListViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */; };
+		D18026FBF9A343E0A33EF896 /* SettingsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */; };
 		5B0B1A00000000000000000A /* ManagementPanelViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */; };
 		A1B2C3D401000033 /* HotkeySettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000032 /* HotkeySettingsTests.swift */; };
 		A1B2C3D401000035 /* ManagementPanelViewModel+WindowInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000034 /* ManagementPanelViewModel+WindowInfo.swift */; };
@@ -74,6 +78,9 @@
 		F0CETB0002000000000001 /* CropEditorPanelController+TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */; };
 		F0CETH0002000000000001 /* CropEditorPanelController+ToolbarHandlers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CETH0001000000000001 /* CropEditorPanelController+ToolbarHandlers.swift */; };
 		F0CG000002000000000001 /* CropGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CG000001000000000001 /* CropGeometry.swift */; };
+		BC0102000000000000000011 /* CropGeometry+Resizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000011 /* CropGeometry+Resizing.swift */; };
+		BC0102000000000000000012 /* CropGeometry+Shape.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000012 /* CropGeometry+Shape.swift */; };
+		BC0102000000000000000013 /* CropImageSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0101000000000000000013 /* CropImageSource.swift */; };
 		F0CI000002000000000001 /* CropImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CI000001000000000001 /* CropImageProcessor.swift */; };
 		F0CI000004000000000001 /* CropImageProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CI000003000000000001 /* CropImageProcessorTests.swift */; };
 		F0CG000004000000000001 /* CropGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CG000003000000000001 /* CropGeometryTests.swift */; };
@@ -91,6 +98,7 @@
 		F0DD000002000000000001 /* DragDropUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DD000001000000000001 /* DragDropUtils.swift */; };
 		F0DD000004000000000001 /* DragDropUtilsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DD000003000000000001 /* DragDropUtilsTests.swift */; };
 		F0DI000002000000000001 /* DraggableImageViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DI000001000000000001 /* DraggableImageViewTests.swift */; };
+		E15829AFDA3B4C4EA11CAB01 /* DraggableImageViewMouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4D381201FC467DBF442701 /* DraggableImageViewMouseTests.swift */; };
 		F0EH000002000000000001 /* CropEditHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0EH000001000000000001 /* CropEditHistory.swift */; };
 		F0EH000004000000000001 /* CropEditHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0EH000003000000000001 /* CropEditHistoryTests.swift */; };
 		F0GM000002000000000001 /* WindowStateGhostModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0GM000001000000000001 /* WindowStateGhostModeTests.swift */; };
@@ -104,6 +112,7 @@
 		F0LP000004000000000001 /* LayoutPresetManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0LP000003000000000001 /* LayoutPresetManagerTests.swift */; };
 		F0LR000002000000000001 /* LayoutPresetRenameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0LR000001000000000001 /* LayoutPresetRenameTests.swift */; };
 		F0MS000002000000000001 /* MenuStateUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0MS000001000000000001 /* MenuStateUtils.swift */; };
+		E4BB8F341F14CE7C665A5A00 /* AppDialogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */; };
 		F0MS000004000000000001 /* MenuStateUtilsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0MS000003000000000001 /* MenuStateUtilsTests.swift */; };
 		F0NM000002000000000001 /* NSMenu+RegisteredImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */; };
 		F0NP000002000000000001 /* NSPanel+FloatingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0NP000001000000000001 /* NSPanel+FloatingConfig.swift */; };
@@ -178,6 +187,7 @@
 		A1B2C3D40100000C /* WindowDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D40100000E /* WindowPositionEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPositionEditorView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000010 /* LayoutPresetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetsView.swift; sourceTree = "<group>"; };
+		B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetBrowser.swift; sourceTree = "<group>"; };
 		A1B2C3D401000012 /* PresetDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000014 /* PresetMinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetMinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D401000016 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -195,6 +205,9 @@
 		5B0B1A000000000000000003 /* HotkeyInputValidatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyInputValidatorTests.swift; sourceTree = "<group>"; };
 		5B0B1A000000000000000005 /* PositionEditorInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PositionEditorInputTests.swift; sourceTree = "<group>"; };
 		5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetsViewTests.swift; sourceTree = "<group>"; };
+		C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementPanelTestHost.swift; sourceTree = "<group>"; };
+		70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowListViewTests.swift; sourceTree = "<group>"; };
+		08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewTests.swift; sourceTree = "<group>"; };
 		5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementPanelViewModelTests.swift; sourceTree = "<group>"; };
 		A1B2C3D401000032 /* HotkeySettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeySettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D401000034 /* ManagementPanelViewModel+WindowInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ManagementPanelViewModel+WindowInfo.swift"; sourceTree = "<group>"; };
@@ -239,6 +252,9 @@
 		F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropEditorPanelController+TopBar.swift"; sourceTree = "<group>"; };
 		F0CETH0001000000000001 /* CropEditorPanelController+ToolbarHandlers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropEditorPanelController+ToolbarHandlers.swift"; sourceTree = "<group>"; };
 		F0CG000001000000000001 /* CropGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometry.swift; sourceTree = "<group>"; };
+		BC0101000000000000000011 /* CropGeometry+Resizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropGeometry+Resizing.swift"; sourceTree = "<group>"; };
+		BC0101000000000000000012 /* CropGeometry+Shape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CropGeometry+Shape.swift"; sourceTree = "<group>"; };
+		BC0101000000000000000013 /* CropImageSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropImageSource.swift; sourceTree = "<group>"; };
 		F0CG000003000000000001 /* CropGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometryTests.swift; sourceTree = "<group>"; };
 		F0CETV0003000000000001 /* CropEditorToolbarViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropEditorToolbarViewTests.swift; sourceTree = "<group>"; };
 		F0CI000001000000000001 /* CropImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropImageProcessor.swift; sourceTree = "<group>"; };
@@ -257,6 +273,7 @@
 		F0DD000001000000000001 /* DragDropUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragDropUtils.swift; sourceTree = "<group>"; };
 		F0DD000003000000000001 /* DragDropUtilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragDropUtilsTests.swift; sourceTree = "<group>"; };
 		F0DI000001000000000001 /* DraggableImageViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraggableImageViewTests.swift; sourceTree = "<group>"; };
+		9A4D381201FC467DBF442701 /* DraggableImageViewMouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraggableImageViewMouseTests.swift; sourceTree = "<group>"; };
 		F0EH000001000000000001 /* CropEditHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropEditHistory.swift; sourceTree = "<group>"; };
 		F0EH000003000000000001 /* CropEditHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropEditHistoryTests.swift; sourceTree = "<group>"; };
 		F0GM000001000000000001 /* WindowStateGhostModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateGhostModeTests.swift; sourceTree = "<group>"; };
@@ -270,6 +287,7 @@
 		F0LP000003000000000001 /* LayoutPresetManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetManagerTests.swift; sourceTree = "<group>"; };
 		F0LR000001000000000001 /* LayoutPresetRenameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetRenameTests.swift; sourceTree = "<group>"; };
 		F0MS000001000000000001 /* MenuStateUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuStateUtils.swift; sourceTree = "<group>"; };
+		E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDialogTests.swift; sourceTree = "<group>"; };
 		F0MS000003000000000001 /* MenuStateUtilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuStateUtilsTests.swift; sourceTree = "<group>"; };
 		F0NF000001000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSMenu+RegisteredImages.swift"; sourceTree = "<group>"; };
@@ -356,6 +374,7 @@
 				A1B2C3D40100000C /* WindowDetailView.swift */,
 				A1B2C3D40100000E /* WindowPositionEditorView.swift */,
 				A1B2C3D401000010 /* LayoutPresetsView.swift */,
+				B72A1C4B657C48D18FBD5001 /* LayoutPresetBrowser.swift */,
 				A1B2C3D401000012 /* PresetDetailView.swift */,
 				A1B2C3D401000014 /* PresetMinimapView.swift */,
 				A1B2C3D401000016 /* SettingsView.swift */,
@@ -440,6 +459,9 @@
 				C0F10001AAAA000000000006 /* CropRect.swift */,
 				F0AR000001000000000001 /* AspectRatioPreset.swift */,
 				F0CG000001000000000001 /* CropGeometry.swift */,
+				BC0101000000000000000011 /* CropGeometry+Resizing.swift */,
+				BC0101000000000000000012 /* CropGeometry+Shape.swift */,
+				BC0101000000000000000013 /* CropImageSource.swift */,
 				F0CI000001000000000001 /* CropImageProcessor.swift */,
 				F0CE000001000000000001 /* CropEditorPanelController.swift */,
 				F0CETB0001000000000001 /* CropEditorPanelController+TopBar.swift */,
@@ -499,12 +521,14 @@
 				F0LE000001000000000001 /* LayoutPresetManagerExtendedTests.swift */,
 				E8A1B2C3D4E5F6A7 /* AdjustmentPanelControllerTests.swift */,
 				F0DI000001000000000001 /* DraggableImageViewTests.swift */,
+				9A4D381201FC467DBF442701 /* DraggableImageViewMouseTests.swift */,
 				F0PT000001000000000001 /* ImagePreviewPanelTests.swift */,
 				F0ZO000003000000000001 /* ZOrderUtilsTests.swift */,
 				F0SN000003000000000001 /* SnapUtilsTests.swift */,
 				F0CW000001000000000001 /* ImageWindowTests.swift */,
 				F0AD000001000000000001 /* AppDelegateTests.swift */,
 				F0AS000001000000000001 /* AppDelegateServicesTests.swift */,
+				E4BB8F341F14CE7C665A5A01 /* AppDialogTests.swift */,
 				F0MS000003000000000001 /* MenuStateUtilsTests.swift */,
 				F0SR000003000000000001 /* ScreenRestorationUtilsTests.swift */,
 				F0OW000001000000000001 /* OnboardingWindowControllerTests.swift */,
@@ -528,6 +552,9 @@
 				5B0B1A000000000000000003 /* HotkeyInputValidatorTests.swift */,
 				5B0B1A000000000000000005 /* PositionEditorInputTests.swift */,
 				5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */,
+				C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */,
+				70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */,
+				08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */,
 				5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */,
 				A1B2C3D401000032 /* HotkeySettingsTests.swift */,
 				CHMT00001000000000001 /* CarbonHotkeyManagerTests.swift */,
@@ -647,7 +674,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if command -v swiftlint >/dev/null 2>&1; then\n  swiftlint\nelse\n  echo \"SwiftLint is not installed. Run 'brew install swiftlint' to enable linting.\"\nfi\n";
+			shellScript = "if [ \"${SOBANI_SWIFTLINT_COMPLETED:-NO}\" = YES ]; then exit 0; fi\ncd \"$SRCROOT\" || exit 1\nif command -v swiftlint >/dev/null 2>&1; then\n  swiftlint lint --strict\nelse\n  echo \"SwiftLint is not installed. Run 'brew install swiftlint' to enable linting.\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -704,6 +731,9 @@
 				C0F10002AAAA000000000006 /* CropRect.swift in Sources */,
 				F0AR000002000000000001 /* AspectRatioPreset.swift in Sources */,
 				F0CG000002000000000001 /* CropGeometry.swift in Sources */,
+				BC0102000000000000000011 /* CropGeometry+Resizing.swift in Sources */,
+				BC0102000000000000000012 /* CropGeometry+Shape.swift in Sources */,
+				BC0102000000000000000013 /* CropImageSource.swift in Sources */,
 				F0CI000002000000000001 /* CropImageProcessor.swift in Sources */,
 				F0CE000002000000000001 /* CropEditorPanelController.swift in Sources */,
 				F0CETB0002000000000001 /* CropEditorPanelController+TopBar.swift in Sources */,
@@ -734,6 +764,7 @@
 				A1B2C3D40100000D /* WindowDetailView.swift in Sources */,
 				A1B2C3D40100000F /* WindowPositionEditorView.swift in Sources */,
 				A1B2C3D401000011 /* LayoutPresetsView.swift in Sources */,
+				B72A1C4B657C48D18FBD5002 /* LayoutPresetBrowser.swift in Sources */,
 				A1B2C3D401000013 /* PresetDetailView.swift in Sources */,
 				A1B2C3D401000015 /* PresetMinimapView.swift in Sources */,
 				A1B2C3D401000017 /* SettingsView.swift in Sources */,
@@ -776,12 +807,14 @@
 				F0LE000002000000000001 /* LayoutPresetManagerExtendedTests.swift in Sources */,
 				E8A1B2C3D4E5F6A8 /* AdjustmentPanelControllerTests.swift in Sources */,
 				F0DI000002000000000001 /* DraggableImageViewTests.swift in Sources */,
+				E15829AFDA3B4C4EA11CAB01 /* DraggableImageViewMouseTests.swift in Sources */,
 				F0PT000002000000000001 /* ImagePreviewPanelTests.swift in Sources */,
 				F0ZO000004000000000001 /* ZOrderUtilsTests.swift in Sources */,
 				F0SN000004000000000001 /* SnapUtilsTests.swift in Sources */,
 				F0CW000002000000000001 /* ImageWindowTests.swift in Sources */,
 				F0AD000002000000000001 /* AppDelegateTests.swift in Sources */,
 				F0AS000002000000000001 /* AppDelegateServicesTests.swift in Sources */,
+				E4BB8F341F14CE7C665A5A00 /* AppDialogTests.swift in Sources */,
 				F0MS000004000000000001 /* MenuStateUtilsTests.swift in Sources */,
 				F0SR000004000000000001 /* ScreenRestorationUtilsTests.swift in Sources */,
 				F0OW000002000000000001 /* OnboardingWindowControllerTests.swift in Sources */,
@@ -805,6 +838,9 @@
 				5B0B1A000000000000000004 /* HotkeyInputValidatorTests.swift in Sources */,
 				5B0B1A000000000000000006 /* PositionEditorInputTests.swift in Sources */,
 				5B0B1A000000000000000008 /* LayoutPresetsViewTests.swift in Sources */,
+				1CC951E366F94BD0BC5EF9E2 /* ManagementPanelTestHost.swift in Sources */,
+				5BA05B39A7D247908A051BAC /* WindowListViewTests.swift in Sources */,
+				D18026FBF9A343E0A33EF896 /* SettingsViewTests.swift in Sources */,
 				5B0B1A00000000000000000A /* ManagementPanelViewModelTests.swift in Sources */,
 				A1B2C3D401000033 /* HotkeySettingsTests.swift in Sources */,
 				CHMT00002000000000001 /* CarbonHotkeyManagerTests.swift in Sources */,
@@ -906,6 +942,7 @@
 				MARKETING_VERSION = 202611.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shiroemons.Sobani;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SOBANI_LOG_LEVEL = Debug;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6;
 			};
@@ -930,6 +967,7 @@
 				MARKETING_VERSION = 202611.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shiroemons.Sobani;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SOBANI_LOG_LEVEL = Inherit;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6;
 			};

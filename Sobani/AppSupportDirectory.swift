@@ -13,23 +13,33 @@ enum AppSupportDirectory {
             ).first else { return nil }
             appDir = appSupport.appendingPathComponent(AppConstants.appName)
         }
-        do {
-            try fm.createDirectory(at: appDir, withIntermediateDirectories: true)
-        } catch {
-            logger.error("Failed to create app support directory: \(error.localizedDescription)")
-        }
-        return appDir
+        return ensureDirectory(at: appDir, logger: logger)
     }
 
-    static func ensureSubdirectory(_ name: String, in baseURL: URL, logger: Logger) -> URL {
-        let subdir = baseURL.appendingPathComponent(name)
-        let fm = FileManager.default
+    static func ensureSubdirectory(_ name: String, in baseURL: URL, logger: Logger) -> URL? {
+        ensureDirectory(at: baseURL.appendingPathComponent(name), logger: logger)
+    }
+
+    private static func ensureDirectory(at url: URL, logger: Logger) -> URL? {
         do {
-            try fm.createDirectory(at: subdir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
         } catch {
-            logger.error("Failed to create \(name) directory: \(error.localizedDescription)")
+            logger.error("Failed to create \(url.lastPathComponent) directory: \(error.localizedDescription)")
+            return nil
         }
-        return subdir
+    }
+}
+
+extension URL {
+    /// 大文字小文字や Unicode 正規化の違いで、異なるパスが同じファイルを指すことがある。
+    nonisolated func isSameFile(as other: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let lhsID = try? resourceValues(forKeys: key).fileResourceIdentifier,
+              let rhsID = try? other.resourceValues(forKeys: key).fileResourceIdentifier else {
+            return false
+        }
+        return lhsID.isEqual(rhsID)
     }
 }
 
@@ -56,7 +66,7 @@ enum PathSanitizer {
         // 念のため、正規化後も directory の直下であることを確認する。
         // `standardizedFileURL` は実在するパスだけ `/private` を除去するなどファイルシステムに依存し、
         // 未作成のファイルと比較が食い違うため、字句的に `.` / `..` を解決する `standardized` を使う。
-        guard url.standardized.deletingLastPathComponent().path == directory.standardized.path else {
+        guard url.isFileURL, url.standardized.deletingLastPathComponent().path == directory.standardized.path else {
             return nil
         }
         return url

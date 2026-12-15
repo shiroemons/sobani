@@ -301,15 +301,17 @@ sequenceDiagram
 
 ## ホットキー設定の永続化
 
-ホットキー設定は `HotkeySettings`（caseless `enum`）が `UserDefaults` に永続化します。管理パネルの Settings タブで変更した内容は即座に保存され、`AppConstants.hotkeySettingsDidChange` 通知を介して `AppDelegate` がモニターを再登録します。
+`HotkeySettings` はホットキーの割り当てを `UserDefaults` に保存します。起動時は `AppDelegate` が有効な設定を登録します。管理パネルでの編集時は `HotkeyEditor` が保存後の設定を一度読み、表示と再登録に使います。
 
 ### 保存キーと対応するアクション
 
 | アクション | キーコードキー | 修飾キーキー | デフォルト |
 |---|---|---|---|
-| 表示/非表示切り替え | `hotkey.toggleVisibility.keyCode` | `hotkey.toggleVisibility.modifiers` | `Option+H` |
-| ゴーストモード切り替え | `hotkey.toggleGhostMode.keyCode` | `hotkey.toggleGhostMode.modifiers` | `Option+G` |
-| 管理パネル切り替え | `hotkey.toggleManagement.keyCode` | `hotkey.toggleManagement.modifiers` | `Option+M` |
+| 表示/非表示切り替え | `hotkeyToggleVisibilityKeyCode` | `hotkeyToggleVisibilityModifiers` | `Option+H` |
+| 現在の画面の表示/非表示切り替え | `hotkeyToggleScreenVisKeyCode` | `hotkeyToggleScreenVisModifiers` | `Option+Shift+H` |
+| ゴーストモード切り替え | `hotkeyToggleGhostModeKeyCode` | `hotkeyToggleGhostModeModifiers` | `Option+G` |
+| 現在の画面のゴーストモード切り替え | `hotkeyToggleScreenGhostKeyCode` | `hotkeyToggleScreenGhostModifiers` | `Option+Shift+G` |
+| 管理パネル切り替え | `hotkeyToggleManagementKeyCode` | `hotkeyToggleManagementModifiers` | `Option+M` |
 
 各キーは `UserDefaults.standard` に `Int` 型で保存されます（キーコードは `UInt16`、修飾キーは `NSEvent.ModifierFlags.rawValue`）。
 
@@ -319,18 +321,20 @@ sequenceDiagram
 sequenceDiagram
     participant SV as SettingsView
     participant HS as HotkeySettings (UserDefaults)
-    participant NC as NotificationCenter
-    participant AD as AppDelegate
+    participant HE as HotkeyEditor
+    participant CM as CarbonHotkeyManager
 
-    SV->>HS: setKeyCode(_:for:) / setModifiers(_:for:)
-    HS->>HS: UserDefaults に保存
-    SV->>NC: hotkeySettingsDidChange（300ms デバウンス）
-    NC->>AD: refreshHotkeyMonitors()
-    AD->>AD: unregisterHotkeyMonitors()
-    AD->>AD: setupHotkeyMonitors()（新しい設定で再登録）
+    SV->>HE: 入力開始
+    HE->>CM: unregisterAll()
+    SV->>HE: 入力確定
+    HE->>HS: キーコードと修飾キーを保存
+    HE->>HS: buildConfig()
+    HS-->>HE: 保存後の割り当て
+    HE-->>SV: 変更された行を更新
+    HE->>CM: registerAll(config:)
 ```
 
-リセット操作（個別リセット・全件リセット）も同様に `UserDefaults` からキーを削除し、同じ通知フローを経てモニターを再登録します。
+入力を取り消すと保存済みの割り当てを再登録します。個別リセットと全件リセットでは対象の割り当てにデフォルト値を書き戻します。ホットキーを無効にすると入力を終了し、すべての登録を解除します。
 
 ---
 

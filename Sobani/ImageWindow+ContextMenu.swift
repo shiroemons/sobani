@@ -7,31 +7,36 @@ extension ImageWindow {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
+        imageView.menu = menu
+    }
 
+    private func populateContextMenu(_ menu: NSMenu) {
         let registeredItem = NSMenuItem(title: L("image.change"), action: nil, keyEquivalent: "")
         registeredItem.tag = MenuItemTag.changeImageSubmenu.rawValue
         registeredItem.submenu = NSMenu()
+        registeredItem.submenu?.delegate = self
         registeredItem.image = SFSymbolUtils.icon(AppConstants.changeImageSymbol)
         menu.addItem(registeredItem)
         menu.addItem(NSMenuItem.separator())
 
-        let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(toggleFlip), keyEquivalent: "")
+        let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(applyFlipFromMenu(_:)), keyEquivalent: "")
         flipItem.tag = MenuItemTag.flipContext.rawValue
         flipItem.target = self
-        flipItem.image = SFSymbolUtils.icon("arrow.left.and.right.righttriangle.left.righttriangle.right")
+        flipItem.image = SFSymbolUtils.icon(WindowCommand.flip.symbol)
         menu.addItem(flipItem)
         menu.addItem(buildOpacitySliderMenuItem())
 
         let adjustPanelItem = NSMenuItem(title: L("adjust.open"), action: #selector(showAdjustmentPanel), keyEquivalent: "")
         adjustPanelItem.tag = MenuItemTag.adjustPanelContext.rawValue
         adjustPanelItem.target = self
-        adjustPanelItem.image = SFSymbolUtils.icon("slider.horizontal.3")
+        adjustPanelItem.image = SFSymbolUtils.icon(WindowCommand.adjust.symbol)
         menu.addItem(adjustPanelItem)
         menu.addItem(NSMenuItem.separator())
 
         let newWindowItem = NSMenuItem(title: L("image.add_display"), action: nil, keyEquivalent: "")
         newWindowItem.tag = MenuItemTag.addNewWindowSubmenu.rawValue
         newWindowItem.submenu = NSMenu()
+        newWindowItem.submenu?.delegate = self
         newWindowItem.image = SFSymbolUtils.icon("plus.rectangle.on.rectangle")
         menu.addItem(newWindowItem)
         menu.addItem(NSMenuItem.separator())
@@ -39,6 +44,7 @@ extension ImageWindow {
         let otherItem = NSMenuItem(title: L("menu.other"), action: nil, keyEquivalent: "")
         otherItem.tag = MenuItemTag.otherSubmenu.rawValue
         let otherSubmenu = NSMenu()
+        otherSubmenu.delegate = self
         otherSubmenu.autoenablesItems = false
         otherItem.submenu = otherSubmenu
         otherItem.image = SFSymbolUtils.icon("ellipsis.circle")
@@ -51,25 +57,7 @@ extension ImageWindow {
         closeItem.image = SFSymbolUtils.icon(AppConstants.closeSymbol)
         menu.addItem(closeItem)
 
-        let quitItem = NSMenuItem(title: L("menu.quit"), action: #selector(quitApp), keyEquivalent: "q")
-        quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.tag = MenuItemTag.quit.rawValue
-        quitItem.target = self
-        quitItem.image = SFSymbolUtils.icon("power")
-        menu.addItem(quitItem)
-
-        let quitWithoutSavingItem = NSMenuItem(
-            title: L("menu.quit_without_saving"),
-            action: #selector(quitAppWithoutSaving),
-            keyEquivalent: "q"
-        )
-        quitWithoutSavingItem.keyEquivalentModifierMask = [.command, .option]
-        quitWithoutSavingItem.isAlternate = true
-        quitWithoutSavingItem.tag = MenuItemTag.quitWithoutSaving.rawValue
-        quitWithoutSavingItem.target = self
-        quitWithoutSavingItem.image = SFSymbolUtils.icon("power")
-        menu.addItem(quitWithoutSavingItem)
-        imageView.menu = menu
+        menu.addQuitItems(target: self, quit: #selector(quitApp), quitWithoutSaving: #selector(quitAppWithoutSaving))
     }
 
     private func buildOpacitySliderMenuItem() -> NSMenuItem {
@@ -87,41 +75,56 @@ extension ImageWindow {
         return item
     }
 
+    @objc func applyFlipFromMenu(_ sender: NSMenuItem) {
+        let flipped = sender.state == .off
+        guard !isHidden, imageView.isFlippedHorizontally != flipped else { return }
+        toggleFlip()
+    }
+
+    @objc func applyGhostModeFromMenu(_ sender: NSMenuItem) {
+        setGhostMode(sender.state == .off)
+    }
+
     @objc private func contextMenuOpacitySliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        applyOpacity(value)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
+        applyOpacity(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let registeredItem = menu.item(withMenuTag: .changeImageSubmenu),
-              let submenu = registeredItem.submenu else { return }
-
-        updateTopLevelMenuTitles(menu)
-
-        let names = ImageManager.shared.registeredImageNames()
-        populateChangeImageSubmenu(submenu, names: names)
-        populateNewWindowSubmenu(menu, names: names)
+        guard menu === imageView.menu else {
+            updateContextSubmenu(menu)
+            return
+        }
+        contextMenuCleanup.cancel()
+        // 復元時にすべての窓でスライダーの描画用ビューを確保しない。
+        if menu.numberOfItems == 0 {
+            populateContextMenu(menu)
+        } else {
+            updateTopLevelMenuTitles(menu)
+        }
 
         if let flipItem = menu.item(withMenuTag: .flipContext) {
             flipItem.state = imageView.isFlippedHorizontally ? .on : .off
         }
 
         if let container = menu.item(withMenuTag: .opacitySliderContext)?.view {
-            SliderMenuItemFactory.update(container, value: imageView.opacityLevel)
+            SliderMenuItemFactory.update(container, value: imageView.opacityLevel, title: L("adjust.opacity"))
         }
+    }
 
-        if let otherItem = menu.item(withMenuTag: .otherSubmenu),
-           let otherSubmenu = otherItem.submenu {
-            populateOtherSubmenu(otherSubmenu, names: names)
+    // 開かなかった階層では、登録画像の項目生成も背景除去用の透過判定も行わない。
+    func updateContextSubmenu(_ menu: NSMenu) {
+        guard let parent = menu.supermenu, parent === imageView.menu else { return }
+        if parent.item(withMenuTag: .changeImageSubmenu)?.submenu === menu {
+            populateChangeImageSubmenu(menu, names: imageManager.registeredImageNames())
+        } else if parent.item(withMenuTag: .addNewWindowSubmenu)?.submenu === menu {
+            populateNewWindowSubmenu(menu, names: imageManager.registeredImageNames())
+        } else if parent.item(withMenuTag: .otherSubmenu)?.submenu === menu {
+            populateOtherSubmenu(menu, names: imageManager.registeredImageNames())
         }
     }
 
     private func populateChangeImageSubmenu(_ submenu: NSMenu, names: [String]) {
         submenu.removeAllItems()
-        submenu.delegate = self
         submenu.autoenablesItems = false
 
         let changeItem = NSMenuItem(title: L("image.change_select"), action: #selector(changeImage), keyEquivalent: "o")
@@ -135,7 +138,11 @@ extension ImageWindow {
         defaultItem.image = SFSymbolUtils.icon("arrow.counterclockwise")
         submenu.addItem(defaultItem)
 
-        submenu.addRegisteredImageItems(names: names, target: self, action: #selector(selectRegisteredImage(_:)))
+        submenu.addRegisteredImageItems(
+            names: names, target: self, action: #selector(selectRegisteredImage(_:))
+        ) { [displayName] item, name in
+            item.state = name == displayName ? .on : .off
+        }
 
         submenu.addItem(NSMenuItem.separator())
         let removeBackgroundItem = NSMenuItem(
@@ -146,16 +153,12 @@ extension ImageWindow {
         removeBackgroundItem.target = self
         removeBackgroundItem.tag = MenuItemTag.removeBackground.rawValue
         removeBackgroundItem.isEnabled = isRemoveBackgroundAvailable
-        removeBackgroundItem.image = SFSymbolUtils.icon("eraser.fill")
+        removeBackgroundItem.image = SFSymbolUtils.icon(WindowCommand.removeBackground.symbol)
         submenu.addItem(removeBackgroundItem)
     }
 
-    private func populateNewWindowSubmenu(_ menu: NSMenu, names: [String]) {
-        guard let newWindowItem = menu.item(withMenuTag: .addNewWindowSubmenu),
-              let newWindowSubmenu = newWindowItem.submenu else { return }
-
+    private func populateNewWindowSubmenu(_ newWindowSubmenu: NSMenu, names: [String]) {
         newWindowSubmenu.removeAllItems()
-        newWindowSubmenu.delegate = self
         let selectImageItem = NSMenuItem(title: L("image.select"), action: #selector(addNewWindowWithNewImage(_:)), keyEquivalent: "")
         selectImageItem.target = self
         newWindowSubmenu.addItem(selectImageItem)
@@ -180,12 +183,21 @@ extension ImageWindow {
             defaultImageActions: [
                 #selector(addNewWindow),
                 #selector(resetToDefault)
-            ]
+            ],
+            in: imageManager
         )
     }
 
     func menuDidClose(_ menu: NSMenu) {
         ImagePreviewPanel.shared.hide()
+        guard menu === imageView.menu else { return }
+        // AppKit の終了通知中は項目を変更できない。追跡終了後、窓ごとに残る登録画像一覧だけを手放す。
+        contextMenuCleanup.schedule { [weak menu] in
+            guard let menu else { return }
+            for item in menu.items {
+                item.submenu?.removeAllItems()
+            }
+        }
     }
 }
 

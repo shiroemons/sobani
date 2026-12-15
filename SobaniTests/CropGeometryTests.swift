@@ -82,10 +82,26 @@ import Testing
 
     // MARK: - constrainCropRect テスト
 
+    @Test func landscapeCropInPortraitImageFitsWidthAndKeepsVerticalCenter() {
+        let crop = CropRect(x: 0.25, y: 0.25, width: 0.5, height: 0.75, isFlippedInCrop: true)
+        let result = CropGeometry.constrainCropRect(crop, toAspectRatio: 2, within: CGSize(width: 100, height: 200))
+        #expect(result == crop.with(x: 0, y: 0.5, width: 1, height: 0.25))
+    }
+
     @Test func ratioConstraintKeepsCenterAfterRotation() {
         let result = CropGeometry.constrainCropRect(.full, toAspectRatio: 1, within: CGSize(width: 200, height: 100))
         #expect(result.x == 0.25)
         #expect(result.width == 0.5)
+    }
+
+    @Test func fourSquareRotationsKeepTransparentMargin() {
+        let original = CropRect(x: -0.25, y: 0, width: 1, height: 1, aspectRatioPreset: "1:1")
+        var crop = original
+        for _ in 0..<4 {
+            crop = CropGeometry.cropRectAfterQuarterTurn(cropRect: crop, turns: 1)
+            crop = CropGeometry.constrainCropRect(crop, toAspectRatio: 1, within: CGSize(width: 64, height: 64))
+        }
+        #expect(crop == original)
     }
 
     @Test func thinCropCanZoomBothWaysWithinPersistenceLimits() {
@@ -294,23 +310,17 @@ extension CropGeometryTests {
 
     // MARK: - cornerRadiusHandlePosition テスト
 
-    @Test func cornerRadiusHandlePosition_topLeft() {
-        let frame = NSRect(x: 100, y: 100, width: 200, height: 200)
-        let pos = CropGeometry.cornerRadiusHandlePosition(
-            corner: .topLeft, cropFrame: frame, normalizedRadius: 0.5
-        )
-        // pixelRadius = 0.5 * 200 / 2 = 50
-        #expect(abs(pos.x - 150) < AppConstants.floatingPointTolerance)
-        #expect(abs(pos.y - 250) < AppConstants.floatingPointTolerance)
-    }
-
-    @Test func cornerRadiusHandlePosition_bottomRight() {
-        let frame = NSRect(x: 100, y: 100, width: 200, height: 200)
-        let pos = CropGeometry.cornerRadiusHandlePosition(
-            corner: .bottomRight, cropFrame: frame, normalizedRadius: 0.5
-        )
-        #expect(abs(pos.x - 250) < AppConstants.floatingPointTolerance)
-        #expect(abs(pos.y - 150) < AppConstants.floatingPointTolerance)
+    @Test(arguments: [
+        (CropGeometry.Corner.topLeft, CGPoint(x: 150, y: 250)),
+        (.topRight, CGPoint(x: 350, y: 250)),
+        (.bottomLeft, CGPoint(x: 150, y: 150)),
+        (.bottomRight, CGPoint(x: 350, y: 150))
+    ])
+    func cornerRadiusHandleRoundTrips(corner: CropGeometry.Corner, expected: CGPoint) {
+        let frame = CGRect(x: 100, y: 100, width: 300, height: 200)
+        let point = CropGeometry.cornerRadiusHandlePosition(corner: corner, cropFrame: frame, normalizedRadius: 0.5)
+        #expect(point == expected)
+        #expect(CropGeometry.cornerRadiusFromDrag(corner: corner, cropFrame: frame, dragPoint: point) == 0.5)
     }
 
     // MARK: - cornerRadiusFromDrag テスト
@@ -384,6 +394,7 @@ extension CropGeometryTests {
 extension CropGeometryTests {
 
     private static let tol = AppConstants.normalizedTolerance
+    private static let transformSamples = [CGPoint.zero, CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)]
 
     /// 変換の組み合わせを網羅したテスト用 CropRect（回転・反転・傾き・パース・はみ出し）
     static let transformCases: [CropRect] = [
@@ -492,7 +503,7 @@ extension CropGeometryTests {
         )
         let canvas = CropGeometry.imageTransform(for: crop, sourceSize: pointSize, imageRect: imageDrawRect)
 
-        let samples = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0.3, y: 0.8), CGPoint(x: 1, y: 1)]
+        let samples = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 0.3, y: 0.8), CGPoint(x: 1, y: 1)]
         for sample in samples {
             let pixel = CGPoint(x: sample.x * pixelSize.width, y: sample.y * pixelSize.height)
             let pointInSource = CGPoint(x: sample.x * pointSize.width, y: sample.y * pointSize.height)
@@ -515,7 +526,7 @@ extension CropGeometryTests {
         let after = displayTransform(rotated, sourceSize: sourceSize)
         let displayWidth = CropGeometry.effectiveSize(sourceSize, quarterTurns: crop.quarterTurns).width
 
-        for sample in [CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)] {
+        for sample in Self.transformSamples {
             let old = sample.applying(before)
             let new = sample.applying(after)
             // 時計回り 90°: (X, Y) → (Y, 旧表示幅 - X)
@@ -556,7 +567,7 @@ extension CropGeometryTests {
             for: flipped, sourceSize: sourceSize,
             imageRect: CropGeometry.outputImageRect(for: flipped, effectiveSize: effective)
         )
-        for sample in [CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)] {
+        for sample in Self.transformSamples {
             let old = sample.applying(before)
             let new = sample.applying(after)
             #expect(abs(new.x - (outputWidth - old.x)) < AppConstants.floatingPointTolerance)
@@ -690,6 +701,16 @@ extension CropGeometryTests {
         #expect(abs(result.width - result.height) < tol)
     }
 
+    @Test(arguments: [CGFloat.nan, 0, .leastNonzeroMagnitude, .greatestFiniteMagnitude])
+    func unrepresentableResizeKeepsOriginalFrame(ratio: CGFloat) {
+        let start = CropRect(x: 0.2, y: 0.3, width: 0.4, height: 0.5)
+        let result = CropGeometry.constrainedResize(input: makeInput(
+            start: start, newWidth: 0.6, newHeight: 0.4, handle: .right, normalizedRatio: ratio, minSize: 2
+        ))
+        #expect(result.originX == start.x && result.originY == start.y)
+        #expect(result.width == start.width && result.height == start.height)
+    }
+
     // MARK: - freeResizedFrame
 
     @Test func freeResizedFrame_clampsMovedEdgeToLimit() {
@@ -706,6 +727,11 @@ extension CropGeometryTests {
             start: start, handle: .topLeft, delta: CGVector(dx: -200, dy: 400), minSize: minSize, limit: limit
         )
         #expect(isClose(topLeft, CGRect(x: 0, y: 100, width: 300, height: 300)))
+
+        let bottom = CropGeometry.freeResizedFrame(
+            start: start, handle: .bottom, delta: CGVector(dx: 500, dy: -200), minSize: minSize, limit: limit
+        )
+        #expect(bottom == CGRect(x: 100, y: 0, width: 200, height: 200))
     }
 
     @Test func freeResizedFrame_keepsMinimumSize() {

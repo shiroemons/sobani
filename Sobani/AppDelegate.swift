@@ -14,17 +14,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Z順（前面→背面）でウィンドウを管理する単一配列。
     var zOrderedWindows: [ImageWindow] = []
     var statusItem: NSStatusItem?
-    private var shouldTerminate = false
-    private var shouldSkipSave = false
+    let statusMenuCleanup = Debouncer(delay: 0, mode: .default)
+    private enum QuitRequest { case save, discard }
+    private var quitRequest: QuitRequest?
+    var presentAlert: AlertFactory.Presenter = AlertFactory.present
+    var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
+    let imageManager: ImageManager
+    lazy var preferences = AppPreferences.shared
+    lazy var updater = SparkleManager.shared
+    lazy var hotkeyManager = CarbonHotkeyManager.shared
+    lazy var onboardingManager = OnboardingManager(defaults: preferences.defaults)
+    var hotkeySettings: HotkeySettings { HotkeySettings(defaults: preferences.defaults) }
+    var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
     /// すべてのウィンドウが非表示か。各ウィンドウの `isHidden` から導出する（二重管理による不整合を防ぐ）。
     var areWindowsHidden: Bool {
         !zOrderedWindows.isEmpty && zOrderedWindows.allSatisfy(\.isHidden)
     }
-    var nextWindowId: Int = 1
-    let screenRestorationManager = ScreenRestorationManager()
-    var screenChangeDebounceTimer: Timer?
+    private var windowIDs = WindowIDAllocator()
+
+    let stateManager: WindowStateManager
+    let screenRestorationManager: ScreenRestorationManager
+    let positionLogger: PositionLogger
+    let loginManager: LaunchAtLoginManager
+    let presetManager: LayoutPresetManager
+    // ドラッグやメニュー操作の途中では自動再配置しない。
+    let screenChangeDebouncer = Debouncer(delay: AppConstants.screenChangeDebounceInterval, mode: .default)
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
     private static let snapshotDebounceInterval: TimeInterval = 0.3
     let snapshotDebouncer = Debouncer(delay: AppDelegate.snapshotDebounceInterval)
@@ -43,92 +59,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 直近の画面構成変更時刻（直後の保存を見送る判定に使う）
     var lastScreenChangeAt: Date?
     var windowGeometryObservers: [NSObjectProtocol] = []
-    var onboardingController: OnboardingWindowController?
+    private(set) var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
     private var managementPanelController: ManagementPanelController?
-    /// `setWindowsHidden` でまとめて表示状態を変えている間か（Z-order の再適用を最後の 1 回にまとめる）
-    private var isBatchingVisibilityChanges = false
 
-    /// ユニットテストのホストとして起動されたか。
-    ///
-    /// テストはこのアプリをホストに実行されるため、通常起動すると実ユーザーの
-    /// `window_states.json` などを読み書きし、ステータスバーやホットキーも登録してしまう。
-    nonisolated static var isRunningUnitTests: Bool {
-        let environment = ProcessInfo.processInfo.environment
-        return ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
-            .contains { environment[$0] != nil }
+    init(
+        stateManager: WindowStateManager = .shared,
+        screenRestorationManager: ScreenRestorationManager = ScreenRestorationManager(),
+        positionLogger: PositionLogger = .shared,
+        loginManager: LaunchAtLoginManager = .shared,
+        presetManager: LayoutPresetManager = .shared,
+        imageManager: ImageManager = .shared
+    ) {
+        self.stateManager = stateManager
+        self.screenRestorationManager = screenRestorationManager
+        self.positionLogger = positionLogger
+        self.loginManager = loginManager
+        self.presetManager = presetManager
+        self.imageManager = imageManager
+        super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !Self.isRunningUnitTests else {
-            logger.notice("Running as unit test host; skipping launch sequence")
+        preferences.applyAppearance(preferences.theme.nsAppearance)
+        setupStatusBar()
+        updater.startUpdater()
+        let settings = hotkeySettings
+        if settings.isEnabled {
+            hotkeyManager.registerAll(config: settings.buildConfig())
+        }
+        restoreWindowSession(images: imageManager)
+        NSApp.activate()
+        if stateManager.isSaveBlocked {
+            _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("state.save_blocked")))
+        }
+
+        presentOnboarding(atLaunch: true, manager: onboardingManager)
+        startWindowMonitoring()
+    }
+
+    @objc func showOnboarding() {
+        presentOnboarding(atLaunch: false, manager: onboardingManager)
+    }
+
+    func presentOnboarding(atLaunch: Bool, manager: OnboardingManager) {
+        if atLaunch {
+            guard manager.shouldShowOnboarding, !stateManager.isSaveBlocked else { return }
+            guard statesAtLaunch.isEmpty else {
+                manager.markCompleted()
+                return
+            }
+        }
+        if let onboardingController {
+            onboardingController.bringToFront()
             return
         }
-        NSApp.appearance = AppThemeSettings.currentTheme.nsAppearance
-        setupStatusBar()
-        SparkleManager.shared.startUpdater()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(refreshHotkeyMonitors),
-            name: AppConstants.hotkeySettingsDidChange,
-            object: nil
+        let controller = OnboardingWindowController(
+            onboardingManager: manager, hotkeySettings: hotkeySettings, hotkeyManager: hotkeyManager
         )
-        if HotkeySettings.isEnabled {
-            setupHotkeyMonitors()
+        controller.onAddImage = { [weak self] in self?.changeDefaultImageFromMenu() }
+        if atLaunch {
+            controller.onFinish = { [weak self] in self?.statusItem?.button?.performClick(nil) }
         }
-        let storedStates = loadInitialStates()
-        let savedStates = screenRestorationManager.loadPending(matching: storedStates)
-        statesAtLaunch = savedStates
-        lastPersistedStates = storedStates
+        onboardingController = controller
+        controller.show { [weak self] in self?.onboardingController = nil }
+    }
 
-        if savedStates.isEmpty {
-            logStates(event: "states.load", [])
-            // デフォルト画像が読めなくても、監視の登録やオンボーディングは続ける（早期 return しない）
-            if let image = ImageManager.shared.defaultImage() {
-                let imageWindow = makeImageWindow(
-                    image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId()
-                )
-                imageWindow.window.center()
-                imageWindow.window.orderFront(nil)
-                zOrderedWindows.append(imageWindow)
-            } else {
-                logger.error("Failed to load default image")
-            }
+    func restoreWindowSession(images: ImageManager, screens: [ScreenInfo] = ScreenInfo.current()) {
+        lastPersistedStates = stateManager.loadStates()
+        statesAtLaunch = screenRestorationManager.loadPending(matching: lastPersistedStates, screens: screens)
+        var states = statesAtLaunch
+        windowIDs.restore(&states)
+        logStates(event: "states.load", states, screens: screens)
+        if !states.isEmpty {
+            restoreWindows(states, screens: screens, images: images)
+        } else if let image = images.defaultImage() {
+            let window = makeImageWindow(image: image, displayName: AppConstants.defaultImageName, windowId: issueWindowId(), in: images)
+            window.window.center()
+            window.window.orderFront(nil)
+            zOrderedWindows.append(window)
         } else {
-            var states = savedStates
-            let migrationResult = Self.migrateWindowIds(
-                existingIds: states.map(\.windowId),
-                legacyId: 0
-            )
-            for assignment in migrationResult.assignments {
-                states[assignment.oldIndex].windowId = assignment.newId
-            }
-            nextWindowId = migrationResult.nextId
-            logStates(event: "states.load", states)
-
-            restoreWindows(states)
+            logger.error("Failed to load default image")
         }
+    }
 
-        NSApp.activate()
-
-        if OnboardingManager.shared.shouldShowOnboarding {
-            if savedStates.isEmpty {
-                let controller = OnboardingWindowController()
-                controller.onAddImage = { [weak self] in
-                    self?.changeDefaultImageFromMenu()
-                }
-                controller.onFinish = { [weak self] in
-                    self?.statusItem?.button?.performClick(nil)
-                }
-                controller.show { [weak self] in
-                    self?.onboardingController = nil
-                }
-                onboardingController = controller
-            } else {
-                OnboardingManager.shared.markCompleted()
-            }
-        }
-
+    func startWindowMonitoring() {
         setupScreenRestorationObservers()
         setupStatePersistenceObservers()
         pendingSnapshotTriggers.insert(.launch)
@@ -139,27 +154,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             handleScreenChange()
         }
     }
+}
 
+// MARK: - Window Management
+
+extension AppDelegate {
     @objc func bringAllToFront() {
         NSApp.activate()
         setWindowsHidden(false)
     }
 
-    @objc func toggleAllWindowsVisibility() {
+    func toggleAllWindowsVisibility() {
         toggleWindows(zOrderedWindows)
     }
 
+    @objc func showAllWindows() { setWindowsHidden(false) }
+    @objc func hideAllWindows() { setWindowsHidden(true) }
+
     /// 指定ウィンドウ（省略時は全ウィンドウ）の表示状態をまとめて変更する。
     ///
-    /// 表示に戻したときの Z-order の再適用は `imageWindowDidChangeHidden` が行うが、
-    /// ここではウィンドウごとに適用せず最後に 1 回だけ適用する。
+    /// 個別に最前面へ出すと一瞬重なり順が変わるため、表示は最後の一括整列に任せる。
     func setWindowsHidden(_ hidden: Bool, windows: [ImageWindow]? = nil) {
-        let targets = windows ?? zOrderedWindows
-        isBatchingVisibilityChanges = true
-        for imageWindow in targets.reversed() where imageWindow.isHidden != hidden {
-            imageWindow.setHidden(hidden)
+        for imageWindow in windows ?? zOrderedWindows {
+            imageWindow.setHidden(hidden, deferOrdering: true)
         }
-        isBatchingVisibilityChanges = false
         if !hidden {
             applyZOrderToWindows()
         }
@@ -208,6 +226,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    func issueWindowId() -> Int {
+        windowIDs.issue(reservingOnWrap: Set(zOrderedWindows.lazy.map(\.windowId)))
+    }
+
     func imageWindow(forWindowId id: Int) -> ImageWindow? {
         zOrderedWindows.first { $0.windowId == id }
     }
@@ -222,38 +244,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func moveWindowToFront(_ imageWindow: ImageWindow) {
         // クリックのたびに呼ばれるため、すでに最前面なら並べ替えと通知（保存・スナップショット・パネル再構築）を省く
-        guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
         if zOrderedWindows.first === imageWindow {
             if !imageWindow.isHidden { imageWindow.window.orderFront(nil) }
             return
         }
-        zOrderedWindows = ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows)
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveToFront(imageWindow, in: zOrderedWindows))
     }
 
     func moveWindowForward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
-        zOrderedWindows = updated
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveForward(imageWindow, in: zOrderedWindows) { !$0.isHidden })
     }
 
     func moveWindowBackward(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden }
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
-        zOrderedWindows = updated
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        applyWindowOrder(ZOrderUtils.moveBackward(imageWindow, in: zOrderedWindows) { !$0.isHidden })
     }
 
     func moveWindowToBack(_ imageWindow: ImageWindow) {
-        let updated = ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows)
-        guard !zip(zOrderedWindows, updated).allSatisfy({ $0 === $1 }) else { return }
+        applyWindowOrder(ZOrderUtils.moveToBack(imageWindow, in: zOrderedWindows))
+    }
+
+    func applyWindowOrder(_ updated: [ImageWindow], trigger: AppConstants.SnapshotTrigger = .zorder) {
+        guard !zOrderedWindows.elementsEqual(updated, by: { $0 === $1 }) else { return }
         zOrderedWindows = updated
         applyZOrderToWindows()
-        notifyWindowListDidChange(.zorder)
+        notifyWindowListDidChange(trigger)
     }
 
     @objc func closeAllWindows() {
@@ -266,105 +280,141 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quitIfNoWindows()
     }
 
-    /// すべてのウィンドウが閉じられた場合にアプリを終了する。
-    ///
-    /// `applicationShouldTerminate` は常に `.terminateCancel` を返すため、
-    /// 終了は `shouldTerminate` フラグを設定してからこのメソッドを呼ぶか、
-    /// 明示的な終了アクション経由で行う必要がある。
     func quitIfNoWindows() {
         guard zOrderedWindows.isEmpty else { return }
-        shouldTerminate = true
-        NSApp.terminate(nil)
+        terminate(.save)
     }
 
-    @objc func quitFromMenu() {
-        NSApp.activate()
+    @objc func requestQuit() {
         let alert = AlertFactory.confirmation(
             messageText: L("quit.confirm_title"),
             informativeText: L("quit.confirm_message"),
             okTitle: L("quit.button"),
             cancelTitle: L("quit.cancel")
         )
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        shouldTerminate = true
-        NSApp.terminate(nil)
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return }
+        terminate(.save)
     }
 
-    func requestQuit() { quitFromMenu() }
-
-    @objc func quitWithoutSavingFromMenu() {
-        shouldSkipSave = true
-        shouldTerminate = true
-        NSApp.terminate(nil)
+    @objc func requestQuitWithoutSaving() {
+        terminate(.discard)
     }
 
-    func requestQuitWithoutSaving() { quitWithoutSavingFromMenu() }
-
-    /// 新しいキャラクターウィンドウを作成して表示する。
-    ///
-    /// - Parameter imageName: 表示する画像名。`nil` または読み込めない名前の場合はデフォルト画像を使用する。
-    func createNewWindow(imageName: String? = nil) {
-        let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName)
-        let imageWindow = makeImageWindow(
-            image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
-        )
-        addImageWindow(imageWindow)
+    private func terminate(_ request: QuitRequest) {
+        guard quitRequest == nil else { return }
+        quitRequest = request
+        terminateApplication()
     }
 
-    /// 外部の画像ファイルを登録し、新しいウィンドウで開く。登録に失敗した場合は開かない。
-    ///
-    /// - Returns: ウィンドウを開けたかどうか。
-    @discardableResult
-    func createNewWindow(registeringImageAt url: URL) -> Bool {
-        guard let savedName = ImageManager.shared.registerImage(from: url) else {
-            logger.error("Failed to register image for new window")
-            return false
+    func defaultImageForNewWindow(in manager: ImageManager) -> NSImage? {
+        guard let image = manager.defaultImage() else {
+            ImageFileDialog.showLoadFailedAlert(fileNames: [L("image.default")], using: presentAlert)
+            return nil
         }
-        createNewWindow(imageName: savedName)
+        return image
+    }
+
+    /// 登録画像の明示的な選択では、復元時の代替画像で別の窓を作らない。
+    @discardableResult
+    func createNewWindow(imageName: String? = nil, in manager: ImageManager? = nil) -> Bool {
+        let manager = manager ?? imageManager
+        let resolved: (image: NSImage, displayName: String)
+        if let imageName, imageName != AppConstants.defaultImageName {
+            guard let registered = manager.registeredImage(named: imageName) else {
+                ImageFileDialog.showLoadFailedAlert(fileNames: [imageName], using: presentAlert)
+                return false
+            }
+            resolved = registered
+        } else {
+            guard let image = defaultImageForNewWindow(in: manager) else { return false }
+            resolved = (image, AppConstants.defaultImageName)
+        }
+        let imageWindow = makeImageWindow(
+            image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId(), in: manager
+        )
+        addImageWindows([imageWindow])
         return true
     }
 
-    @objc func addNewWindowWithNewImageFromMenu() {
-        NSApp.activate()
-        let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
-        if panel.runModal() == .OK, let url = panel.url, !createNewWindow(registeringImageAt: url) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-        }
+    private func createNewWindow(registeringImageAt url: URL, in manager: ImageManager) {
+        let failed = registerImages(at: [url], in: manager)
+        ImageFileDialog.showLoadFailedAlert(fileNames: failed, using: presentAlert)
     }
 
+    /// 複数ファイルの登録・ウィンドウ追加をそれぞれ一度だけ通知し、失敗した元ファイル名を返す。
+    func registerImages(
+        at urls: [URL], createWindows: Bool = true, in imageManager: ImageManager
+    ) -> [String] {
+        var windows: [ImageWindow] = []
+        var failedNames: [String] = []
+        imageManager.batchingChanges {
+            for url in urls {
+                guard createWindows else {
+                    if imageManager.registerImage(from: url) == nil { failedNames.append(url.lastPathComponent) }
+                    continue
+                }
+                guard let loaded = imageManager.registerAndLoadImage(from: url) else {
+                    failedNames.append(url.lastPathComponent)
+                    continue
+                }
+                windows.append(makeImageWindow(
+                    image: loaded.image, displayName: loaded.displayName, windowId: issueWindowId(), in: imageManager
+                ))
+            }
+        }
+        addImageWindows(windows)
+        return failedNames
+    }
+
+    @objc func addNewWindowWithNewImageFromMenu() {
+        let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
+        if let url = selectImageFile(panel) { createNewWindow(registeringImageAt: url, in: imageManager) }
+    }
+}
+
+// MARK: - Termination
+
+extension AppDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let quitReason = NSAppleEventManager.shared().currentAppleEvent?
             .attributeDescriptor(forKeyword: kAEQuitReason)?.enumCodeValue
         let reply = Self.terminateReply(
-            shouldTerminate: shouldTerminate,
-            isInstallingUpdate: SparkleManager.shared.isInstallingUpdate,
+            shouldTerminate: quitRequest != nil,
+            isInstallingUpdate: updater.isInstallingUpdate,
             quitReason: quitReason,
             powerOffRequestedAt: powerOffRequestedAt
         )
-        if reply == .terminateNow && !shouldTerminate {
+        if reply == .terminateNow, quitRequest == nil {
             logger.notice("Terminating for system quit (reason=\(quitReason ?? 0, privacy: .public))")
         }
         return reply
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        guard !Self.isRunningUnitTests else { return }
-        if shouldSkipSave {
+        finishWindowSession()
+        hotkeyManager.teardown()
+        statusMenuCleanup.cancel()
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+    }
+
+    func finishWindowSession() {
+        teardownScreenRestorationObservers()
+        teardownStatePersistenceObservers()
+        if quitRequest == .discard {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
-            persistDebouncer.cancel()
-            if WindowStateManager.shared.saveStates(statesAtLaunch) {
-                screenRestorationManager.savePending(restoringInitial: true)
+            if stateManager.saveStates(statesAtLaunch),
+               !screenRestorationManager.savePending(restoringInitial: true) {
+                logger.error("Failed to restore the initial pending window positions")
             }
         } else if let count = persistNow() {
             logger.notice("Saved \(count, privacy: .public) window states on terminate")
         }
-        CarbonHotkeyManager.shared.teardown()
-        teardownScreenRestorationObservers()
-        teardownStatePersistenceObservers()
     }
-
 }
 
 // MARK: - ImageWindowDelegate
@@ -373,35 +423,30 @@ extension AppDelegate: ImageWindowDelegate {
     var allImageWindows: [ImageWindow] { zOrderedWindows }
 
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?) {
-        createNewWindow(imageName: imageName)
+        createNewWindow(imageName: imageName, in: sender.imageManager)
     }
 
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL) {
-        if !createNewWindow(registeringImageAt: fileURL) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [fileURL.lastPathComponent])
-        }
+        createNewWindow(registeringImageAt: fileURL, in: sender.imageManager)
     }
 
     func imageWindowDidClose(_ sender: ImageWindow) {
-        removeImageWindow(sender)
-        quitIfNoWindows()
+        closeImageWindows { $0 === sender }
     }
 
     func imageWindowDidBecomeActive(_ sender: ImageWindow) {
         moveWindowToFront(sender)
     }
 
-    /// 表示に戻したウィンドウを `zOrderedWindows` の重なり順に戻す（`orderFront` だけでは最前面に出てしまう）。
-    ///
-    /// ステータスメニューは開くたびに作り直すため、メニュー側の更新は不要。
-    func imageWindowDidChangeHidden(_ sender: ImageWindow) {
-        guard !sender.isHidden, !isBatchingVisibilityChanges else { return }
-        applyZOrderToWindows()
+    func imageWindowDidDeleteImage(named name: String, in manager: ImageManager) {
+        applyDefaultImage(toWindowsDisplaying: name, in: manager)
     }
 
-    func imageWindowDidDeleteImage(named name: String) {
+    func applyDefaultImage(toWindowsDisplaying name: String, in manager: ImageManager) {
+        lazy var image = manager.defaultImage()
         for imageWindow in zOrderedWindows where imageWindow.displayName == name {
-            imageWindow.resetToDefault()
+            guard let image else { return }
+            imageWindow.applyDefaultImage(image)
         }
     }
 }
@@ -409,24 +454,15 @@ extension AppDelegate: ImageWindowDelegate {
 // MARK: - Settings Actions
 
 extension AppDelegate {
-    @objc func toggleLaunchAtLogin() {
-        let manager = LaunchAtLoginManager.shared
-        let desired = !manager.isRegistered
-        do {
-            try manager.setEnabled(desired)
-            if desired {
-                manager.openSystemSettingsIfApprovalRequired()
-            }
-        } catch {
-            logger.error("Failed to toggle launch at login: \(error.localizedDescription, privacy: .public)")
-            manager.openSystemSettingsIfApprovalRequired()
-        }
+    @objc func toggleLaunchAtLogin(_ sender: NSMenuItem) {
+        // メニュー表示中にシステム側で登録状態が変わっても、表示していた状態を基準にする。
+        sender.state = loginManager.applySelection(sender.state == .off).menuState
     }
 
     @objc func toggleWindowSnap(_ sender: NSMenuItem) {
-        let current = SnapSettings.isEnabled
-        SnapSettings.isEnabled = !current
-        sender.state = !current ? .on : .off
+        let enabled = sender.state == .off
+        preferences.isSnapEnabled = enabled
+        sender.state = enabled ? .on : .off
     }
 
     @objc func showManagementPanel() {
@@ -462,14 +498,15 @@ extension AppDelegate {
         }
     }
 
-    /// ゴーストモードの共通 alpha を変更し、全ウィンドウの見た目に反映する。
-    ///
-    /// 個別 alpha を持つウィンドウやゴーストでないウィンドウは `refreshImageAlpha()` の結果が変わらないため、
-    /// 絞り込まずに全ウィンドウへ適用してよい。
     func applyGlobalGhostAlpha(_ alpha: CGFloat) {
-        GhostModeSettings.globalAlpha = alpha
-        for imageWindow in zOrderedWindows {
-            imageWindow.refreshImageAlpha()
+        guard let saved = GhostModeSettings.saveAlpha(alpha, to: preferences.defaults) else { return }
+        for imageWindow in zOrderedWindows where imageWindow.isGhostMode && imageWindow.customGhostAlpha == nil {
+            imageWindow.refreshImageAlpha(globalGhostAlpha: saved)
         }
+        NotificationCenter.default.post(
+            name: AppConstants.imageWindowStateDidChange,
+            object: nil,
+            userInfo: [AppConstants.notificationTriggerKey: AppConstants.SnapshotTrigger.ghostAlpha.rawValue]
+        )
     }
 }

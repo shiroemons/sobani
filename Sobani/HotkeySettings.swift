@@ -1,6 +1,9 @@
 import Cocoa
 
-enum HotkeySettings {
+struct HotkeySettings {
+    @MainActor static let shared = Self(defaults: .standard)
+
+    let defaults: UserDefaults
 
     // MARK: - Table-driven Config
 
@@ -73,107 +76,89 @@ enum HotkeySettings {
         guard let raw = stored as? Int, let rawValue = UInt(exactly: raw) else {
             return fallback
         }
-        let filtered = NSEvent.ModifierFlags(rawValue: rawValue).intersection(supportedModifiers)
-        guard !filtered.subtracting(.shift).isEmpty else {
-            return fallback
-        }
-        return filtered
+        return normalizedModifiers(NSEvent.ModifierFlags(rawValue: rawValue)) ?? fallback
     }
 
-    private static func storedKeyCode(forKey key: String, default fallback: UInt16) -> UInt16 {
-        keyCode(fromStored: UserDefaults.standard.object(forKey: key), default: fallback)
+    static func normalizedModifiers(_ modifiers: NSEvent.ModifierFlags) -> NSEvent.ModifierFlags? {
+        let filtered = modifiers.intersection(supportedModifiers)
+        return filtered.subtracting(.shift).isEmpty ? nil : filtered
     }
 
-    private static func saveKeyCode(_ value: UInt16, forKey key: String) {
-        UserDefaults.standard.set(Int(value), forKey: key)
+    private func storedKeyCode(forKey key: String, default fallback: UInt16) -> UInt16 {
+        Self.keyCode(fromStored: defaults.object(forKey: key), default: fallback)
     }
 
-    private static func storedModifiers(
+    private func saveKeyCode(_ value: UInt16, forKey key: String) {
+        defaults.set(Int(value), forKey: key)
+    }
+
+    private func storedModifiers(
         forKey key: String,
         default fallback: NSEvent.ModifierFlags
     ) -> NSEvent.ModifierFlags {
-        modifiers(fromStored: UserDefaults.standard.object(forKey: key), default: fallback)
+        Self.modifiers(fromStored: defaults.object(forKey: key), default: fallback)
     }
 
-    private static func saveModifiers(_ value: NSEvent.ModifierFlags, forKey key: String) {
-        UserDefaults.standard.set(Int(value.intersection(supportedModifiers).rawValue), forKey: key)
+    private func saveModifiers(_ value: NSEvent.ModifierFlags, forKey key: String) {
+        defaults.set(Int(value.intersection(Self.supportedModifiers).rawValue), forKey: key)
     }
 
     // MARK: - Global Enable/Disable
 
-    static var isEnabled: Bool {
+    var isEnabled: Bool {
         get {
-            UserDefaults.standard.object(forKey: AppConstants.hotkeyEnabledKey) as? Bool ?? true
+            defaults.object(forKey: AppConstants.hotkeyEnabledKey) as? Bool ?? true
         }
-        set {
-            UserDefaults.standard.set(newValue, forKey: AppConstants.hotkeyEnabledKey)
+        nonmutating set {
+            defaults.set(newValue, forKey: AppConstants.hotkeyEnabledKey)
         }
     }
 
     // MARK: - Action-based Accessors
 
-    static func keyCode(for action: AppDelegate.KeyboardAction) -> UInt16 {
-        let cfg = actionConfig(for: action)
-        return storedKeyCode(forKey: cfg.keyCodeKey, default: cfg.defaultKeyCode)
+    func binding(for action: AppDelegate.KeyboardAction) -> AppDelegate.HotkeyBinding {
+        let config = Self.actionConfig(for: action)
+        return AppDelegate.HotkeyBinding(
+            action: action,
+            keyCode: storedKeyCode(forKey: config.keyCodeKey, default: config.defaultKeyCode),
+            modifiers: storedModifiers(forKey: config.modifiersKey, default: config.defaultModifiers)
+        )
     }
 
-    static func modifiers(for action: AppDelegate.KeyboardAction) -> NSEvent.ModifierFlags {
-        let cfg = actionConfig(for: action)
-        return storedModifiers(forKey: cfg.modifiersKey, default: cfg.defaultModifiers)
+    func setKeyCode(_ keyCode: UInt16, for action: AppDelegate.KeyboardAction) {
+        saveKeyCode(keyCode, forKey: Self.actionConfig(for: action).keyCodeKey)
     }
 
-    static func setKeyCode(_ keyCode: UInt16, for action: AppDelegate.KeyboardAction) {
-        saveKeyCode(keyCode, forKey: actionConfig(for: action).keyCodeKey)
-    }
-
-    static func setModifiers(
+    func setModifiers(
         _ modifiers: NSEvent.ModifierFlags,
         for action: AppDelegate.KeyboardAction
     ) {
-        saveModifiers(modifiers, forKey: actionConfig(for: action).modifiersKey)
+        saveModifiers(modifiers, forKey: Self.actionConfig(for: action).modifiersKey)
     }
 
-    static func buildConfig() -> AppDelegate.HotkeyConfig {
-        AppDelegate.HotkeyConfig(
-            bindings: AppDelegate.KeyboardAction.allCases.map { action in
-                AppDelegate.HotkeyBinding(
-                    action: action,
-                    keyCode: keyCode(for: action),
-                    modifiers: modifiers(for: action)
-                )
-            }
-        )
+    func buildConfig() -> AppDelegate.HotkeyConfig {
+        AppDelegate.HotkeyConfig(bindings: AppDelegate.KeyboardAction.allCases.map(binding(for:)))
     }
 
     // MARK: - Defaults
 
-    /// 指定アクションのデフォルトキーコードを返す
-    static func defaultKeyCode(for action: AppDelegate.KeyboardAction) -> UInt16 {
-        actionConfig(for: action).defaultKeyCode
-    }
-
-    /// 指定アクションのデフォルト修飾キーを返す
-    static func defaultModifiers(for action: AppDelegate.KeyboardAction) -> NSEvent.ModifierFlags {
-        actionConfig(for: action).defaultModifiers
-    }
-
     /// 指定アクションのホットキーがデフォルト値かどうかを返す
-    static func isDefault(for action: AppDelegate.KeyboardAction) -> Bool {
-        keyCode(for: action) == defaultKeyCode(for: action)
-            && modifiers(for: action) == defaultModifiers(for: action)
+    static func isDefault(_ binding: AppDelegate.HotkeyBinding) -> Bool {
+        let config = actionConfig(for: binding.action)
+        return binding.keyCode == config.defaultKeyCode && binding.modifiers == config.defaultModifiers
     }
 
     // MARK: - Reset
 
     /// 指定アクションのホットキーをデフォルトに戻す
-    static func resetToDefault(for action: AppDelegate.KeyboardAction) {
-        let cfg = actionConfig(for: action)
+    func resetToDefault(for action: AppDelegate.KeyboardAction) {
+        let cfg = Self.actionConfig(for: action)
         saveKeyCode(cfg.defaultKeyCode, forKey: cfg.keyCodeKey)
         saveModifiers(cfg.defaultModifiers, forKey: cfg.modifiersKey)
     }
 
     /// すべてのホットキーをデフォルトに戻す
-    static func resetAllToDefaults() {
+    func resetAllToDefaults() {
         for action in AppDelegate.KeyboardAction.allCases {
             resetToDefault(for: action)
         }

@@ -11,7 +11,19 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
     let states: [WindowState]
 
     /// 保存順は背面から。管理画面の選択・一覧・サムネイルは前面から数える。
-    var frontToBackStates: [WindowState] { Array(states.reversed()) }
+    var frontToBackStates: ReversedCollection<[WindowState]> { states.reversed() }
+
+    func state(atFrontIndex index: Int) -> WindowState {
+        states[states.count - 1 - index]
+    }
+
+    func selectionAfterReload(from previous: [Self], to current: [Self]) -> Self? {
+        let candidates = current.filter { $0.id == id }
+        if let exact = candidates.first(where: { $0.name == name }) { return exact }
+        // 旧版のリネーム失敗で ID が重複した場合は、削除後に別のレイアウトへ切り替えない。
+        guard candidates.count == 1, previous.lazy.filter({ $0.id == id }).count == 1 else { return nil }
+        return candidates.first
+    }
 
     // 旧形式のファイルも読み込むたびに選択やサムネイルの識別子が変わらないようにする。
     private static func legacyID(name: String) -> UUID {
@@ -41,22 +53,26 @@ struct LayoutPreset: Codable, Equatable, Sendable, Identifiable {
 
 // MARK: - Layout Preset Manager
 
+private let logger = Logger(category: "LayoutPresetManager")
+
 @MainActor
 final class LayoutPresetManager {
     static let shared = LayoutPresetManager()
-    private let logger = Logger(category: "LayoutPresetManager")
     private var cachedPresets: [LayoutPreset]?
     let layoutsDirectoryURL: URL?
+    private let removeFile: (URL) throws -> Void
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(baseDirectory: URL? = nil) {
-        if let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger) {
-            self.layoutsDirectoryURL = AppSupportDirectory.ensureSubdirectory(
-                "layouts", in: appDir, logger: logger
-            )
-        } else {
-            self.layoutsDirectoryURL = nil
+    convenience init(baseDirectory: URL? = nil) {
+        let directory = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger).flatMap {
+            AppSupportDirectory.ensureSubdirectory("layouts", in: $0, logger: logger)
         }
+        self.init(layoutsDirectoryURL: directory)
+    }
+
+    init(layoutsDirectoryURL: URL?, removeFile: @escaping (URL) throws -> Void = FileManager.default.removeItem(at:)) {
+        self.layoutsDirectoryURL = layoutsDirectoryURL
+        self.removeFile = removeFile
     }
 
     /// キャッシュを破棄し、`notify` が true なら `layoutPresetsDidChange` を通知する（object は self）。
@@ -72,18 +88,6 @@ final class LayoutPresetManager {
     nonisolated static func normalizedName(_ name: String) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    /// 2つの URL がファイルシステム上の同一ファイルを指すか。
-    ///
-    /// 大文字小文字を区別しない APFS や Unicode 正規化の違いでは、文字列が異なっても同じファイルになる。
-    nonisolated static func isSameFile(_ lhs: URL, _ rhs: URL) -> Bool {
-        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
-        guard let lhsID = try? lhs.resourceValues(forKeys: key).fileResourceIdentifier,
-              let rhsID = try? rhs.resourceValues(forKeys: key).fileResourceIdentifier else {
-            return false
-        }
-        return lhsID.isEqual(rhsID)
     }
 
     private func sanitizedFileName(for name: String) -> String {
@@ -117,20 +121,28 @@ final class LayoutPresetManager {
     }
 
     @discardableResult
-    func savePreset(name: String, states: [WindowState]) -> Bool {
-        if presetExists(named: name), loadPreset(named: name)?.name != name { return false }
+    func savePreset(name: String, states: [WindowState], allowOverwrite: Bool = true) -> Bool {
+        if presetExists(named: name), !allowOverwrite || loadPreset(named: name) == nil { return false }
         let preset = LayoutPreset(name: name, createdAt: Date(), states: states)
         return persistPreset(preset)
     }
 
     @discardableResult
     func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
-        // 確認ダイアログの表示中に同名のレイアウトが作り直された場合は上書きしない。
-        guard loadPreset(named: preset.name)?.id == preset.id else { return false }
+        guard !states.isEmpty else { return false }
+        // 適用・削除と異なり、更新は確認中に保存された新しい配置を失わせる。
+        guard currentPreset(for: preset)?.states == preset.states else {
+            invalidateCache()
+            return false
+        }
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
         return persistPreset(updated)
+    }
+
+    private static func configureDecoder(_ decoder: JSONDecoder) {
+        decoder.dateDecodingStrategy = .iso8601
     }
 
     func loadPresets() -> [LayoutPreset] {
@@ -138,10 +150,9 @@ final class LayoutPresetManager {
             return cached
         }
         guard let layoutsDir = layoutsDirectoryURL else { return [] }
-        let fm = FileManager.default
         let files: [String]
         do {
-            files = try fm.contentsOfDirectory(atPath: layoutsDir.path)
+            files = try FileManager.default.contentsOfDirectory(atPath: layoutsDir.path)
         } catch {
             logger.error("Failed to list layouts directory at \(layoutsDir.path): \(error.localizedDescription)")
             return []
@@ -154,12 +165,12 @@ final class LayoutPresetManager {
                 from: url,
                 logger: logger,
                 errorMessage: "Skipping invalid layout file \(file)",
-                configure: { $0.dateDecodingStrategy = .iso8601 }
+                configure: Self.configureDecoder
             ) {
-                // 手動で複製された JSON があれば、更新・削除の対象になる正規のファイルを優先する。
-                if presets[preset.name] == nil || file == sanitizedFileName(for: preset.name) + ".json" {
-                    presets[preset.name] = preset
-                }
+                // 複製を別名のまま残しても、正規ファイルの削除後に一覧へ復活させない。
+                guard let canonical = presetFileURL(for: preset.name),
+                      file == canonical.lastPathComponent || url.isSameFile(as: canonical) else { continue }
+                presets[preset.name] = preset
             }
         }
         let result = presets.values.sorted {
@@ -176,27 +187,46 @@ final class LayoutPresetManager {
             from: url,
             logger: logger,
             errorMessage: "Failed to load layout preset '\(name)'",
-            configure: { $0.dateDecodingStrategy = .iso8601 }
+            configure: Self.configureDecoder
         )
         return preset?.name == name ? preset : nil
     }
 
-    func countPresets(using imageName: String) -> Int {
-        loadPresets().filter { preset in
-            preset.states.contains { $0.imageName == imageName }
+    /// 選択後の更新は反映し、削除後に同じ名前で作り直されたレイアウトは操作しない。
+    func currentPreset(for selection: LayoutPreset) -> LayoutPreset? {
+        guard let current = loadPreset(named: selection.name), current.id == selection.id else { return nil }
+        return current
+    }
+
+    func countPresets(using imageName: String, in manager: ImageManager = .shared) -> Int {
+        var matches = [imageName: true]
+        return loadPresets().lazy.filter { preset in
+            preset.states.contains { state in
+                if let result = matches[state.imageName] { return result }
+                let result = manager.registeredImageURL(named: state.imageName)?.lastPathComponent == imageName
+                matches[state.imageName] = result
+                return result
+            }
         }.count
     }
 
     @discardableResult
     func deletePreset(named name: String) -> Bool {
-        guard let url = presetFileURL(for: name), loadPreset(named: name)?.name == name else { return false }
+        guard let preset = loadPreset(named: name) else { return false }
+        return deletePreset(preset) != nil
+    }
+
+    /// 確認中に内容だけが更新された場合、実際に削除した版を取り消しに使う。
+    func deletePreset(_ preset: LayoutPreset) -> LayoutPreset? {
+        guard let url = presetFileURL(for: preset.name),
+              let current = currentPreset(for: preset) else { return nil }
         do {
-            try FileManager.default.removeItem(at: url)
+            try removeFile(url)
             invalidateCache()
-            return true
+            return current
         } catch {
-            logger.error("Failed to delete layout preset '\(name)': \(error.localizedDescription)")
-            return false
+            logger.error("Failed to delete layout preset '\(preset.name)': \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -220,20 +250,29 @@ final class LayoutPresetManager {
         guard let excluded,
               let url = presetFileURL(for: name),
               let excludedURL = presetFileURL(for: excluded) else { return true }
-        return !Self.isSameFile(url, excludedURL)
+        return !url.isSameFile(as: excludedURL)
     }
 
     func renamePreset(from oldName: String, to newName: String) -> Bool {
-        guard let oldPreset = loadPreset(named: oldName) else {
-            logger.error("Failed to rename layout preset: '\(oldName)' not found")
-            return false
-        }
-        guard oldPreset.name == oldName, let newURL = presetFileURL(for: newName) else { return false }
+        guard let preset = loadPreset(named: oldName) else { return false }
+        return renamePreset(preset, to: newName)
+    }
+
+    func renamePreset(_ preset: LayoutPreset, to newName: String, allowOverwrite: Bool = true) -> Bool {
+        let oldName = preset.name
+        guard let oldPreset = currentPreset(for: preset),
+              let newURL = presetFileURL(for: newName) else { return false }
         let replacing = presetExists(named: newName, excluding: oldName)
-        if replacing, loadPreset(named: newName)?.name != newName { return false }
+        if replacing, !allowOverwrite { return false }
         let previousData: Data?
         do {
             previousData = replacing ? try Data(contentsOf: newURL) : nil
+            // 上書きの可否は、復元に使うものと同じバイト列で判定する。
+            if let previousData {
+                let decoder = JSONDecoder()
+                Self.configureDecoder(decoder)
+                guard try decoder.decode(LayoutPreset.self, from: previousData).name == newName else { return false }
+            }
         } catch {
             logger.error("Failed to back up rename target: \(error.localizedDescription)")
             return false
@@ -247,25 +286,30 @@ final class LayoutPresetManager {
         // 大文字小文字だけの変更などで新旧が同じファイルに解決される場合、削除すると唯一のファイルが消える
         if sanitizedFileName(for: oldName) != sanitizedFileName(for: newName),
            let oldURL = presetFileURL(for: oldName),
-           !Self.isSameFile(oldURL, newURL) {
-            do {
-                try FileManager.default.removeItem(at: oldURL)
-            } catch {
-                logger.warning("Failed to remove old preset file at \(oldURL.path): \(error.localizedDescription)")
-                do {
-                    if let previousData {
-                        try previousData.write(to: newURL, options: .atomic)
-                    } else {
-                        try FileManager.default.removeItem(at: newURL)
-                    }
-                } catch {
-                    logger.error("Failed to roll back rename: \(error.localizedDescription)")
-                    invalidateCache()
-                }
-                return false
-            }
+           !oldURL.isSameFile(as: newURL) {
+            guard removeOriginal(oldURL, replacement: newURL, backup: previousData) else { return false }
         }
         invalidateCache()
         return true
+    }
+
+    private func removeOriginal(_ url: URL, replacement: URL, backup: Data?) -> Bool {
+        do {
+            try removeFile(url)
+            return true
+        } catch {
+            logger.warning("Failed to remove old preset: \(error.localizedDescription)")
+            do {
+                if let backup {
+                    try backup.write(to: replacement, options: .atomic)
+                } else {
+                    try removeFile(replacement)
+                }
+            } catch {
+                logger.error("Failed to roll back rename: \(error.localizedDescription)")
+                invalidateCache()
+            }
+            return false
+        }
     }
 }

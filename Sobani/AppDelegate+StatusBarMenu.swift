@@ -1,4 +1,5 @@
 import Cocoa
+import ServiceManagement
 import UniformTypeIdentifiers
 
 // MARK: - Status Bar Menu
@@ -17,15 +18,64 @@ extension AppDelegate {
             )
         }
         let menu = NSMenu()
+        menu.autoenablesItems = false
         menu.delegate = self
         statusItem?.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu === statusItem?.menu else { return }
-        menu.removeAllItems()
+        if menu === statusItem?.menu {
+            updateStatusMenu(menu)
+        } else {
+            updateStatusSubmenu(menu)
+        }
+    }
 
-        let imageNames = ImageManager.shared.registeredImageNames()
+    func updateStatusSubmenu(_ menu: NSMenu) {
+        updateStatusSubmenu(menu, imageNames: imageManager.registeredImageNames)
+    }
+
+    func updateStatusSubmenu(_ menu: NSMenu, imageNames: () -> [String]) {
+        // 窓 ID とメニューのタグは同じ数値になり得るため、親項目はサブメニューの参照で特定する。
+        guard let supermenu = menu.supermenu else { return }
+        let parentIndex = supermenu.indexOfItem(withSubmenu: menu)
+        guard parentIndex >= 0, let parent = supermenu.item(at: parentIndex) else { return }
+        let tag = MenuItemTag(rawValue: parent.tag)
+        if let windowID = parent.representedObject as? Int {
+            if tag == .changeImageSubmenu {
+                updateChangeImageMenu(menu, windowId: windowID, imageNames: imageNames)
+            } else {
+                updateWindowActions(menu, windowID: windowID)
+            }
+            return
+        }
+        updateGeneralSubmenu(menu, tag: tag, imageNames: imageNames)
+    }
+
+    private func updateGeneralSubmenu(_ menu: NSMenu, tag: MenuItemTag?, imageNames: () -> [String]) {
+        switch tag {
+        case .addNewWindowSubmenu:
+            updateNewWindowMenu(menu, imageNames: imageNames)
+        case .showCount:
+            updateImageWindowsSubmenu(menu)
+        case .layoutSubmenu:
+            updateLayoutMenu(menu, presets: presetManager.loadPresets())
+        case .settingsSubmenu:
+            updateSettingsMenu(menu, language: preferences.language)
+        case .updateLayout:
+            updateLayoutActionMenu(menu, action: #selector(updateLayoutFromMenu(_:)))
+        case .renameLayout:
+            updateLayoutActionMenu(menu, action: #selector(renameLayoutFromMenu(_:)))
+        case .deleteLayout:
+            updateLayoutActionMenu(menu, action: #selector(deleteLayoutFromMenu(_:)))
+        default:
+            break
+        }
+    }
+
+    func updateStatusMenu(_ menu: NSMenu) {
+        statusMenuCleanup.cancel()
+        menu.removeAllItems()
 
         let aboutItem = NSMenuItem(
             title: L("menu.about"),
@@ -39,24 +89,26 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(buildNewWindowMenuItem(imageNames: imageNames))
+        menu.addItem(buildNewWindowMenuItem())
 
-        let ghostCount = zOrderedWindows.filter(\.isGhostMode).count
+        let summary = windowMenuSummary()
         // 全ウィンドウ非表示のときは hiddenFormat 側で既に非表示件数を示すためバッジを重ねない
-        let hiddenCount = areWindowsHidden ? 0 : zOrderedWindows.filter(\.isHidden).count
+        let hiddenCount = summary.allHidden ? 0 : zOrderedWindows.count - summary.visibleCount
         let countTitle = MenuStateUtils.formatWindowCountText(
             count: zOrderedWindows.count - hiddenCount,
-            isHidden: areWindowsHidden,
+            isHidden: summary.allHidden,
             showingFormat: L("status.showing_count"),
             hiddenFormat: L("status.hidden_window_count"),
             badges: [
-                StatusBadge(value: zOrderedWindows.filter { !$0.isHidden && $0.isGhostMode }.count, format: L("status.ghost_count")),
+                StatusBadge(value: summary.visibleGhostCount, format: L("status.ghost_count")),
                 StatusBadge(value: hiddenCount, format: L("status.hidden_count"))
             ]
         )
         let countItem = NSMenuItem(title: countTitle, action: nil, keyEquivalent: "")
+        countItem.tag = MenuItemTag.showCount.rawValue
         if !zOrderedWindows.isEmpty {
-            countItem.submenu = buildImageWindowsSubmenu(imageNames: imageNames)
+            countItem.submenu = NSMenu()
+            countItem.submenu?.delegate = self
         } else {
             countItem.isEnabled = false
         }
@@ -64,18 +116,30 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        buildWindowControlMenuItems(into: menu, ghostCount: ghostCount)
+        buildWindowControlMenuItems(into: menu, summary: summary)
+    }
+
+    private func windowMenuSummary() -> MenuStateUtils.WindowSummary {
+        var summary = MenuStateUtils.WindowSummary()
+        for window in zOrderedWindows {
+            summary.include(
+                isHidden: window.isHidden,
+                isGhosted: window.isGhostMode,
+                angle: window.imageView.rotationAngle,
+                opacity: window.imageView.opacityLevel
+            )
+        }
+        return summary
     }
 
     func buildUpdateMenuItem() -> NSMenuItem {
-        let manager = SparkleManager.shared
         let item = NSMenuItem(
             title: L("update.check"),
-            action: manager.checkForUpdatesAction,
+            action: updater.checkForUpdatesAction,
             keyEquivalent: ""
         )
-        item.target = manager.updaterTarget
-        item.isEnabled = manager.canCheckForUpdates
+        item.target = updater.updaterTarget
+        item.isEnabled = updater.canCheckForUpdates
         item.image = menuIcon("arrow.triangle.2.circlepath")
         return item
     }
@@ -104,26 +168,18 @@ extension AppDelegate {
         return item
     }
 
-    func buildBulkResetMenuItem(ghostCount: Int) -> NSMenuItem {
+    func buildBulkResetMenuItem(summary: MenuStateUtils.WindowSummary) -> NSMenuItem {
         let item = NSMenuItem(title: L("menu.bulk_reset"), action: nil, keyEquivalent: "")
         item.tag = MenuItemTag.bulkResetSubmenu.rawValue
         item.image = menuIcon(AppConstants.resetSymbol)
         let submenu = NSMenu()
+        submenu.autoenablesItems = false
 
-        let hasRotation = MenuStateUtils.hasRotation(
-            angles: zOrderedWindows.map { $0.imageView.rotationAngle }
-        )
-        let hasOpacity = MenuStateUtils.hasNonDefaultOpacity(
-            opacities: zOrderedWindows.map { $0.imageView.opacityLevel }
-        )
-
-        let rotationItem = buildResetRotationMenuItem(hasRotation: hasRotation)
+        let rotationItem = buildResetRotationMenuItem(hasRotation: summary.canResetRotation)
         submenu.addItem(rotationItem)
 
-        let opacityItem = buildResetOpacityMenuItem(hasOpacity: hasOpacity)
+        let opacityItem = buildResetOpacityMenuItem(hasOpacity: summary.canResetOpacity)
         submenu.addItem(opacityItem)
-
-        let hasGhost = ghostCount > 0
 
         submenu.addItem(NSMenuItem.separator())
 
@@ -134,25 +190,26 @@ extension AppDelegate {
         )
         ghostResetItem.target = self
         ghostResetItem.tag = MenuItemTag.ghostModeAllDisable.rawValue
-        ghostResetItem.isEnabled = hasGhost
+        ghostResetItem.isEnabled = summary.hasGhostedWindows
         ghostResetItem.image = menuIcon(AppConstants.visibleWindowSymbol)
         submenu.addItem(ghostResetItem)
 
         item.submenu = submenu
         item.isEnabled = MenuStateUtils.isBulkResetEnabled(
-            hasRotation: hasRotation,
-            hasOpacity: hasOpacity,
-            hasGhost: hasGhost
+            hasRotation: summary.canResetRotation,
+            hasOpacity: summary.canResetOpacity,
+            hasGhost: summary.hasGhostedWindows
         )
         return item
     }
 
-    func buildNewWindowMenuItem(imageNames: [String]) -> NSMenuItem {
+    func buildNewWindowMenuItem() -> NSMenuItem {
         let newWindowItem = NSMenuItem(
             title: L("image.add_display"),
             action: nil,
             keyEquivalent: ""
         )
+        newWindowItem.tag = MenuItemTag.addNewWindowSubmenu.rawValue
         newWindowItem.image = menuIcon("plus.rectangle.on.rectangle")
         let submenu = NSMenu()
         submenu.delegate = self
@@ -175,87 +232,80 @@ extension AppDelegate {
         defaultWindowItem.image = menuIcon("person.fill")
         submenu.addItem(defaultWindowItem)
 
-        submenu.addRegisteredImageItems(
-            names: imageNames,
-            target: self,
-            action: #selector(addNewWindowWithImageFromMenu(_:))
-        )
-
         newWindowItem.submenu = submenu
         return newWindowItem
     }
 
-    func buildImageWindowsSubmenu(imageNames: [String]) -> NSMenu {
-        let submenu = NSMenu()
+    func updateNewWindowMenu(_ menu: NSMenu, imageNames: () -> [String]) {
+        // 画像選択とデフォルト画像の項目を残し、登録画像の区画だけ更新する。
+        while menu.numberOfItems > 2 {
+            menu.removeItem(at: menu.numberOfItems - 1)
+        }
+        menu.addRegisteredImageItems(
+            names: imageNames(),
+            target: self,
+            action: #selector(addNewWindowWithImageFromMenu(_:))
+        )
+    }
+
+    func updateImageWindowsSubmenu(_ submenu: NSMenu) {
+        submenu.removeAllItems()
         submenu.autoenablesItems = false
-        submenu.delegate = self
-        let orderedWindows = zOrderedWindows
+        guard !zOrderedWindows.isEmpty else { return }
 
         let font = NSFont.menuFont(ofSize: 0)
+        let fontAttributes: [NSAttributedString.Key: Any] = [.font: font]
+        var maxLeftWidth: CGFloat = 0
 
         typealias WindowInfo = (
             imageWindow: ImageWindow,
             info: (leftText: String, rightText: String)
         )
-        let windowInfoList: [WindowInfo] = orderedWindows.enumerated().map { index, imageWindow in
-            let screen = imageWindow.window.screen
-                ?? NSScreen.screen(containing: imageWindow.window.frame)
-            let rawName = screen?.localizedName ?? ""
+        var windowInfoList: [WindowInfo] = []
+        windowInfoList.reserveCapacity(zOrderedWindows.count)
+        for (index, imageWindow) in zOrderedWindows.enumerated() {
             let info = MenuStateUtils.buildWindowInfoText(
                 index: index, displayName: imageWindow.localizedDisplayName,
                 windowId: imageWindow.windowId,
                 imageSize: (
-                    Int(imageWindow.imageView.frame.width),
-                    Int(imageWindow.imageView.frame.height)
+                    imageWindow.imageView.frame.width,
+                    imageWindow.imageView.frame.height
                 ),
-                screenName: rawName.isEmpty ? L("image.unknown") : rawName
+                screenName: imageWindow.localizedScreenName
             )
-            return (imageWindow, info)
-        }
-
-        let maxLeftWidth: CGFloat = windowInfoList.reduce(0) { maxWidth, pair in
-            // swiftlint:disable:next legacy_objc_type
-            let width = (pair.info.leftText as NSString).size(withAttributes: [.font: font]).width
-            return max(maxWidth, width)
+            maxLeftWidth = max(maxLeftWidth, info.leftText.size(withAttributes: fontAttributes).width)
+            windowInfoList.append((imageWindow, info))
         }
         let tabPosition = maxLeftWidth + AppConstants.menuTabPadding
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.tabStops = [NSTextTab(textAlignment: .left, location: tabPosition)]
+        let titleAttributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraphStyle]
 
         let ghostIcon = menuIcon(AppConstants.ghostModeSymbol)
         let hiddenIcon = menuIcon(AppConstants.hiddenWindowSymbol)
         for (imageWindow, info) in windowInfoList {
             let fullText = "\(info.leftText)\t\(info.rightText)"
 
-            let attributedTitle = NSAttributedString(
-                string: fullText,
-                attributes: [.font: font, .paragraphStyle: paragraphStyle]
-            )
-
             let item = NSMenuItem(title: info.leftText, action: nil, keyEquivalent: "")
-            item.attributedTitle = attributedTitle
+            item.attributedTitle = NSAttributedString(string: fullText, attributes: titleAttributes)
             if imageWindow.isHidden {
                 item.image = hiddenIcon
             } else if imageWindow.isGhostMode {
                 item.image = ghostIcon
             }
             item.representedObject = imageWindow.windowId
-            item.submenu = buildWindowActionsSubmenu(
-                for: imageWindow,
-                orderedWindows: orderedWindows,
-                imageNames: imageNames
-            )
+            // スライダーと背景除去の透過判定は操作対象の窓だけに限定する。
+            item.submenu = NSMenu()
+            item.submenu?.delegate = self
             submenu.addItem(item)
         }
-        return submenu
     }
 
-    func buildLanguageMenuItem() -> NSMenuItem {
+    private func buildLanguageMenuItem(currentLanguage: Language) -> NSMenuItem {
         let languageItem = NSMenuItem(title: L("language.title"), action: nil, keyEquivalent: "")
         languageItem.image = menuIcon("globe")
         let languageSubmenu = NSMenu()
-        let currentLanguage = LanguageManager.shared.currentLanguage
         for language in Language.allCases {
             let item = NSMenuItem(
                 title: language.displayName,
@@ -275,7 +325,7 @@ extension AppDelegate {
         let themeItem = NSMenuItem(title: L("theme.title"), action: nil, keyEquivalent: "")
         themeItem.image = menuIcon(AppConstants.themeParentSymbol)
         let themeSubmenu = NSMenu()
-        let currentTheme = AppThemeSettings.currentTheme
+        let currentTheme = preferences.theme
         for theme in AppTheme.allCases {
             let item = NSMenuItem(
                 title: theme.displayName,
@@ -292,20 +342,16 @@ extension AppDelegate {
         return themeItem
     }
 
-    func buildSettingsMenuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: L("menu.settings"), action: nil, keyEquivalent: "")
-        item.tag = MenuItemTag.settingsSubmenu.rawValue
-        item.image = menuIcon("gearshape")
-        let submenu = NSMenu()
+    func updateSettingsMenu(_ submenu: NSMenu, language: Language) {
+        submenu.removeAllItems()
 
         let loginItem = NSMenuItem(
             title: L("menu.launch_at_login"),
-            action: #selector(toggleLaunchAtLogin),
+            action: #selector(toggleLaunchAtLogin(_:)),
             keyEquivalent: ""
         )
         loginItem.target = self
-        let login = LaunchAtLoginManager.shared
-        loginItem.state = login.isEnabled ? .on : (login.isRegistered ? .mixed : .off)
+        loginItem.state = loginManager.status.menuState
         loginItem.image = menuIcon("play.circle")
         submenu.addItem(loginItem)
 
@@ -315,7 +361,7 @@ extension AppDelegate {
             keyEquivalent: ""
         )
         snapItem.target = self
-        snapItem.state = SnapSettings.isEnabled ? .on : .off
+        snapItem.state = preferences.isSnapEnabled ? .on : .off
         snapItem.image = menuIcon("rectangle.arrowtriangle.2.inward")
         submenu.addItem(snapItem)
 
@@ -333,7 +379,7 @@ extension AppDelegate {
         changeDefaultItem.image = menuIcon("photo")
         submenu.addItem(changeDefaultItem)
 
-        if ImageManager.shared.hasCustomDefault {
+        if imageManager.hasCustomDefault {
             let resetDefaultItem = NSMenuItem(
                 title: L("image.default_reset_action"),
                 action: #selector(resetDefaultImage),
@@ -346,32 +392,22 @@ extension AppDelegate {
 
         submenu.addItem(NSMenuItem.separator())
 
-        submenu.addItem(buildLanguageMenuItem())
+        submenu.addItem(buildLanguageMenuItem(currentLanguage: language))
         submenu.addItem(buildThemeMenuItem())
-
-        item.submenu = submenu
-        return item
     }
 
     @objc func perWindowOpacitySliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        imageWindow(forWindowId: sender.tag)?.applyOpacity(value)
+        imageWindow(forWindowId: sender.tag)?.applyOpacity(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func perWindowGhostAlphaSliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        imageWindow(forWindowId: sender.tag)?.setCustomGhostAlpha(value)
+        guard let window = imageWindow(forWindowId: sender.tag), window.canAdjustCustomGhostAlpha else { return }
+        window.setCustomGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
-        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
-        imageWindow.setCustomGhostAlpha(sender.state == .on ? GhostModeSettings.globalAlpha : nil)
+        guard let imageWindow = imageWindow(forWindowId: sender.tag), imageWindow.isGhostMode else { return }
+        imageWindow.setCustomGhostAlphaEnabled(sender.state == .on)
 
         guard let container = sender.superview else { return }
         SliderMenuItemFactory.update(container, value: imageWindow.effectiveGhostAlpha)
@@ -379,113 +415,83 @@ extension AppDelegate {
     }
 
     @objc func ghostAlphaSliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        applyGlobalGhostAlpha(value)
-        // 開いている管理パネルに共通値（「デフォルトを使用（xx%）」の表示）を反映させる
-        NotificationCenter.default.post(
-            name: AppConstants.imageWindowStateDidChange,
-            object: nil,
-            userInfo: [AppConstants.notificationTriggerKey: AppConstants.SnapshotTrigger.ghostAlpha.rawValue]
-        )
+        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func changeLanguage(_ sender: NSMenuItem) {
         guard let languageRaw = sender.representedObject as? String,
               let language = Language(rawValue: languageRaw) else { return }
 
-        let currentLanguage = LanguageManager.shared.currentLanguage
-        guard language != currentLanguage else { return }
-
-        LanguageManager.shared.currentLanguage = language
+        preferences.language = language
     }
 
     @objc func changeTheme(_ sender: NSMenuItem) {
         guard let themeRaw = sender.representedObject as? String,
               let theme = AppTheme(rawValue: themeRaw) else { return }
-        let currentTheme = AppThemeSettings.currentTheme
-        guard theme != currentTheme else { return }
-        AppThemeSettings.currentTheme = theme
+        preferences.theme = theme
     }
 
     @objc func showAbout() {
-        let version = AppConstants.appVersion
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        let info = AppConstants.versionInfo
 
         // macOS 標準 About パネルが自動で「バージョン / Version」プレフィックスを付与するため値のみ渡す
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationVersion: version,
-            .version: build == version ? "" : build
+            .applicationVersion: info.version,
+            .version: info.buildLabel
         ])
         NSApp.activate()
     }
 
     @objc func changeDefaultImageFromMenu() {
-        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(
             title: L("dialog.select_default_image"),
             message: L("dialog.select_default_image_message")
         )
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard ImageManager.shared.setCustomDefault(from: url) else {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
-            return
+        guard let url = selectImageFile(panel) else { return }
+        if !updateDefaultImage(from: url) {
+            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent], using: presentAlert)
         }
-        refreshDefaultImageWindows()
     }
 
     @objc func resetDefaultImage() {
-        ImageManager.shared.resetCustomDefault()
-        refreshDefaultImageWindows()
-    }
-
-    private func refreshDefaultImageWindows() {
-        guard let newDefault = ImageManager.shared.defaultImage() else { return }
-        for imageWindow in zOrderedWindows
-        where imageWindow.displayName == AppConstants.defaultImageName {
-            imageWindow.applyImage(newDefault)
+        if !updateDefaultImage(from: nil) {
+            _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")))
         }
     }
 
-    @objc func showOnboarding() {
-        // 表示中に作り直すと旧コントローラーが解放されてパネルが消えるため、既存のものを前面に出す
-        if let existing = onboardingController, existing.isVisible {
-            existing.bringToFront()
-            return
+    private func updateDefaultImage(from url: URL?) -> Bool {
+        let updated = if let url {
+            imageManager.setCustomDefault(from: url)
+        } else {
+            imageManager.resetCustomDefault()
         }
-        let controller = OnboardingWindowController()
-        controller.onAddImage = { [weak self] in
-            self?.changeDefaultImageFromMenu()
-        }
-        controller.show { [weak self] in
-            self?.onboardingController = nil
-        }
-        onboardingController = controller
+        guard updated else { return false }
+        applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: imageManager)
+        return true
     }
 
     @objc func resetAllRotations() {
         for imageWindow in zOrderedWindows
-        where !GeometryUtils.isApproximatelyZero(imageWindow.imageView.rotationAngle) {
-            imageWindow.applyRotation(0)
+        where MenuStateUtils.isRotationResetEnabled(angle: imageWindow.imageView.rotationAngle) {
+            imageWindow.resetRotation()
         }
     }
 
     @objc func resetAllOpacity() {
-        for imageWindow in zOrderedWindows {
-            imageWindow.applyOpacity(1.0)
+        for imageWindow in zOrderedWindows
+        where MenuStateUtils.isOpacityResetEnabled(opacity: imageWindow.imageView.opacityLevel) {
+            imageWindow.resetOpacity()
         }
     }
 
     @objc func toggleGhostModeByWindowId(_ sender: NSMenuItem) {
         guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
-        imageWindow.setGhostMode(!imageWindow.isGhostMode)
+        imageWindow.applyGhostModeFromMenu(sender)
     }
 
-    @objc func toggleHiddenByWindowId(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
-        imageWindow.setHidden(!imageWindow.isHidden)
+    @objc func setHiddenByWindowId(_ sender: NSMenuItem) {
+        guard let hidden = sender.representedObject as? Bool else { return }
+        imageWindow(forWindowId: sender.tag)?.setHidden(hidden)
     }
 
 }

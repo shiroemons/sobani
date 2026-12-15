@@ -1,11 +1,54 @@
-import CoreGraphics
+import AppKit
 import Foundation
+import Observation
+import SwiftUI
 import Testing
 @testable import Sobani
 
 @Suite struct MinimapLayoutTests {
 
     // MARK: - Basic Window Positioning
+
+    @Test @MainActor func screenAndWindowShareProjectionAcrossVerticalScreens() throws {
+        let lower = CGRect(x: -800, y: -900, width: 1440, height: 900)
+        let screens = [mainScreen, lower]
+        let layout = MinimapLayout.calculate(in: CGSize(width: 500, height: 400), screenFrames: screens)
+        try #require(layout.screens.count == 2)
+        #expect(layout.screens == screens.map { layout.windowRect(for: $0) })
+        #expect(layout.screens[1].minX < layout.screens[0].minX)
+        #expect(abs(layout.screens[0].maxY - layout.screens[1].minY) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test(arguments: [CGFloat(2), CGFloat(8)])
+    func tinyWindowMarkerPreservesTheCenterOnTheScreenBoundary(minimumSize: CGFloat) {
+        let layout = MinimapLayout(screens: [], scale: 0.25, offset: .zero, rawTotalBounds: mainScreen)
+        let frame = CGRect(x: -1, y: 20, width: 2, height: 100)
+        let marker = layout.windowRect(for: frame, minimumSize: minimumSize)
+        #expect(marker.midX == 0)
+        #expect(marker.midY == layout.windowRect(for: frame).midY)
+        #expect(marker.width == minimumSize)
+        #expect(marker.height == 25)
+    }
+
+    @Test func interruptedDragRetainsLastAbsolutePosition() {
+        let layout = MinimapLayout(screens: [], scale: 0.5, offset: .zero, rawTotalBounds: mainScreen)
+        let window = WindowState(
+            imageName: "A", originX: -50, originY: 80, width: 400, height: 100,
+            isFlippedHorizontally: false, rotationAngle: 90, windowId: 7
+        )
+        var drag = MinimapLayout.Drag(window: window, layout: layout)
+        drag.update(translation: CGSize(width: 10, height: 10))
+        let moved = drag.update(translation: CGSize(width: 25, height: -20))
+        let repeated = drag.update(translation: CGSize(width: 25, height: -20))
+        let invalid = drag.update(translation: CGSize(width: CGFloat.nan, height: 0))
+        #expect(moved)
+        #expect(!repeated)
+        #expect(!invalid)
+        #expect(drag.windowId == 7)
+        #expect(drag.origin == CGPoint(x: 0, y: 120))
+        drag.update(translation: .zero)
+        #expect(drag.origin == window.frame.origin)
+    }
 
     @Test @MainActor func rotatedImageFitsInBounds() {
         let state = WindowState(
@@ -199,7 +242,10 @@ import Testing
     }
 
     /// 表示領域が余白（両側）より小さい場合は空のレイアウトになり、負の倍率で反転しないことを検証
-    @Test(arguments: [CGSize.zero, CGSize(width: 20, height: 300), CGSize(width: 400, height: 30)])
+    @Test(arguments: [
+        CGSize.zero, CGSize(width: 20, height: 300), CGSize(width: 400, height: 30),
+        CGSize(width: CGFloat.infinity, height: 300), CGSize(width: 400, height: CGFloat.nan),
+    ])
     @MainActor func testCalculateWithTooSmallAreaIsEmpty(size: CGSize) throws {
         let layout = MinimapLayout.calculate(in: size, screenFrames: [mainScreen])
         #expect(layout.isEmpty)
@@ -238,5 +284,229 @@ import Testing
     /// スクリーンもウィンドウもない場合は .null になることを検証
     @Test func testTotalBoundsOfNothingIsNull() throws {
         #expect(MinimapLayout.totalBounds(screenFrames: [], windowFrames: []).isNull)
+    }
+}
+
+extension WindowMinimapTests {
+    @Test func switchingTabsDuringDragKeepsTheLastVisiblePosition() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 120, height: 80)
+        let window = delegate.makeImageWindow(image: image, displayName: "a.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        model.setPanelVisible(true)
+        var map = WindowManagementView(viewModel: model).minimap
+        map.isDragEnabled = true
+        let host = NSHostingController(rootView: map)
+        let panel = NSPanel(contentViewController: host)
+        defer {
+            panel.orderOut(nil)
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        panel.setContentSize(CGSize(width: 500, height: 300))
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        let start = try #require(map.states.first)
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let initial = MinimapLayout.calculate(in: host.view.bounds.size, screenFrames: [screen])
+        try #require(!initial.isEmpty)
+        var drag = MinimapLayout.Drag(window: start, layout: initial)
+        let translation = CGSize(width: 64 * initial.scale, height: 32 * initial.scale)
+        drag.update(translation: translation)
+        let moved = CGPoint(x: start.originX + 64, y: start.originY - 32)
+        map.onWindowDragChanged?(1, drag.origin)
+        #expect(window.imageFrameInScreen.origin == moved)
+        panel.setContentSize(CGSize(width: 800, height: 400))
+        host.view.layoutSubtreeIfNeeded()
+        let changed = drag.update(translation: translation)
+        #expect(!changed)
+        model.selectedTab = .settings
+        map.onWindowTapped?(0)
+        map.onWindowDragChanged?(1, .zero)
+        map.onWindowDragEnded?(1, .zero)
+        #expect(model.selectedWindowIds.isEmpty)
+        #expect(window.imageFrameInScreen.origin == moved)
+        #expect(model.windowStates.first?.frame.origin == moved)
+    }
+}
+
+@Suite(.serialized) @MainActor struct PresetMinimapInteractionTests {
+    @Test func overlappingLegacyWindowsSelectTheFrontIndexWithoutMoving() async throws {
+        let fixture = try Fixture(windowIds: [0, 0], isDragEnabled: true)
+        defer { fixture.host.panel.close() }
+        try await fixture.host.waitForLayout { fixture.model.requestedImages == [0, 1] }
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+
+        try fixture.host.click(fixture.host.view)
+        try await fixture.host.waitForLayout { fixture.model.tappedIndices == [0] }
+
+        try fixture.beginDrag()
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        #expect(fixture.model.changed.isEmpty)
+        #expect(fixture.model.finished.isEmpty)
+    }
+
+    @Test func replacingTheDraggedWindowCancelsMovementAndAllowsASeparateDrag() async throws {
+        let fixture = try Fixture(windowIds: [7], isDragEnabled: true)
+        defer { fixture.host.panel.close() }
+        try await fixture.host.waitForLayout { fixture.model.requestedImages == [0] }
+        let blocker = try #require(fixture.host.view.descendants(of: DragBlockingView.self).first)
+        #expect(!blocker.mouseDownCanMoveWindow)
+        try fixture.beginDrag()
+        try await fixture.host.waitForLayout { !fixture.model.changed.isEmpty }
+        let count = fixture.model.requestCount
+        let frame = fixture.model.states[0].frame
+        fixture.model.states = [Fixture.state(id: 8, index: 0, frame: frame)]
+        try await fixture.host.waitForLayout { fixture.model.requestCount > count }
+        let beforeRelease = fixture.model.requestCount
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        // 前のジェスチャーの終了と次のドラッグ開始を同じ描画フレームに送らない。
+        try await fixture.host.waitForLayout { fixture.model.requestCount > beforeRelease }
+        #expect(fixture.model.finished.isEmpty)
+        try fixture.beginDrag()
+        try await fixture.host.waitForLayout { fixture.model.changed.last?.id == 8 }
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        try await fixture.host.waitForLayout { fixture.model.finished.count == 1 }
+        #expect(fixture.model.finished.first?.id == 8)
+    }
+
+    @Test func releasingTheMouseCommitsTheVisiblePositionAfterTheWindowStateChanges() async throws {
+        let fixture = try Fixture(windowIds: [7], isDragEnabled: true)
+        defer { fixture.host.panel.close() }
+        try await fixture.host.waitForLayout { fixture.model.requestedImages == [0] }
+
+        try fixture.beginDrag()
+        try await fixture.host.waitForLayout { !fixture.model.changed.isEmpty }
+        let move = try #require(fixture.model.changed.last)
+        let start = fixture.model.states[0].frame.origin
+        #expect(move.id == 7)
+        #expect(move.origin.x > start.x)
+        #expect(move.origin.y < start.y)
+
+        let frame = CGRect(origin: move.origin, size: fixture.model.states[0].frame.size)
+        let requestCount = fixture.model.requestCount
+        fixture.model.states = [Fixture.state(id: 7, index: 0, frame: frame)]
+        try await fixture.host.waitForLayout { fixture.model.requestCount > requestCount }
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        try await fixture.host.waitForLayout { fixture.model.finished.count == 1 }
+        #expect(fixture.model.finished == [move])
+        #expect(fixture.model.tappedIndices.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func interruptingADragCommitsOnceAtTheLastPosition(byLocking: Bool) async throws {
+        let fixture = try Fixture(windowIds: [8], isDragEnabled: false)
+        defer { fixture.host.panel.close() }
+        try await fixture.host.waitForLayout { fixture.model.requestedImages == [0] }
+
+        try fixture.beginDrag()
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        #expect(fixture.model.changed.isEmpty)
+
+        let requestCount = fixture.model.requestCount
+        fixture.model.isDragEnabled = true
+        try await fixture.host.waitForLayout { fixture.model.requestCount > requestCount }
+        try fixture.beginDrag()
+        try await fixture.host.waitForLayout { !fixture.model.changed.isEmpty }
+        let move = try #require(fixture.model.changed.last)
+
+        if byLocking {
+            fixture.model.isDragEnabled = false
+        } else {
+            fixture.model.isVisible = false
+        }
+        try await fixture.host.waitForLayout { fixture.model.finished.count == 1 }
+        try fixture.host.send(.leftMouseUp, offset: Fixture.dragOffset)
+        #expect(fixture.model.finished == [move])
+    }
+
+    @MainActor @Observable fileprivate final class Model {
+        var states: [WindowState]
+        var isDragEnabled: Bool
+        var isVisible = true
+        var selectedIndices: Set<Int> = []
+        @ObservationIgnored var requestedImages: Set<Int> = []
+        @ObservationIgnored var requestCount = 0
+        @ObservationIgnored var tappedIndices: [Int] = []
+        @ObservationIgnored var changed: [Movement] = []
+        @ObservationIgnored var finished: [Movement] = []
+
+        let thumbnail = NSImage(size: CGSize(width: 16, height: 16))
+
+        init(states: [WindowState], isDragEnabled: Bool) {
+            self.states = states
+            self.isDragEnabled = isDragEnabled
+        }
+
+        func image(at index: Int) -> NSImage? {
+            requestedImages.insert(index)
+            requestCount += 1
+            return index == 0 ? thumbnail : nil
+        }
+
+        func select(_ index: Int) {
+            tappedIndices.append(index)
+            selectedIndices = [index]
+        }
+    }
+
+    fileprivate struct Movement: Equatable {
+        let id: Int
+        let origin: CGPoint
+    }
+
+    private struct Content: View {
+        let model: Model
+
+        var body: some View {
+            if model.isVisible {
+                minimap.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+
+        private var minimap: PresetMinimapView {
+            var minimap = PresetMinimapView(
+                states: model.states,
+                globalGhostAlpha: 0.5,
+                imageAt: model.image(at:),
+                onWindowTapped: model.select,
+                isDragEnabled: model.isDragEnabled,
+                onWindowDragChanged: { model.changed.append(Movement(id: $0, origin: $1)) },
+                onWindowDragEnded: { model.finished.append(Movement(id: $0, origin: $1)) }
+            )
+            minimap.selectedIndices = model.selectedIndices
+            return minimap
+        }
+    }
+
+    @MainActor private final class Fixture {
+        static let dragOffset = CGSize(width: 30, height: 20)
+
+        let model: Model
+        let host: ManagementPanelTestHost
+
+        init(windowIds: [Int], isDragEnabled: Bool) throws {
+            let bounds = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
+            try #require(!bounds.isNull)
+            let frame = bounds.insetBy(dx: bounds.width / 3, dy: bounds.height / 3)
+            let states = windowIds.enumerated().map { Self.state(id: $0.element, index: $0.offset, frame: frame) }
+            model = Model(states: states, isDragEnabled: isDragEnabled)
+            host = ManagementPanelTestHost(Content(model: model), size: CGSize(width: 480, height: 300))
+        }
+
+        static func state(id: Int, index: Int, frame: CGRect) -> WindowState {
+            WindowState(
+                imageName: "window-\(index).png", originX: frame.minX, originY: frame.minY,
+                width: frame.width, height: frame.height, isFlippedHorizontally: index == 0,
+                rotationAngle: index == 0 ? 12 : 0, windowId: id, isHidden: index != 0
+            )
+        }
+
+        func beginDrag() throws {
+            try host.send(.leftMouseDown)
+            try host.send(.leftMouseDragged, offset: CGSize(width: 6, height: 4))
+            try host.send(.leftMouseDragged, offset: Self.dragOffset)
+        }
     }
 }

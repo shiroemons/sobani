@@ -4,18 +4,33 @@ import Testing
 
 /// safeURLとsafeNameによるパストラバーサル防止、無効文字の置換、エッジケースの処理を検証するテスト
 @Suite @MainActor struct PathSanitizerTests {
+    private let dir = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
     // MARK: - safeURL tests
+
+    @Test func remoteDirectoryCannotBeUsedAsLocalImageStorage() throws {
+        let remote = try #require(URL(string: "https://example.invalid/images/"))
+        #expect(PathSanitizer.safeURL(name: "photo.png", in: remote) == nil)
+    }
+
+    @Test func filenameBudgetDoesNotSplitAComposedCharacter() {
+        let name = "a👩‍💻b"
+        let prefix = "a👩‍💻"
+        #expect(PathSanitizer.truncate(name, maxByteCount: -1).isEmpty)
+        #expect(PathSanitizer.truncate(name, maxByteCount: 0).isEmpty)
+        #expect(PathSanitizer.truncate(name, maxByteCount: prefix.utf8.count - 1) == "a")
+        #expect(PathSanitizer.truncate(name, maxByteCount: prefix.utf8.count) == prefix)
+        #expect(PathSanitizer.truncate(name, maxByteCount: name.utf8.count) == name)
+    }
 
     /// 正常なファイル名で正しいURLが生成されることを検証
     @Test func safeURLWithValidName() {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         let result = PathSanitizer.safeURL(name: "image.png", in: dir)
-        #expect(result?.path == "/tmp/test/image.png")
+        #expect(result?.path == dir.appendingPathComponent("image.png").path)
     }
 
     /// パストラバーサルがディレクトリ内に制限されることを検証
     @Test func safeURLRejectsPathTraversal() throws {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         let result = try #require(PathSanitizer.safeURL(name: "../etc/passwd", in: dir))
         // Should extract only "passwd" as lastPathComponent and validate prefix
         #expect(result.path.hasPrefix(dir.path + "/"))
@@ -24,13 +39,11 @@ import Testing
     /// safeURLが無効な名前でnilを返すことを検証
     @Test(arguments: ["", ".", ".."])
     func safeURLRejectsInvalidName(name: String) {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         #expect(PathSanitizer.safeURL(name: name, in: dir) == nil)
     }
 
     /// サブディレクトリ指定でlastPathComponentのみが使用されることを検証
     @Test func safeURLWithSubdirectoryAttempt() {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         let result = PathSanitizer.safeURL(name: "subdir/file.png", in: dir)
         // lastPathComponent extracts "file.png"
         #expect(result != nil)
@@ -98,21 +111,19 @@ import Testing
     /// 最終要素が親・自身・ルートを指す名前やNULを含む名前をsafeURLが拒否することを検証（CWDに依存しない）
     @Test(arguments: ["a/..", "foo/../..", "./..", "/", "//", "a/.", "image\0.png", "\0"])
     func safeURLRejectsTraversalAndNUL(name: String) {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         #expect(PathSanitizer.safeURL(name: name, in: dir) == nil)
     }
 
     /// パス区切りを含む名前で最終要素だけがディレクトリ直下に使われることを検証
     @Test(arguments: [("../etc/passwd", "passwd"), ("a/b/c.png", "c.png"), ("dir/", "dir"), ("/abs/file.png", "file.png")])
     func safeURLUsesLastComponentDirectlyUnderDirectory(name: String, expected: String) throws {
-        let dir = URL(fileURLWithPath: "/tmp/test")
         let result = try #require(PathSanitizer.safeURL(name: name, in: dir))
-        #expect(result.path == "/tmp/test/\(expected)")
+        #expect(result.path == dir.appendingPathComponent(expected).path)
     }
 
-    /// 実在しない /private 配下のディレクトリでも直下判定が食い違わないことを検証
+    /// シンボリックリンクの解決後も存在しないディレクトリの直下判定が一致する。
     @Test func safeURLWorksForNonexistentPrivatePath() throws {
-        let dir = URL(fileURLWithPath: "/private/tmp/\(UUID().uuidString)")
+        let dir = URL.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         let result = try #require(PathSanitizer.safeURL(name: "file.png", in: dir))
         #expect(result.deletingLastPathComponent().path == dir.path)
     }

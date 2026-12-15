@@ -1,9 +1,8 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
-/// ImagePreviewPanel の静的メソッドを検証するテスト
-@Suite("ImagePreviewPanel Static Methods Tests")
+@Suite("画像プレビュー")
 struct ImagePreviewPanelTests {
 
     // MARK: - scaledSize Tests
@@ -83,9 +82,8 @@ struct ImagePreviewPanelTests {
     func panelPositionRightSide() {
         let screenFrame = NSRect(x: 0, y: 0, width: 2560, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
+            menuX: 0...300, mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: screenFrame, gap: 4
         )
         #expect(abs(result.x - 304) < AppConstants.floatingPointTolerance)
     }
@@ -95,9 +93,8 @@ struct ImagePreviewPanelTests {
     func panelPositionFallbackToLeft() {
         let screenFrame = NSRect(x: 0, y: 0, width: 600, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 500, leftmostX: 350,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
+            menuX: 350...500, mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: screenFrame, gap: 4
         )
         #expect(abs(result.x - (350 - 200 - 4)) < AppConstants.floatingPointTolerance)
     }
@@ -107,11 +104,21 @@ struct ImagePreviewPanelTests {
     func panelPositionClampsToLeftEdge() {
         let screenFrame = NSRect(x: 0, y: 0, width: 400, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 100,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
+            menuX: 100...300, mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: screenFrame, gap: 4
         )
         #expect(abs(result.x - screenFrame.minX) < AppConstants.floatingPointTolerance)
+    }
+
+    @Test(arguments: [CGFloat(-1500)...(-1200), CGFloat(300)...600])
+    func previewStaysOnMouseDisplayWhenMenusAreOnAnotherDisplay(menuX: ClosedRange<CGFloat>) {
+        let frame = NSRect(x: -800, y: -510, width: 800, height: 500)
+        let size = NSSize(width: 160, height: 80)
+        let origin = ImagePreviewPanel.calculatePanelPosition(
+            menuX: menuX, mouseY: -200, panelSize: size, visibleFrame: frame
+        )
+        #expect(frame.contains(NSRect(origin: origin, size: size)))
+        #expect(origin.y == -240)
     }
 
     /// 垂直方向の中央配置を検証
@@ -119,9 +126,8 @@ struct ImagePreviewPanelTests {
     func panelPositionVerticalCenter() {
         let screenFrame = NSRect(x: 0, y: 0, width: 2560, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: screenFrame, visibleFrame: screenFrame, gap: 4
+            menuX: 0...300, mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: screenFrame, gap: 4
         )
         #expect(abs(result.y - 600) < AppConstants.floatingPointTolerance)
     }
@@ -131,9 +137,7 @@ struct ImagePreviewPanelTests {
     func panelPositionVerticalClampBottom() {
         let visibleFrame = NSRect(x: 0, y: 100, width: 2560, height: 1340)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 50, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: NSRect(x: 0, y: 0, width: 2560, height: 1440),
+            menuX: 0...300, mouseY: 50, panelSize: NSSize(width: 200, height: 200),
             visibleFrame: visibleFrame, gap: 4
         )
         #expect(result.y >= visibleFrame.minY)
@@ -144,9 +148,7 @@ struct ImagePreviewPanelTests {
     func panelPositionVerticalClampTop() {
         let visibleFrame = NSRect(x: 0, y: 0, width: 2560, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 1500, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: NSRect(x: 0, y: 0, width: 2560, height: 1440),
+            menuX: 0...300, mouseY: 1500, panelSize: NSSize(width: 200, height: 200),
             visibleFrame: visibleFrame, gap: 4
         )
         #expect(result.y + 200 <= visibleFrame.maxY)
@@ -156,12 +158,10 @@ struct ImagePreviewPanelTests {
     @Test("スクリーン情報なしの場合")
     func panelPositionNoScreen() {
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: nil, visibleFrame: nil, gap: 4
+            menuX: 0...300, mouseY: -700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: nil, gap: 4
         )
-        // screenFrame が nil の場合は右側配置（制限チェックがスキップされる）
-        #expect(abs(result.x - 304) < AppConstants.floatingPointTolerance)
+        #expect(result == NSPoint(x: 304, y: -800))
     }
 
     /// デフォルト gap 値が使用されることを検証
@@ -169,15 +169,61 @@ struct ImagePreviewPanelTests {
     func panelPositionDefaultGap() {
         let screenFrame = NSRect(x: 0, y: 0, width: 2560, height: 1440)
         let result = ImagePreviewPanel.calculatePanelPosition(
-            rightmostX: 300, leftmostX: 0,
-            mouseY: 700, panelSize: NSSize(width: 200, height: 200),
-            screenFrame: screenFrame, visibleFrame: screenFrame
+            menuX: 0...300, mouseY: 700, panelSize: NSSize(width: 200, height: 200),
+            visibleFrame: screenFrame
         )
         // デフォルト gap は 6
         #expect(abs(result.x - 306) < AppConstants.floatingPointTolerance)
     }
 
     // MARK: - fallbackPosition Tests
+
+    @Test @MainActor func menuDisplaySuppliesScaleAndPositionWhenPointerIsOutsideDisplays() throws {
+        let screen = try #require(NSScreen.screens.first)
+        let frame = screen.visibleFrame
+        let pointer = NSPoint(x: screen.frame.maxX + 100, y: frame.midY)
+        let menu = frame.midX...(frame.midX + 30)
+        let placement = ImagePreviewPanel.Placement(mouseLocation: pointer, menuX: menu, screens: [screen], main: nil)
+        #expect(placement.screen === screen)
+        #expect(placement.maxPixels == AppConstants.previewMaxDimension * screen.backingScaleFactor)
+        let size = NSSize(width: 80, height: 80)
+        #expect(frame.contains(NSRect(origin: placement.origin(for: size), size: size)))
+        let fallback = ImagePreviewPanel.Placement(mouseLocation: pointer, menuX: nil, screens: [])
+        let main = try #require(NSScreen.main)
+        #expect(fallback.screen === main)
+        #expect(main.visibleFrame.contains(NSRect(origin: fallback.origin(for: size), size: size)))
+    }
+
+    @Test @MainActor func disconnectedDisplayAndInvalidPointerNeverProduceANonfiniteOrigin() {
+        let menus: [ClosedRange<CGFloat>?] = [0...40, nil]
+        for bounds in menus {
+            let point = NSPoint(x: 0, y: CGFloat.nan)
+            let placement = ImagePreviewPanel.Placement(mouseLocation: point, menuX: bounds, screens: [], main: nil)
+            #expect(placement.maxPixels == AppConstants.previewMaxDimension * 2)
+            #expect(placement.origin(for: NSSize(width: 80, height: 80)) == .zero)
+        }
+    }
+
+    @Test func invalidCoordinatesDoNotEnterMenuBounds() {
+        let frame = NSRect(x: -800, y: -510, width: 800, height: 500)
+        let invalid = NSRect(x: CGFloat.nan, y: 0, width: 200, height: 100)
+        let menu = ImagePreviewPanel.menuWindowBounds(frames: [(invalid, 100), (frame, 100)], menuLevel: 100)
+        #expect(menu == -800...0)
+        let origin = ImagePreviewPanel.fallbackPosition(
+            mouseLocation: NSPoint(x: CGFloat.nan, y: 0), panelSize: NSSize(width: 80, height: 80), visibleFrame: frame
+        )
+        #expect(origin == frame.origin)
+    }
+
+    @Test func fallbackPlacesPreviewInsideOffsetDisplayAtRightEdge() {
+        let frame = NSRect(x: -800, y: -510, width: 800, height: 500)
+        let size = NSSize(width: 160, height: 80)
+        let mouse = NSPoint(x: frame.maxX - 1, y: frame.maxY - 1)
+        let origin = ImagePreviewPanel.fallbackPosition(mouseLocation: mouse, panelSize: size, visibleFrame: frame, offset: 12)
+        #expect(frame.contains(NSRect(origin: origin, size: size)))
+        #expect(origin.x + size.width == mouse.x - 12)
+        #expect(origin.y + size.height == frame.maxY)
+    }
 
     /// フォールバック位置の基本計算を検証
     @Test("フォールバック位置の基本計算")
@@ -257,63 +303,51 @@ struct ImagePreviewPanelTests {
         #expect(abs(result.imageFrame.size.height - 30) < AppConstants.floatingPointTolerance)
     }
 
-    // MARK: - filterMenuWindowFrames Tests
+    // MARK: - menuWindowBounds Tests
 
     /// レベルとサイズでフィルタリングされることを検証
     @Test("レベルとサイズでフィルタリング")
-    func filterMenuWindowFramesBasic() {
+    func menuWindowBoundsIgnoresNarrowAndLowerWindows() throws {
         let frames: [(frame: NSRect, level: Int)] = [
             (frame: NSRect(x: 0, y: 0, width: 200, height: 300), level: 100),
-            (frame: NSRect(x: 100, y: 0, width: 50, height: 300), level: 100),  // 幅不足
-            (frame: NSRect(x: 200, y: 0, width: 200, height: 300), level: 50),   // レベル不足
+            (frame: NSRect(x: -100, y: 0, width: 50, height: 300), level: 100),
+            (frame: NSRect(x: 600, y: 0, width: 200, height: 300), level: 50),
             (frame: NSRect(x: 300, y: 0, width: 200, height: 300), level: 150),
         ]
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: frames, menuLevel: 100, minWidth: 60
-        )
-        #expect(result.count == 2)
-        #expect(abs(result[0].origin.x - 0) < AppConstants.floatingPointTolerance)
-        #expect(abs(result[1].origin.x - 300) < AppConstants.floatingPointTolerance)
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60))
+        #expect(result == 0...500)
     }
 
-    /// 空配列を渡すと空配列が返されることを検証
-    @Test("空配列→空配列")
-    func filterMenuWindowFramesEmpty() {
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: [], menuLevel: 100, minWidth: 60
-        )
-        #expect(result.isEmpty)
+    @Test("最小幅と等しいウィンドウは除外")
+    func menuWindowBoundsExcludesExactMinimumWidth() {
+        let frames = [(frame: NSRect(x: -100, y: 0, width: 60, height: 300), level: 100)]
+        #expect(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60) == nil)
     }
 
     /// すべてフィルタアウトされる場合を検証
     @Test("すべてフィルタアウト")
-    func filterMenuWindowFramesAllFiltered() {
+    func menuWindowBoundsAllFiltered() {
         let frames: [(frame: NSRect, level: Int)] = [
             (frame: NSRect(x: 0, y: 0, width: 10, height: 300), level: 100),  // 幅不足
             (frame: NSRect(x: 0, y: 0, width: 200, height: 300), level: 10),  // レベル不足
         ]
-        let result = ImagePreviewPanel.filterMenuWindowFrames(
-            frames: frames, menuLevel: 100, minWidth: 60
-        )
-        #expect(result.isEmpty)
+        let result = ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100, minWidth: 60)
+        #expect(result == nil)
     }
-
-    // MARK: - menuWindowBounds Tests
 
     /// 空配列で nil が返されることを検証
     @Test("空配列→nil")
     func menuWindowBoundsEmpty() {
-        let result = ImagePreviewPanel.menuWindowBounds(frames: [])
+        let result = ImagePreviewPanel.menuWindowBounds(frames: [], menuLevel: 100)
         #expect(result == nil)
     }
 
     /// 1フレームの境界計算を検証
     @Test("1フレームの境界計算")
     func menuWindowBoundsSingleFrame() throws {
-        let frames = [NSRect(x: 100, y: 200, width: 300, height: 400)]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
-        #expect(abs(result.rightmostX - 400) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.leftmostX - 100) < AppConstants.floatingPointTolerance)
+        let frames = [(frame: NSRect(x: 100, y: 200, width: 300, height: 400), level: 100)]
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames, menuLevel: 100))
+        #expect(result == 100...400)
     }
 
     /// 複数フレームの最大右端と最小左端を検証
@@ -324,9 +358,8 @@ struct ImagePreviewPanelTests {
             NSRect(x: 100, y: 0, width: 400, height: 100),  // minX=100, maxX=500
             NSRect(x: 30, y: 0, width: 100, height: 100),   // minX=30, maxX=130
         ]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
-        #expect(abs(result.rightmostX - 500) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.leftmostX - 30) < AppConstants.floatingPointTolerance)
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames.lazy.map { (frame: $0, level: 100) }, menuLevel: 100))
+        #expect(result == 30...500)
     }
 
     /// 重複するフレームの境界計算を検証
@@ -336,18 +369,51 @@ struct ImagePreviewPanelTests {
             NSRect(x: 100, y: 0, width: 200, height: 100),  // minX=100, maxX=300
             NSRect(x: 100, y: 0, width: 200, height: 100),  // 同一フレーム
         ]
-        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames))
-        #expect(abs(result.rightmostX - 300) < AppConstants.floatingPointTolerance)
-        #expect(abs(result.leftmostX - 100) < AppConstants.floatingPointTolerance)
+        let result = try #require(ImagePreviewPanel.menuWindowBounds(frames: frames.lazy.map { (frame: $0, level: 100) }, menuLevel: 100))
+        #expect(result == 100...300)
     }
 
-    // MARK: - DI Tests
+}
 
-    @Test("createUI=false でインスタンス生成可能")
-    @MainActor
-    func canCreateInstanceWithoutUI() {
-        let panel = ImagePreviewPanel(createUI: false)
-        #expect(panel !== ImagePreviewPanel.shared)
-        #expect(!panel.isVisible)
+extension ImagePreviewPanelTests {
+    @Test @MainActor func previewFollowsMenuHighlightAndReleasesImageOnClose() throws {
+        let delegate = AppDelegate()
+        let menu = try #require(delegate.buildNewWindowMenuItem().submenu)
+        let item = try #require(menu.items.first { $0.action == #selector(AppDelegate.addNewWindowFromMenu) })
+        let preview = ImagePreviewPanel.shared
+        defer { preview.hide() }
+        delegate.menu(menu, willHighlight: item)
+        try #require(preview.isVisible)
+        let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        let panel = try #require(NSApp.windows.first { $0.isVisible && $0.level.rawValue == level + 1 && $0.ignoresMouseEvents })
+        let view = try #require(panel.contentView?.subviews.first as? NSImageView)
+        let image = try #require(view.image)
+        let frames = ImagePreviewPanel.calculatePanelFrames(imageSize: image.size)
+        #expect(view.frame == frames.imageFrame)
+        #expect(panel.frame.size == frames.panelSize)
+        delegate.menu(menu, willHighlight: nil)
+        #expect(!preview.isVisible)
+        #expect(view.image == nil)
+
+        let popup = NSPanel(contentRect: CGRect(x: 50, y: 50, width: 170, height: 50), styleMask: [.borderless], backing: .buffered, defer: false)
+        popup.level = NSWindow.Level(rawValue: level)
+        popup.orderFront(nil)
+        defer { popup.orderOut(nil) }
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        let context = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(context)
+        let add = try #require(context.item(withMenuTag: .addNewWindowSubmenu)?.submenu)
+        window.updateContextSubmenu(add)
+        let defaultItem = try #require(add.items.first { $0.action == #selector(ImageWindow.addNewWindow) })
+        window.menu(add, willHighlight: defaultItem)
+        #expect(panel.isVisible && view.image != nil)
+        let missing = NSMenuItem(title: "", action: #selector(ImageWindow.addNewWindowWithImage(_:)), keyEquivalent: "")
+        missing.representedObject = UUID().uuidString + ".png"
+        window.menu(add, willHighlight: missing)
+        #expect(!panel.isVisible && view.image == nil)
+        window.menu(add, willHighlight: defaultItem)
+        window.menuDidClose(add)
+        #expect(!panel.isVisible && view.image == nil)
     }
 }

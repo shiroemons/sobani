@@ -5,25 +5,30 @@ import Cocoa
 extension CropEditorCanvasView {
 
     override func mouseDown(with event: NSEvent) {
+        guard dragState.isIdle else { return }
+        onInteractionBegan?()
         // 直前のスクロールズームを先に履歴へ確定させ、操作順を保つ
         scrollEndDebouncer.flush()
 
         let point = convert(event.locationInWindow, from: nil)
-        let target = hitTestDragTarget(point: point, cropFrame: calculateCropFrameRect())
+        let frame = calculateCropFrameRect()
+        guard !frame.isEmpty else { return }
+        let target = hitTestDragTarget(point: point, cropFrame: frame)
+        dragStartPoint = point
+        if target.isMovingImage {
+            dragStartImageOffset = imageOffset
+            dragState = target
+            return
+        }
 
         // ハンドル操作はズーム 1 の cropRect を基準に計算するため、パン・ズームを先に取り込む
         // （取り込まないとズームが二重に掛かったり、パン前の位置からリサイズが始まったりする）
-        if !target.isMovingImage {
-            commitViewTransformToCropRect()
-        }
-
-        dragStartPoint = point
-        dragStartCropRect = cropRect
-        dragStartImageOffset = imageOffset
-        let cropFrame = calculateCropFrameRect()
-        dragStartCropFrame = cropFrame
-        dragStartImageDrawRect = calculateImageDrawRect(cropFrame: cropFrame)
+        dragStartCropFrame = commitViewTransformToCropRect()
         dragState = target
+        dragStartCropRect = cropRect
+        if case .resizingHandle = target {
+            dragStartImageDrawRect = calculateImageDrawRect(cropFrame: dragStartCropFrame)
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -78,6 +83,7 @@ extension CropEditorCanvasView {
         let scaledZoom = oldZoom * exp(lines * Self.zoomSensitivity)
         let newZoom = min(max(scaledZoom, range.lowerBound), range.upperBound)
         guard abs(newZoom - oldZoom) >= AppConstants.normalizedTolerance else { return }
+        onInteractionBegan?()
 
         // クロップ枠の中心を基準に拡大縮小する（画像中心はクロップ枠中心 + オフセット）
         let factor = newZoom / oldZoom
@@ -98,10 +104,15 @@ extension CropEditorCanvasView {
 
     /// クリック位置から開始するドラッグ操作を決める
     func hitTestDragTarget(point: NSPoint, cropFrame: NSRect) -> DragState {
-        let handleHit = hitTestHandle(point: point, cropFrame: cropFrame)
-        let cornerHit = cropShape == .roundedRectangle
-            ? hitTestCornerRadiusHandle(point: point, cropFrame: cropFrame)
-            : nil
+        let handleHit = nearestHandle(in: HandlePosition.allCases, to: point) {
+            handleCornerPoint(for: $0, cropFrame: cropFrame)
+        }
+        let corners = cropShape == .roundedRectangle ? CropGeometry.Corner.allCases : []
+        let cornerHit = nearestHandle(in: corners, to: point) { corner in
+            CropGeometry.cornerRadiusHandlePosition(
+                corner: corner, cropFrame: cropFrame, normalizedRadius: cornerRadii.radius(for: corner)
+            )
+        }
 
         switch (handleHit, cornerHit) {
         case let (handleHit?, cornerHit?):
@@ -111,28 +122,28 @@ extension CropEditorCanvasView {
                 isInsideCropFrame: cropFrame.contains(point)
             )
             return prefersRadius
-                ? .adjustingCornerRadius(cornerHit.corner) : .resizingHandle(handleHit.position)
+                ? .adjustingCornerRadius(cornerHit.handle) : .resizingHandle(handleHit.handle)
         case let (handleHit?, nil):
-            return .resizingHandle(handleHit.position)
+            return .resizingHandle(handleHit.handle)
         case let (nil, cornerHit?):
-            return .adjustingCornerRadius(cornerHit.corner)
+            return .adjustingCornerRadius(cornerHit.handle)
         case (nil, nil):
             return .movingImage
         }
     }
 
-    /// ヒット範囲内で最も近いリサイズハンドルとその距離を返す
-    func hitTestHandle(
-        point: NSPoint, cropFrame: NSRect
-    ) -> (position: HandlePosition, distance: CGFloat)? {
-        let tolerance = AppConstants.cornerRadiusHandleHitTolerance
-        return HandlePosition.allCases
-            .map { position -> (position: HandlePosition, distance: CGFloat) in
-                let handlePoint = handleCornerPoint(for: position, cropFrame: cropFrame)
-                return (position, hypot(point.x - handlePoint.x, point.y - handlePoint.y))
-            }
-            .filter { $0.distance <= tolerance }
-            .min { $0.distance < $1.distance }
+    private func nearestHandle<Handle>(
+        in handles: [Handle], to point: NSPoint, center: (Handle) -> NSPoint
+    ) -> (handle: Handle, distance: CGFloat)? {
+        var nearest: (handle: Handle, distance: CGFloat)?
+        for handle in handles {
+            let position = center(handle)
+            let distance = hypot(point.x - position.x, point.y - position.y)
+            guard distance <= AppConstants.cornerRadiusHandleHitTolerance else { continue }
+            if let nearest, nearest.distance <= distance { continue }
+            nearest = (handle, distance)
+        }
+        return nearest
     }
 
     // MARK: - Aspect Ratio Resolution
@@ -140,11 +151,12 @@ extension CropEditorCanvasView {
     /// アスペクト比プリセットから正規化比率を解決する
     /// - Returns: 正規化されたアスペクト比（ratio / boundsRatio）。フリーの場合はnil
     func resolveLockedAspectRatio() -> CGFloat? {
-        let imageSize = effectiveImageSize
-        guard imageSize.width > 0, imageSize.height > 0,
-              let preset = AspectRatioPreset.from(presetName: cropRect.aspectRatioPreset),
-              let ratio = preset.ratio(forImageSize: imageSize) else { return nil }
-        return ratio / (imageSize.width / imageSize.height)
+        guard let preset = AspectRatioPreset.from(presetName: cropRect.aspectRatioPreset),
+              let imageRatio = GeometryUtils.aspectRatio(of: effectiveImageSize) else { return nil }
+        if preset == .original { return 1 }
+        guard let ratio = preset.ratio else { return nil }
+        let normalized = ratio / imageRatio
+        return normalized.isFinite && normalized > 0 ? normalized : nil
     }
 
     // MARK: - Handle Resize
@@ -159,32 +171,15 @@ extension CropEditorCanvasView {
 
         if let normalizedRatio = resolveLockedAspectRatio() {
             // アスペクト比固定リサイズ（正規化座標ベース）
-            let normalizedDX = deltaX / dragStartCropFrame.width * start.width
-            let normalizedDY = deltaY / dragStartCropFrame.height * start.height
-            var newW = start.width
-            var newH = start.height
-
-            switch position {
-            case .topLeft, .left, .bottomLeft:
-                newW = start.width - normalizedDX
-            case .topRight, .right, .bottomRight:
-                newW = start.width + normalizedDX
-            case .top, .bottom:
-                break
-            }
-            switch position {
-            case .bottomLeft, .bottom, .bottomRight:
-                newH = start.height - normalizedDY
-            case .topLeft, .top, .topRight:
-                newH = start.height + normalizedDY
-            case .left, .right:
-                break
-            }
+            let sizeDelta = position.sizeDelta(for: CGVector(
+                dx: deltaX / dragStartCropFrame.width * start.width,
+                dy: deltaY / dragStartCropFrame.height * start.height
+            ))
 
             // 長辺が最小サイズになるまで、短辺も同じ比率で縮められるようにする。
             let minSize = min(start.width, start.height, AppConstants.cropMinProportion * min(normalizedRatio, 1 / normalizedRatio))
             let input = CropGeometry.ConstrainedResizeInput(
-                start: start, newWidth: newW, newHeight: newH,
+                start: start, newWidth: start.width + sizeDelta.width, newHeight: start.height + sizeDelta.height,
                 handle: position, normalizedRatio: normalizedRatio, minSize: minSize,
                 bounds: normalizedResizeBounds(imageRect: imgRect)
             )
@@ -246,8 +241,17 @@ extension CropEditorCanvasView {
 
     func handleCornerRadiusDrag(corner: CropGeometry.Corner, currentPoint: NSPoint) {
         let cropFrame = dragStartCropFrame
+        // ハンドルの端をつかんでも半径が飛ばないよう、開始時の中心から移動量を測る。
+        let center = CropGeometry.cornerRadiusHandlePosition(
+            corner: corner, cropFrame: cropFrame,
+            normalizedRadius: dragStartCropRect.cornerRadii.radius(for: corner)
+        )
+        let movedCenter = CGPoint(
+            x: center.x + (currentPoint.x - dragStartPoint.x),
+            y: center.y + (currentPoint.y - dragStartPoint.y)
+        )
         let newRadius = CropGeometry.cornerRadiusFromDrag(
-            corner: corner, cropFrame: cropFrame, dragPoint: currentPoint
+            corner: corner, cropFrame: cropFrame, dragPoint: movedCenter
         )
 
         let newRadii: CornerRadii

@@ -1,9 +1,21 @@
 import AppKit
+import Combine
 import Foundation
 import ImageIO
 import Testing
 
 @testable import Sobani
+
+@MainActor func createTestPNGData() throws -> Data {
+    let image = NSImage(size: NSSize(width: 10, height: 10))
+    image.lockFocus()
+    NSColor.red.setFill()
+    NSRect(x: 0, y: 0, width: 10, height: 10).fill()
+    image.unlockFocus()
+    let tiffData = try #require(image.tiffRepresentation)
+    let bitmap = try #require(NSBitmapImageRep(data: tiffData))
+    return try #require(bitmap.representation(using: .png, properties: [:]))
+}
 
 /// 画像の登録・読み込み・削除、カスタムデフォルト画像の管理、サポート形式のフィルタリング、パストラバーサル防止を検証するテスト
 @Suite @MainActor final class ImageManagerTests {
@@ -25,17 +37,6 @@ import Testing
 
     // MARK: - Helpers
 
-    private func createTestPNGData() throws -> Data {
-        let image = NSImage(size: NSSize(width: 10, height: 10))
-        image.lockFocus()
-        NSColor.red.setFill()
-        NSRect(x: 0, y: 0, width: 10, height: 10).fill()
-        image.unlockFocus()
-        let tiffData = try #require(image.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: tiffData))
-        return try #require(bitmap.representation(using: .png, properties: [:]))
-    }
-
     @discardableResult
     private func createTestImageFile(named name: String, in directory: URL? = nil) throws -> URL {
         let dir = directory ?? tempDirectory
@@ -56,7 +57,31 @@ import Testing
 
 extension ImageManagerTests {
 
-    @Test(arguments: [2, 3, 6, 8])
+    @Test func nestedBatchesNotifyOnceAndResumeImmediateNotifications() throws {
+        let first = try createTestImageFile(named: "a.png")
+        let second = try createTestImageFile(named: "b.png")
+        var changes: [Set<String>] = []
+        let subscription = imageManager.changedImageNames.sink { changes.append($0) }
+        defer { subscription.cancel() }
+
+        imageManager.batchingChanges {
+            #expect(!imageManager.removeRegisteredImage(named: "missing.png"))
+        }
+        #expect(changes.isEmpty)
+        imageManager.batchingChanges {
+            imageManager.registerImage(from: first)
+            imageManager.batchingChanges {
+                imageManager.registerImage(from: second)
+            }
+            #expect(changes.isEmpty)
+            #expect(imageManager.removeRegisteredImage(named: "a.png"))
+        }
+        #expect(changes == [["a.png", "b.png"]])
+        #expect(imageManager.removeRegisteredImage(named: "b.png"))
+        #expect(changes == [["a.png", "b.png"], ["b.png"]])
+    }
+
+    @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 8])
     func squareImageAppliesOrientationBeforeEditing(_ orientation: Int) throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 20, transparentRight: true)
         let pixels = try #require(source.cgImage(forProposedRect: nil, context: nil, hints: nil))
@@ -64,19 +89,27 @@ extension ImageManagerTests {
         let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.tiff" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
-        let loaded = try #require(ImageManager.loadNormalizedImage(at: url))
-        let extracted = try #require(DraggableImageView.extractCGImage(from: loaded))
-        let bitmap = NSBitmapImageRep(cgImage: extracted)
-        let topLeft = try #require(bitmap.colorAt(x: 2, y: 2))
-        let bottomRight = try #require(bitmap.colorAt(x: 17, y: 17))
-        #expect((topLeft.alphaComponent > 0.5) == (orientation == 6))
-        #expect((bottomRight.alphaComponent > 0.5) == (orientation != 6))
+        let name = try #require(imageManager.registerImage(from: url))
+        let loaded = try #require(imageManager.image(named: name))
+        let preview = try #require(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 10))
+        for image in [loaded, preview] {
+            let extracted = try #require(DraggableImageView.extractCGImage(from: image))
+            let bitmap = NSBitmapImageRep(cgImage: extracted)
+            let edge = bitmap.pixelsWide - 3
+            let topLeft = try #require(bitmap.colorAt(x: 2, y: 2))
+            let topRight = try #require(bitmap.colorAt(x: edge, y: 2))
+            let bottomRight = try #require(bitmap.colorAt(x: edge, y: edge))
+            let opaqueAtTopLeft = [1, 4, 5, 6].contains(orientation)
+            #expect((topLeft.alphaComponent > 0.5) == opaqueAtTopLeft)
+            #expect((bottomRight.alphaComponent > 0.5) != opaqueAtTopLeft)
+            #expect((topRight.alphaComponent > 0.5) == [2, 3, 5, 6].contains(orientation))
+        }
     }
 
     /// 空ディレクトリで空配列が返されることを検証
     @Test func registeredImageNames_EmptyDirectory() {
         let names = imageManager.registeredImageNames()
-        #expect(names == [])
+        #expect(names.isEmpty)
     }
 
     /// サポート外の拡張子がフィルタリングされることを検証
@@ -344,7 +377,7 @@ extension ImageManagerTests {
     /// 存在しないソースからの登録でnilが返されることを検証
     @Test func registerImage_CopyFailure_ReturnsNil() {
         // 存在しないソースからのコピーは nil を返すことを確認
-        let nonexistentURL = URL(fileURLWithPath: "/tmp/nonexistent_sobani_test.png")
+        let nonexistentURL = tempDirectory.appendingPathComponent("nonexistent.png")
         let result = imageManager.registerImage(from: nonexistentURL)
         #expect(result == nil)
     }
@@ -441,20 +474,46 @@ extension ImageManagerTests {
 
     // MARK: - Incremental Cache Update Tests
 
-    /// 画像登録後にキャッシュへ追加され一覧に反映されることを検証
-    @Test func testInsertIntoCacheAddsName() throws {
-        let sourceDir = try createSourceDirectory()
-        defer { try? FileManager.default.removeItem(at: sourceDir) }
+    @Test func reopeningMenuReflectsExternalMovesAndInterleavedRegistrations() throws {
+        let delegate = AppDelegate()
+        let parent = delegate.buildNewWindowMenuItem()
+        let menu = NSMenu()
+        menu.addItem(parent)
+        let submenu = try #require(parent.submenu)
+        func names() -> [String] {
+            delegate.updateStatusSubmenu(submenu, imageNames: imageManager.registeredImageNames)
+            return submenu.items.compactMap { $0.representedObject as? String }
+        }
 
-        // Populate cache first
-        let before = imageManager.registeredImageNames()
-        #expect(before.isEmpty)
+        let data = try createTestPNGData()
+        let name = try #require(imageManager.registerPNGData(data, name: "b.png"))
+        let source = try #require(imageManager.registeredImageURL(named: name))
+        #expect(names() == [name])
+        let moved = tempDirectory.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: source, to: moved)
+        #expect(names().isEmpty)
+        try FileManager.default.moveItem(at: moved, to: source)
+        let added = try #require(imageManager.registerPNGData(data, name: "a.png"))
+        #expect(names() == [added, name])
+        let renamed = try #require(imageManager.registeredImageURL(named: "renamed.png"))
+        try FileManager.default.moveItem(at: source, to: renamed)
+        try #require(imageManager.removeRegisteredImage(named: added))
+        #expect(names() == ["renamed.png"])
+    }
 
-        let sourceURL = try createTestImageFile(named: "insert_cache_test.png", in: sourceDir)
-        imageManager.registerImage(from: sourceURL)
-
-        let after = imageManager.registeredImageNames()
-        #expect(after.contains("insert_cache_test.png"))
+    @Test func cachedNamesStaySortedWhenAnExternallyRemovedImageIsRegisteredAgain() throws {
+        let data = try createTestPNGData()
+        #expect(imageManager.registeredImageNames().isEmpty)
+        for name in ["c.png", "a.png", "b.png"] {
+            try #require(imageManager.registerPNGData(data, name: name) == name)
+        }
+        let expected = ["a.png", "b.png", "c.png"]
+        #expect(imageManager.registeredImageNames() == expected)
+        let url = try #require(imageManager.registeredImageURL(named: "b.png"))
+        try FileManager.default.removeItem(at: url)
+        try #require(imageManager.registerPNGData(data, name: "b.png") == "b.png")
+        #expect(imageManager.registeredImageNames() == expected)
+        #expect(ImageManager(baseDirectory: tempDirectory).registeredImageNames() == expected)
     }
 
     /// 画像削除後にキャッシュから除去され一覧に反映されることを検証

@@ -4,8 +4,9 @@ import Foundation
 enum ZOrderUtils {
     /// 要素を配列の先頭（最前面）に移動。配列にない要素は追加しない
     static func moveToFront<T: AnyObject>(_ element: T, in array: [T]) -> [T] {
-        guard array.contains(where: { $0 === element }) else { return array }
-        var result = array.filter { $0 !== element }
+        guard let index = array.firstIndex(where: { $0 === element }), index != array.startIndex else { return array }
+        var result = array
+        result.remove(at: index)
         result.insert(element, at: 0)
         return result
     }
@@ -34,8 +35,9 @@ enum ZOrderUtils {
 
     /// 要素を配列の末尾（最背面）に移動。配列にない要素は追加しない
     static func moveToBack<T: AnyObject>(_ element: T, in array: [T]) -> [T] {
-        guard array.contains(where: { $0 === element }) else { return array }
-        var result = array.filter { $0 !== element }
+        guard let index = array.firstIndex(where: { $0 === element }), index != array.count - 1 else { return array }
+        var result = array
+        result.remove(at: index)
         result.append(element)
         return result
     }

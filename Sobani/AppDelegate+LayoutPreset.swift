@@ -8,36 +8,36 @@ private let layoutPresetLogger = Logger(category: "LayoutPreset")
 extension AppDelegate {
     // MARK: - Window Array Management
 
-    func addImageWindow(_ window: ImageWindow) {
-        zOrderedWindows.insert(window, at: 0)
-        if !window.isHidden { window.window.orderFront(nil) }
+    func addImageWindows(_ windows: [ImageWindow]) {
+        guard !windows.isEmpty else { return }
+        // 個別に開いたときと同様、最後に選択した画像が最前面に来る。
+        zOrderedWindows.insert(contentsOf: windows.reversed(), at: 0)
+        for window in windows where !window.isHidden {
+            window.window.orderFront(nil)
+        }
         notifyWindowListDidChange(.windowAdd)
     }
 
-    func removeImageWindow(_ window: ImageWindow) {
-        let windowId = window.windowId
-        window.dismiss()
-        zOrderedWindows.removeAll { $0 === window }
-        // 最後の復元対象を解放すると再配置が走るため、一覧から除いた後で解放する。
-        releaseAutomaticRestoration(windowId: windowId)
+    func closeImageWindows(where shouldClose: (ImageWindow) -> Bool) {
+        var removed: [ImageWindow] = []
+        zOrderedWindows.removeAll { window in
+            guard shouldClose(window) else { return false }
+            removed.append(window)
+            return true
+        }
+        guard !removed.isEmpty else { return }
+        // 最後の復元対象を解放すると再配置が走るため、対象をすべて一覧から除いた後で解放する。
+        for window in removed {
+            window.dismiss()
+            releaseAutomaticRestoration(windowId: window.windowId)
+        }
         notifyWindowListDidChange(.windowRemove)
-    }
-
-    func closeImageWindow(_ window: ImageWindow) {
-        removeImageWindow(window)
         quitIfNoWindows()
     }
 
-    func reorderWindows(from sourceIndices: IndexSet, to destination: Int) {
-        zOrderedWindows.move(fromOffsets: sourceIndices, toOffset: destination)
-        applyZOrderToWindows()
-        notifyWindowListDidChange(.reorder)
-    }
-
     /// Z-order（背面→前面）順でウィンドウ状態をキャプチャする
-    func captureCurrentWindowStates() -> [WindowState] {
-        let screens = ScreenInfo.current()
-        return Array(zOrderedWindows.reversed()).map {
+    func captureCurrentWindowStates(screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
+        zOrderedWindows.reversed().map {
             WindowStateManager.captureState(from: $0, screens: screens)
         }
     }
@@ -45,7 +45,7 @@ extension AppDelegate {
     /// 現在のウィンドウをすべて閉じ、プリセットのウィンドウで置き換える。
     ///
     /// ウィンドウのないプリセットでは何もしない（全ウィンドウが閉じてアプリが終了してしまうため）。
-    func applyLayout(_ preset: LayoutPreset) {
+    func applyLayout(_ preset: LayoutPreset, images: ImageManager? = nil) {
         guard !preset.states.isEmpty else {
             layoutPresetLogger.warning("applyLayout skipped: preset '\(preset.name, privacy: .public)' has no windows")
             return
@@ -58,23 +58,32 @@ extension AppDelegate {
 
         var states = preset.states
         for index in states.indices { states[index].windowId = issueWindowId() }
-        restoreWindows(states)
+        restoreWindows(states, images: images)
         notifyWindowListDidChange(.layout)
     }
 
-    func restoreWindows(_ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current()) {
-        let windows = states.map { createImageWindow(from: $0) }
-        let resolutions = zip(windows, states).map { $0.restore(from: $1, screens: screens) }
+    func restoreWindows(
+        _ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current(), images: ImageManager? = nil
+    ) {
+        let windows = createImageWindows(from: states, in: images ?? imageManager)
+        // 復元後の再編集は窓ごとに独立させ、同じ元画像と切り出し範囲の描画結果だけを共有する。
+        var rendered: [String: [CropRect: DraggableImageView]] = [:]
+        let resolutions = zip(windows, states).map { window, state in
+            let source = state.cropRect.flatMap { rendered[window.displayName]?[$0] }
+            let resolution = window.restore(from: state, screens: screens, reusingCropFrom: source, positionLogger: positionLogger)
+            if let crop = window.imageView.cropRect, source == nil {
+                rendered[window.displayName, default: [:]][crop] = window.imageView
+            }
+            return resolution
+        }
         zOrderedWindows = windows.reversed()
         applyZOrderToWindows()
         beginLaunchRestoration(windows: windows, savedStates: states, resolutions: resolutions, screens: screens)
     }
 
-    func buildLayoutMenuItem() -> NSMenuItem {
-        let layoutItem = NSMenuItem(title: L("layout.title"), action: nil, keyEquivalent: "")
-        layoutItem.tag = MenuItemTag.layoutSubmenu.rawValue
-        layoutItem.image = menuIcon("square.grid.2x2")
-        let submenu = NSMenu()
+    func updateLayoutMenu(_ submenu: NSMenu, presets: [LayoutPreset]) {
+        submenu.removeAllItems()
+        submenu.autoenablesItems = false
 
         let saveItem = NSMenuItem(
             title: L("layout.save_current"),
@@ -97,7 +106,6 @@ extension AppDelegate {
         createItem.image = menuIcon("plus.square")
         submenu.addItem(createItem)
 
-        let presets = LayoutPresetManager.shared.loadPresets()
         if !presets.isEmpty {
             submenu.addItem(NSMenuItem.separator())
 
@@ -112,69 +120,54 @@ extension AppDelegate {
                     keyEquivalent: ""
                 )
                 item.target = self
-                item.representedObject = preset.name
+                item.representedObject = preset
+                item.isEnabled = !preset.states.isEmpty
                 submenu.addItem(item)
             }
 
             submenu.addItem(NSMenuItem.separator())
 
-            let updateItem = buildLayoutPresetSubmenu(
-                title: L("layout.update"), tag: .updateLayout,
-                action: #selector(updateLayoutFromMenu(_:)), presets: presets
-            )
+            let updateItem = submenuItem(title: L("layout.update"), tag: .updateLayout, icon: "arrow.triangle.2.circlepath")
             updateItem.isEnabled = !zOrderedWindows.isEmpty
-            updateItem.image = menuIcon("arrow.triangle.2.circlepath")
             submenu.addItem(updateItem)
-
-            let renameItem = buildLayoutPresetSubmenu(
-                title: L("layout.rename"), tag: .renameLayout,
-                action: #selector(renameLayoutFromMenu(_:)), presets: presets
-            )
-            renameItem.image = menuIcon("pencil")
-            submenu.addItem(renameItem)
-
-            let deleteItem = buildLayoutPresetSubmenu(
-                title: L("layout.delete"), tag: .deleteLayout,
-                action: #selector(deleteLayoutFromMenu(_:)), presets: presets
-            )
-            deleteItem.image = menuIcon("trash")
-            submenu.addItem(deleteItem)
+            submenu.addItem(submenuItem(title: L("layout.rename"), tag: .renameLayout, icon: "pencil"))
+            submenu.addItem(submenuItem(title: L("layout.delete"), tag: .deleteLayout, icon: "trash"))
         }
-
-        layoutItem.submenu = submenu
-        return layoutItem
     }
 
     @objc func saveLayoutFromMenu() {
-        guard let name = promptLayoutName(
+        guard !zOrderedWindows.isEmpty else { return }
+        guard let input = promptLayoutName(
             messageText: L("layout.save_title"),
             informativeText: L("layout.save_message"),
             okTitle: L("layout.save_button")
         ) else { return }
 
         let states = persistableWindowStates()
-        if !LayoutPresetManager.shared.savePreset(name: name, states: states) {
-            AlertFactory.showLayoutError()
+        if states.isEmpty || !presetManager.savePreset(name: input.name, states: states, allowOverwrite: input.overwrite) {
+            showLayoutError()
         }
     }
 
     @objc func createNewLayoutFromMenu() {
-        guard let name = promptLayoutName(
+        guard let input = promptLayoutName(
             messageText: L("layout.create_title"),
             informativeText: L("layout.create_message"),
             okTitle: L("layout.create_button")
         ) else { return }
 
-        createNewLayout(name: name)
+        createNewLayout(name: input.name, overwriteConfirmed: input.overwrite, in: presetManager, images: imageManager)
     }
 
-    func createNewLayout(name rawName: String) {
+    func createNewLayout(
+        name rawName: String, overwriteConfirmed: Bool = false,
+        in manager: LayoutPresetManager, images: ImageManager
+    ) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
+        guard let image = defaultImageForNewWindow(in: images) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
-        let defaultImageSize = ImageManager.shared.defaultImage()?.size
-            ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
         let windowSize = ImageWindow.calculateWindowSize(
-            imageSize: defaultImageSize, maxHeight: AppConstants.defaultWindowHeight
+            imageSize: image.size, maxHeight: AppConstants.defaultWindowHeight
         )
         let origin = GeometryUtils.centeredOrigin(size: windowSize, in: mainFrame)
         let defaultState = WindowState(
@@ -185,84 +178,102 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        guard LayoutPresetManager.shared.savePreset(name: name, states: [defaultState]) else {
-            AlertFactory.showLayoutError()
+        guard manager.savePreset(name: name, states: [defaultState], allowOverwrite: overwriteConfirmed),
+              let preset = manager.loadPreset(named: name) else {
+            showLayoutError()
             return
         }
-
-        if let preset = LayoutPresetManager.shared.loadPreset(named: name) {
-            applyLayout(preset)
-        }
+        // 画像キャッシュは弱参照なので、配置の適用まで保持し、寸法を測った画像を再利用する。
+        withExtendedLifetime(image) { applyLayout(preset, images: images) }
     }
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String,
-              let preset = LayoutPresetManager.shared.loadPreset(named: name) else { return }
-        applyLayout(preset)
-    }
-
-    @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
-
-        guard AlertFactory.confirmLayoutUpdate(name) else { return }
-        let states = persistableWindowStates()
-        guard let existing = LayoutPresetManager.shared.loadPreset(named: name),
-              LayoutPresetManager.shared.updatePreset(existing, states: states) else {
-            AlertFactory.showLayoutError()
+        guard let selection = sender.representedObject as? LayoutPreset,
+              applySavedLayout(selection, in: presetManager, images: imageManager) else {
+            showLayoutError()
             return
         }
     }
 
-    @objc func deleteLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
+    func applySavedLayout(
+        _ selection: LayoutPreset, in manager: LayoutPresetManager, images: ImageManager
+    ) -> Bool {
+        guard let preset = manager.currentPreset(for: selection), !preset.states.isEmpty else { return false }
+        applyLayout(preset, images: images)
+        return true
+    }
 
-        NSApp.activate()
+    @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
+        guard let existing = sender.representedObject as? LayoutPreset else { return }
+        updateLayout(existing, in: presetManager)
+    }
+
+    @discardableResult
+    func updateLayout(_ preset: LayoutPreset, in manager: LayoutPresetManager) -> Bool {
+        guard !zOrderedWindows.isEmpty else { return false }
+        let alert = AlertFactory.confirmation(
+            messageText: L("layout.overwrite_title"),
+            informativeText: String(format: L("layout.update_confirm_message"), preset.name),
+            okTitle: L("layout.overwrite_button")
+        )
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return false }
+        // 確認中にもホットキーで配置が変わるため、確定後に一度だけ取得する。
+        guard manager.updatePreset(preset, states: persistableWindowStates()) else {
+            showLayoutError()
+            return false
+        }
+        return true
+    }
+
+    func showLayoutError() {
+        _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("layout.operation_failed")))
+    }
+
+    @objc func deleteLayoutFromMenu(_ sender: NSMenuItem) {
+        guard let preset = sender.representedObject as? LayoutPreset else { return }
+
         let alert = AlertFactory.confirmation(
             messageText: L("layout.delete_confirm_title"),
-            informativeText: String(format: L("layout.delete_confirm_message"), name),
+            informativeText: String(format: L("layout.delete_confirm_message"), preset.name),
             okTitle: L("layout.delete_button")
         )
 
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if !LayoutPresetManager.shared.deletePreset(named: name) {
-            AlertFactory.showLayoutError()
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return }
+        if presetManager.deletePreset(preset) == nil {
+            showLayoutError()
         }
     }
 
     @objc func renameLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
+        guard let preset = sender.representedObject as? LayoutPreset else { return }
+        let name = preset.name
 
         // 大文字小文字だけの変更などで自分自身と同じファイルになる名前は「既存」とみなさない
-        guard let newName = promptLayoutName(
+        guard let input = promptLayoutName(
             messageText: L("layout.rename_title"),
             informativeText: L("layout.rename_message"),
             okTitle: L("layout.rename_button"),
-            initialValue: name,
             renaming: name
-        ), newName != name else { return }
+        ), input.name != name else { return }
 
-        if !LayoutPresetManager.shared.renamePreset(from: name, to: newName) {
-            AlertFactory.showLayoutError()
+        if !presetManager.renamePreset(preset, to: input.name, allowOverwrite: input.overwrite) {
+            showLayoutError()
             layoutPresetLogger.warning(
-                "renamePreset failed: '\(name, privacy: .public)' -> '\(newName, privacy: .public)'"
+                "renamePreset failed: '\(name, privacy: .public)' -> '\(input.name, privacy: .public)'"
             )
         }
     }
 
-    private func buildLayoutPresetSubmenu(
-        title: String, tag: MenuItemTag, action: Selector, presets: [LayoutPreset]
-    ) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        menuItem.tag = tag.rawValue
-        let sub = NSMenu()
-        for preset in presets {
-            let item = NSMenuItem(title: preset.name, action: action, keyEquivalent: "")
+    func updateLayoutActionMenu(_ menu: NSMenu, action: Selector) {
+        menu.removeAllItems()
+        // 親と同じ一覧を使い、表示中の外部変更は操作の実行時に照合する。
+        guard let layouts = menu.supermenu else { return }
+        for source in layouts.items where source.representedObject is LayoutPreset {
+            let item = NSMenuItem(title: source.title, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = preset.name
-            sub.addItem(item)
+            item.representedObject = source.representedObject
+            menu.addItem(item)
         }
-        menuItem.submenu = sub
-        return menuItem
     }
 
     /// レイアウト名を入力させるアラートを表示し、有効な名前を返す。
@@ -270,16 +281,14 @@ extension AppDelegate {
     ///   - messageText: アラートのタイトル
     ///   - informativeText: アラートの説明文
     ///   - okTitle: OKボタンのラベル
-    ///   - initialValue: テキストフィールドの初期値（デフォルト: 空文字）
     ///   - originalName: リネーム元のプリセット名。上書き確認で自分自身を既存プリセットとみなさない
-    /// - Returns: 正規化（前後の空白を除去）した名前。キャンセル・空文字・上書きキャンセル時は nil
+    /// - Returns: 正規化した名前と上書きの許可。キャンセル・空文字の場合は nil。
     private func promptLayoutName(
         messageText: String,
         informativeText: String,
         okTitle: String,
-        initialValue: String = "",
         renaming originalName: String? = nil
-    ) -> String? {
+    ) -> (name: String, overwrite: Bool)? {
         let alert = AlertFactory.make(
             style: .informational,
             messageText: messageText,
@@ -287,15 +296,14 @@ extension AppDelegate {
             buttonTitles: [okTitle, L("common.cancel")]
         )
         let textField = makeLayoutNameField(for: alert)
-        textField.stringValue = initialValue
+        textField.stringValue = originalName ?? ""
         // 開いた直後から入力できるよう、テキストフィールドを最初のファーストレスポンダにする
-        NSApp.activate()
         alert.layout()
         alert.window.initialFirstResponder = textField
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let name = LayoutPresetManager.normalizedName(textField.stringValue),
-              confirmOverwriteIfNeeded(name: name, excluding: originalName) else { return nil }
-        return name
+        guard presentAlert(alert) == .alertFirstButtonReturn,
+              let name = LayoutPresetManager.normalizedName(textField.stringValue) else { return nil }
+        guard presetManager.presetExists(named: name, excluding: originalName) else { return (name, false) }
+        return confirmOverwrite(name: name) ? (name, true) : nil
     }
 
     private func makeLayoutNameField(for alert: NSAlert) -> NSTextField {
@@ -311,16 +319,22 @@ extension AppDelegate {
         return textField
     }
 
-    /// 指定された名前のプリセットが（`excludedName` 以外に）既に存在する場合、上書き確認ダイアログを表示する。
-    /// - Returns: 上書きOK（または存在しない）の場合は true、キャンセルの場合は false
-    private func confirmOverwriteIfNeeded(name: String, excluding excludedName: String? = nil) -> Bool {
-        guard LayoutPresetManager.shared.presetExists(named: name, excluding: excludedName) else { return true }
+    private func confirmOverwrite(name: String) -> Bool {
+        guard let target = presetManager.loadPreset(named: name) else {
+            showLayoutError()
+            return false
+        }
         let overwriteAlert = AlertFactory.confirmation(
             messageText: L("layout.overwrite_title"),
             informativeText: String(format: L("layout.overwrite_message"), name),
             okTitle: L("layout.overwrite_button")
         )
-        return overwriteAlert.runModal() == .alertFirstButtonReturn
+        guard presentAlert(overwriteAlert) == .alertFirstButtonReturn else { return false }
+        guard presetManager.loadPreset(named: name) == target else {
+            showLayoutError()
+            return false
+        }
+        return true
     }
 
 }

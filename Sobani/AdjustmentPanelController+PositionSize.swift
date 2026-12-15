@@ -151,7 +151,7 @@ extension AdjustmentPanelController {
     // MARK: Position/Size Field Handlers
 
     private func handlePositionFieldChanged(_ sender: NSTextField, isXField: Bool) {
-        guard let screen = currentScreen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(currentScreen) else { return }
         guard let value = FormatUtils.parseFiniteNumber(sender.stringValue) else {
             updatePositionFields()
             return
@@ -204,11 +204,6 @@ extension AdjustmentPanelController {
 
     // MARK: Public Update Methods
 
-    func updatePosition(_ position: CGPoint) {
-        currentPosition = position
-        updatePositionFields()
-    }
-
     /// サイズと縦横比を更新する。クロップや画像変更で縦横比が変わるため、W/H 入力の換算にも反映する。
     func updateSize(_ size: CGSize, aspectRatio: CGFloat) {
         currentSize = size
@@ -220,20 +215,24 @@ extension AdjustmentPanelController {
     ///
     /// ドラッグ中は移動のたびに呼ばれるため、ポップアップの作り直しは
     /// ディスプレイが変わったとき（または接続数が変わったとき）だけ行う。
-    func updateMonitor(_ window: NSWindow) {
-        let screen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
+    func updatePosition(of imageWindow: ImageWindow) {
+        let position = imageWindow.imageFrameInScreen.origin
+        let screen = NSScreen.orMain(NSScreen.screen(containing: imageWindow.window.frame))
         if screen != currentScreen || monitorPopup?.numberOfItems != NSScreen.screens.count {
             currentScreen = screen
             populateMonitorPopup()
             updateResolutionLabel()
+        } else if currentPosition == position {
+            return
         }
+        currentPosition = position
         updatePositionFields()
     }
 
     // MARK: Field Update Helpers
 
     func updatePositionFields() {
-        guard let screen = currentScreen ?? NSScreen.main else { return }
+        guard let screen = NSScreen.orMain(currentScreen) else { return }
         let relative = Self.globalToMonitorRelative(
             currentPosition, screenOrigin: screen.frame.origin)
         xField?.stringValue = FormatUtils.integerString(relative.x)

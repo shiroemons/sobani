@@ -5,27 +5,26 @@ import Cocoa
 extension CropEditorPanelController {
 
     func handleStraightenAngleChanged(_ angle: CGFloat) {
-        canvasView?.flushPendingScroll()
+        guard let toolbarView, let canvasView else { return }
+        canvasView.flushPendingScroll()
         let clamped = CropGeometry.clampStraightenAngle(angle)
-        let currentMode = toolbarView?.currentStraightenMode ?? .straighten
-        var updated: CropRect
-        switch currentMode {
+        let updated = switch toolbarView.currentStraightenMode {
         case .straighten:
-            updated = currentCropRect.with(straightenAngle: clamped)
+            currentCropRect.with(straightenAngle: clamped)
         case .verticalPerspective:
-            updated = currentCropRect.with(verticalPerspective: clamped)
+            currentCropRect.with(verticalPerspective: clamped)
         case .horizontalPerspective:
-            updated = currentCropRect.with(horizontalPerspective: clamped)
+            currentCropRect.with(horizontalPerspective: clamped)
         }
         currentCropRect = updated
         // 幾何座標やズームを壊さず角度のみ同期する（自由パン位置を維持しつつ二重ズームを防ぐ）
-        canvasView?.updateCorrectionAngles(
+        canvasView.updateCorrectionAngles(
             straighten: updated.straightenAngle,
             verticalPerspective: updated.verticalPerspective,
             horizontalPerspective: updated.horizontalPerspective
         )
         // スライダー操作中は毎フレーム再描画されるため、キャンバスの描画品質を下げる（終了時に高品質で描き直す）
-        canvasView?.isExternallyAdjusting = toolbarView?.isStraightenSliderInteracting ?? false
+        canvasView.isExternallyAdjusting = toolbarView.isStraightenSliderInteracting
         updateRevertButtonVisibility()
     }
 
@@ -84,12 +83,8 @@ extension CropEditorPanelController {
               let ratio = preset.ratio(forImageSize: imageSize) else {
             return rect
         }
-        let constrained = CropGeometry.constrainCropRect(
+        return CropGeometry.constrainCropRect(
             rect, toAspectRatio: ratio, within: imageSize
-        )
-        return rect.with(
-            x: constrained.x, y: constrained.y,
-            width: constrained.width, height: constrained.height
         )
     }
 }

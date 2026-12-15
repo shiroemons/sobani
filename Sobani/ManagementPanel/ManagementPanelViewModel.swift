@@ -4,16 +4,39 @@ import Observation
 @MainActor @Observable
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
+    // ウィンドウの破棄中も、パネルの設定先と通知元は作成時のセッションに固定する。
+    let preferences: AppPreferences
+    let loginManager: LaunchAtLoginManager
+    let hotkeyManager: CarbonHotkeyManager
+    let updater: SparkleManager
+    var currentLocale: Locale {
+        let language = preferences.language
+        return language == .system ? .autoupdatingCurrent : Locale(identifier: language.rawValue)
+    }
+
+    let presetManager: LayoutPresetManager
+    let positionLogger: PositionLogger
+    let imageManager: ImageManager
+    @ObservationIgnored lazy var backgroundRemovalManager = BackgroundRemovalManager.shared
+    let presetBrowser: LayoutPresetBrowser
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
+    @ObservationIgnored var presentFileDialog: @MainActor (NSSavePanel, NSWindow) async -> [URL] = { dialog, window in
+        guard await dialog.beginSheetModal(for: window) == .OK else { return [] }
+        if let open = dialog as? NSOpenPanel { return open.urls }
+        guard let destination = dialog.url else { return [] }
+        return [destination]
+    }
+    @ObservationIgnored private var activeFileDialog: NSSavePanel?
     var selectedTab: ManagementTab? = .images
+    var activeTab: ManagementTab { selectedTab ?? .images }
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
     private(set) var windows: [WindowInfo] = []
+    private(set) var globalGhostAlpha = AppConstants.ghostModeAlphaDefault
     private(set) var registeredImageNames: [String] = []
     private(set) var windowCountByImageName: [String: Int] = [:]
     var windowStates: [WindowState] { windows.map { $0.toWindowState() } }
-    private(set) var windowImages: [String: NSImage] = [:]
     var visibleWindowCount: Int { windows.lazy.filter { !$0.isHidden }.count }
     private(set) var languageRefreshId = UUID()
     @ObservationIgnored private var stateObserver: NSObjectProtocol?
@@ -22,11 +45,8 @@ final class ManagementPanelViewModel {
     @ObservationIgnored private var languageObserver: NSObjectProtocol?
     @ObservationIgnored private var geometryObservers: [NSObjectProtocol] = []
     /// 管理パネルが表示中か。非表示中は通知による再構築を省き、表示時にまとめて反映する。
-    @ObservationIgnored private var isPanelVisible = false
-    @ObservationIgnored private var isRefreshScheduled = false
-    /// 状態変更・移動・リサイズ通知による再構築の間引き間隔。
-    /// ドラッグ・スクロールでのリサイズ・スライダーなど、イベントごとに全ウィンドウを再構築するのを防ぐ
-    private static let refreshCoalescingInterval: Duration = .milliseconds(100)
+    private(set) var isPanelVisible = false
+    @ObservationIgnored private let refreshDebouncer = Debouncer(delay: 0.1)
 
     enum ManagementTab: String, CaseIterable, Identifiable {
         case images
@@ -62,12 +82,21 @@ final class ManagementPanelViewModel {
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
-    init(appDelegate: AppDelegate) {
+    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager? = nil) {
         self.appDelegate = appDelegate
+        self.preferences = appDelegate.preferences
+        self.loginManager = appDelegate.loginManager
+        self.hotkeyManager = appDelegate.hotkeyManager
+        self.updater = appDelegate.updater
+        self.presetManager = presetManager ?? appDelegate.presetManager
+        self.positionLogger = appDelegate.positionLogger
+        self.imageManager = imageManager ?? appDelegate.imageManager
+        self.presetBrowser = LayoutPresetBrowser(images: self.imageManager)
         setupNotificationObservers()
     }
 
     isolated deinit {
+        refreshDebouncer.cancel()
         let center = NotificationCenter.default
         let observers = [stateObserver, listObserver, imageListObserver, languageObserver].compactMap { $0 }
         for observer in observers + geometryObservers {
@@ -80,29 +109,35 @@ final class ManagementPanelViewModel {
     /// 管理パネルの表示状態を伝える。表示に切り替わったら、非表示中に省いた更新をまとめて反映する。
     func setPanelVisible(_ visible: Bool) {
         isPanelVisible = visible
-        guard visible else { return }
-        refreshRegisteredImageNames()
+        if visible {
+            refreshRegisteredImageNames()
+            if selectedTab == .layouts { presetBrowser.reload(presetManager.loadPresets()) }
+        } else {
+            activeFileDialog?.cancel(nil)
+            activeFileDialog = nil
+            presetBrowser.releasePreviews()
+        }
+        refreshDebouncer.cancel()
         rebuildWindows()
     }
 
     // MARK: - Window List
 
     private func rebuildWindows() {
-        guard let appDelegate else {
+        guard isPanelVisible, let appDelegate else {
+            // 非表示の間に閉じた窓や変更前の画像を、パネルが保持し続けないようにする。
             windows = []
-            windowImages = [:]
             windowCountByImageName = [:]
             return
         }
+        let savedAlpha = preferences.ghostAlpha
+        if globalGhostAlpha != savedAlpha { globalGhostAlpha = savedAlpha }
         let newWindows = appDelegate.zOrderedWindows.map { imageWindow in
             // 位置・サイズは画像（imageView）基準。WindowState・プリセット・位置エディタと同じ座標系にそろえる
             let imageFrame = imageWindow.imageFrameInScreen
-            let screenName = (imageWindow.window.screen
-                ?? NSScreen.screen(containing: imageWindow.window.frame))?.localizedName
-                ?? L("image.unknown")
             let dims = FormatUtils.formatDimensions(
                 width: imageFrame.width, height: imageFrame.height)
-            let subtitle = "\(dims) · \(screenName)"
+            let subtitle = "\(dims) · \(imageWindow.localizedScreenName)"
             return WindowInfo(
                 windowId: imageWindow.windowId,
                 displayName: imageWindow.localizedDisplayName,
@@ -114,8 +149,8 @@ final class ManagementPanelViewModel {
                 originalImage: imageWindow.imageView.originalImage,
                 cropRect: imageWindow.imageView.cropRect,
                 customGhostAlpha: imageWindow.customGhostAlpha,
-                effectiveGhostAlpha: imageWindow.effectiveGhostAlpha,
-                isRemoveBackgroundEnabled: imageWindow.isRemoveBackgroundAvailable,
+                effectiveGhostAlpha: imageWindow.customGhostAlpha ?? savedAlpha,
+                isEditingCrop: imageWindow.isEditingCrop,
                 isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,
                 originY: imageFrame.minY,
@@ -126,34 +161,29 @@ final class ManagementPanelViewModel {
                 rotationAngle: imageWindow.imageView.rotationAngle
             )
         }
-        if newWindows != windows {
+        if !newWindows.elementsEqual(windows, by: { $0.matchesForDisplay($1) }) {
             windows = newWindows
-            // WindowInfo の == は画像の同一性も比較するため、画像の差し替え（背景除去など）もここで検出できる
-            rebuildImageCaches()
+            updateImageCounts()
         }
-        let validIds = Set(newWindows.map(\.windowId))
-        let prunedSelection = selectedWindowIds.intersection(validIds)
+        guard !selectedWindowIds.isEmpty else { return }
+        let prunedSelection = selectedWindowIds.intersection(newWindows.lazy.map(\.windowId))
         if prunedSelection != selectedWindowIds {
             selectedWindowIds = prunedSelection
         }
     }
 
-    private func rebuildImageCaches() {
-        let counts = Dictionary(grouping: windows, by: \.imageName).mapValues(\.count)
+    private func updateImageCounts() {
+        var counts: [String: Int] = [:]
+        for window in windows {
+            counts[window.imageName, default: 0] += 1
+        }
         if counts != windowCountByImageName {
             windowCountByImageName = counts
         }
-        var imageDict: [String: NSImage] = [:]
-        for window in windows where imageDict[window.imageName] == nil {
-            imageDict[window.imageName] = window.originalImage ?? window.thumbnail
-        }
-        if imageDict != windowImages {
-            windowImages = imageDict
-        }
     }
 
-    private func refreshRegisteredImageNames() {
-        let newNames = ImageManager.shared.registeredImageNames()
+    func refreshRegisteredImageNames() {
+        let newNames = imageManager.registeredImageNames()
         if newNames != registeredImageNames {
             registeredImageNames = newNames
         }
@@ -162,21 +192,27 @@ final class ManagementPanelViewModel {
         }
     }
 
-    // MARK: - Window Operations
+}
+
+// MARK: - Window Operations
+
+extension ManagementPanelViewModel {
     // パネルからの操作は、状態変更通知の間引きを待たずにすぐ再構築する（triggerRefresh）。
     // 一括操作で届く通知は間引かれるため、ウィンドウごとに再構築されることはない。
 
-    func toggleHidden(windowId: Int) {
+    func updateWindow(_ windowId: Int, change: (ImageWindow) -> Void) {
         guard let imageWindow = findImageWindow(by: windowId) else { return }
-        // 表示切り替えは AppDelegate に集約する（表示時に Z-order を再適用するため）
-        appDelegate?.setWindowsHidden(!imageWindow.isHidden, windows: [imageWindow])
+        change(imageWindow)
         triggerRefresh()
     }
 
+    func toggleHidden(windowId: Int) {
+        // 表示切り替えは AppDelegate に集約する（表示時に Z-order を再適用するため）
+        updateWindow(windowId) { appDelegate?.setWindowsHidden(!$0.isHidden, windows: [$0]) }
+    }
+
     func toggleGhostMode(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setGhostMode(!imageWindow.isGhostMode)
-        triggerRefresh()
+        updateWindow(windowId) { $0.toggleGhostMode() }
     }
 
     // MARK: - Bulk Operations
@@ -204,31 +240,37 @@ final class ManagementPanelViewModel {
     // MARK: - Detail View Operations
 
     func changeOpacity(windowId: Int, opacity: CGFloat) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.applyOpacity(opacity)
-        triggerRefresh()
+        updateWindow(windowId) { $0.applyOpacity(opacity) }
     }
 
     func changeBulkOpacity(opacity: CGFloat) {
-        targetWindows.forEach { $0.applyOpacity(opacity) }
-        triggerRefresh()
-    }
-
-    /// ゴーストモードの共通の不透明度を変更して各ウィンドウの見た目に反映し、パネルの表示も更新する。
-    ///
-    /// 見た目の再適用は状態変更通知を伴わないため、ここで再構築する。
-    func applyGlobalGhostAlpha(_ alpha: CGFloat) {
-        appDelegate?.applyGlobalGhostAlpha(alpha)
+        guard let appDelegate else { return }
+        let selection = selectedWindowIds
+        for window in appDelegate.zOrderedWindows where selection.isEmpty || selection.contains(window.windowId) {
+            window.applyOpacity(opacity)
+        }
         triggerRefresh()
     }
 
     /// 位置とサイズを画像（imageView）基準の値で変更する。
     func changePositionAndSize(
-        windowId: Int, origin: CGPoint, size: CGSize, preferWidth: Bool = false
-    ) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: size, preferWidth: preferWidth)
+        windowId: Int, from original: PositionEditorInput.Fields, to edited: PositionEditorInput.Fields
+    ) -> PositionEditorInput.Fields? {
+        guard isShowingDetails(for: windowId), original != edited,
+              var frame = PositionEditorInput.parseFrame(edited),
+              let window = findImageWindow(by: windowId) else { return nil }
+
+        // 未編集の項目は、丸めた表示値や一覧の更新前の座標ではなく、適用時点の実寸を使う。
+        let live = window.imageFrameInScreen
+        if original.x == edited.x { frame.origin.x = live.origin.x }
+        if original.y == edited.y { frame.origin.y = live.origin.y }
+        let widthEdited = original.width != edited.width
+        let heightEdited = original.height != edited.height
+        if !widthEdited, !heightEdited { frame.size = live.size }
+        window.setPositionAndSize(origin: frame.origin, size: frame.size, preferWidth: widthEdited && !heightEdited)
         triggerRefresh()
+        let result = window.imageFrameInScreen
+        return PositionEditorInput.fields(originX: result.minX, originY: result.minY, width: result.width, height: result.height)
     }
 
     /// ミニマップでのドラッグ中: 画像の原点だけ動かす（ミニマップの座標は windowStates と同じ画像基準）。
@@ -236,6 +278,7 @@ final class ManagementPanelViewModel {
     /// 状態変更の通知はドラッグ完了時に1回だけ送る。ドラッグ中のパネルの再構築は移動通知の間引きに任せる
     /// （ミニマップはドラッグ中のウィンドウを「開始位置 + ドラッグ量」で描くため、再構築されても二重に動かない）。
     func moveWindowDuringDrag(windowId: Int, origin: CGPoint) {
+        guard isShowingWindows else { return }
         findImageWindow(by: windowId)?.setImageOrigin(origin)
     }
 
@@ -243,25 +286,41 @@ final class ManagementPanelViewModel {
     ///
     /// 通知しないと、起動時・スリープ復帰時の画面復元がドラッグ前の位置へ戻してしまう。
     func finishWindowDrag(windowId: Int, origin: CGPoint) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setPositionAndSize(origin: origin, size: imageWindow.imageView.frame.size)
-        triggerRefresh()
+        updateWindow(windowId) { window in
+            // タブ切り替え時は移動済みの位置を確定し、遅れて届く座標では動かさない。
+            if isShowingWindows, window.imageFrameInScreen.origin != origin {
+                window.setPositionAndSize(origin: origin, size: window.imageView.frame.size)
+            } else {
+                window.notifyStateDidChange(.position)
+            }
+        }
+    }
+
+    func findImageWindow(by windowId: Int) -> ImageWindow? {
+        appDelegate?.imageWindow(forWindowId: windowId)
     }
 
     // MARK: - Dialogs
 
     /// 選択・保存ダイアログを管理パネルの上に表示する。
     ///
-    /// 管理パネルは `.floating` より高いレベルにあるため、通常のモーダル表示では
-    /// ダイアログがパネルの裏に隠れる。パネルが表示中ならシートとして表示する。
-    func runDialog(_ dialog: NSSavePanel) async -> NSApplication.ModalResponse {
-        if let window = presentingWindow, window.isVisible {
-            return await dialog.beginSheetModal(for: window)
-        }
-        return dialog.runModal()
+    /// 非同期の表示開始までにパネルが閉じたり、別のシートが開いたりした場合は取り消す。
+    func runDialog(_ dialog: NSSavePanel) async -> [URL] {
+        guard isPanelVisible, activeFileDialog == nil, let window = presentingWindow,
+              window.isVisible, window.attachedSheet == nil else { return [] }
+        activeFileDialog = dialog
+        let urls = await presentFileDialog(dialog, window)
+        // 取り消しの完了前にパネルを開き直しても、前回の選択を反映しない。
+        guard activeFileDialog === dialog else { return [] }
+        activeFileDialog = nil
+        return presentingWindow === window ? urls : []
     }
 
-    // MARK: - Private Helpers
+}
+
+// MARK: - Window Synchronization
+
+extension ManagementPanelViewModel {
 
     private func setupNotificationObservers() {
         let center = NotificationCenter.default
@@ -269,12 +328,8 @@ final class ManagementPanelViewModel {
             forName: AppConstants.imageWindowStateDidChange,
             object: nil,
             queue: .main
-        ) { @Sendable [weak self] note in
-            let rawTrigger = note.userInfo?[AppConstants.notificationTriggerKey] as? String
-            let imageWindow = note.object as? ImageWindow
-            MainActor.assumeIsolated {
-                self?.handleWindowStateChange(rawTrigger: rawTrigger, imageName: imageWindow?.displayName)
-            }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleRefresh() }
         }
         listObserver = center.addObserver(
             forName: AppConstants.imageWindowListDidChange,
@@ -282,16 +337,15 @@ final class ManagementPanelViewModel {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.requestRefresh()
+                self?.triggerRefresh()
             }
         }
         imageListObserver = center.addObserver(
             forName: AppConstants.registeredImagesDidChange,
-            object: nil,
+            object: imageManager,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                CroppedImageHelper.invalidateCache()
                 guard let self, self.isPanelVisible else { return }
                 self.refreshRegisteredImageNames()
             }
@@ -300,10 +354,14 @@ final class ManagementPanelViewModel {
             forName: .languageDidChange,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            let sender = note.object as? LanguageManager
             MainActor.assumeIsolated {
-                self?.languageRefreshId = UUID()
-                self?.requestRefresh()
+                guard let self else { return }
+                if let sender, sender !== self.preferences.languageManager { return }
+                self.presentingWindow?.title = L("management.title")
+                self.languageRefreshId = UUID()
+                self.triggerRefresh()
             }
         }
         // 画面復元などのプログラムによる移動・リサイズは状態変更通知を伴わないため、NSWindow の通知も監視する
@@ -321,30 +379,9 @@ final class ManagementPanelViewModel {
         }
     }
 
-    private func handleWindowStateChange(rawTrigger: String?, imageName: String?) {
-        let trigger = rawTrigger.flatMap(AppConstants.SnapshotTrigger.init(rawValue:))
-        if trigger == .image {
-            // クロップ済みプレビューのキャッシュは画像名がキー。同じ名前で中身が変わる（カスタムのデフォルト画像の
-            // 差し替えなど）と古くなるため、その画像名のエントリだけを無効にする
-            if let imageName {
-                CroppedImageHelper.invalidateCache(forImageNamed: imageName)
-            } else {
-                CroppedImageHelper.invalidateCache()
-            }
-        }
-        // スクロールでのリサイズ・回転ダイヤル・不透明度スライダーなどはイベントごとに届くため間引く
-        scheduleRefresh()
-    }
-
-    /// 通知を契機とした再構築。パネル非表示中は省く（表示時に再構築する）。
-    private func requestRefresh() {
-        guard isPanelVisible else { return }
-        triggerRefresh()
-    }
-
     private func scheduleGeometryRefresh(for window: NSWindow) {
         // 移動・リサイズ通知はすべてのウィンドウから届くため、安価な判定を先に済ませる
-        guard isPanelVisible, !isRefreshScheduled,
+        guard isPanelVisible, !refreshDebouncer.isPending,
               appDelegate?.zOrderedWindows.contains(where: { $0.window === window }) == true else { return }
         scheduleRefresh()
     }
@@ -353,34 +390,16 @@ final class ManagementPanelViewModel {
     ///
     /// 予約中に届いた通知は無視するが、予約した再構築は実行時点の状態を読むため最終状態は必ず反映される。
     private func scheduleRefresh() {
-        guard isPanelVisible, !isRefreshScheduled else { return }
-        isRefreshScheduled = true
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.refreshCoalescingInterval)
-            self?.isRefreshScheduled = false
-            self?.requestRefresh()
-        }
+        guard isPanelVisible, !refreshDebouncer.isPending else { return }
+        refreshDebouncer.schedule { [weak self] in self?.triggerRefresh() }
     }
 
     /// 現在の `zOrderedWindows` からウィンドウ一覧を再構築する。
     /// 画像キャッシュは一覧に変化があったときだけ再構築される（`rebuildWindows` 参照）。
     func triggerRefresh() {
+        guard isPanelVisible else { return }
+        // 今回の再構築前に受け取った通知はすべて反映される。以降の通知は改めて予約できる。
+        refreshDebouncer.cancel()
         rebuildWindows()
     }
-
-    func findImageWindow(by windowId: Int) -> ImageWindow? {
-        appDelegate?.zOrderedWindows.first { $0.windowId == windowId }
-    }
-
-    /// Returns the target windows for bulk operations.
-    /// If windows are selected, returns only the selected ones.
-    /// If no windows are selected, returns all windows.
-    private var targetWindows: [ImageWindow] {
-        guard let appDelegate else { return [] }
-        if selectedWindowIds.isEmpty {
-            return appDelegate.zOrderedWindows
-        }
-        return appDelegate.zOrderedWindows.filter { selectedWindowIds.contains($0.windowId) }
-    }
-
 }

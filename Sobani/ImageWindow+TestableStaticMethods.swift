@@ -34,36 +34,13 @@ extension ImageWindow {
 
     /// 画像サイズからウィンドウサイズを計算（高さを maxHeight に揃え、極端な横長は幅も上限内に収める）
     nonisolated static func calculateWindowSize(imageSize: NSSize, maxHeight: CGFloat) -> NSSize {
-        guard imageSize.width > 0, imageSize.height > 0,
-              imageSize.width.isFinite, imageSize.height.isFinite,
-              maxHeight > 0, maxHeight.isFinite else {
-            let fallback = maxHeight > 0 && maxHeight.isFinite ? maxHeight : AppConstants.defaultWindowHeight
-            return NSSize(width: fallback, height: fallback)
-        }
-        let scale = maxHeight / imageSize.height
-        let width = imageSize.width * scale
-        if width > AppConstants.maxImageHeight {
-            let clampedScale = AppConstants.maxImageHeight / imageSize.width
-            return NSSize(
-                width: AppConstants.maxImageHeight,
-                height: max(1, imageSize.height * clampedScale)
-            )
-        }
-        return NSSize(width: width, height: maxHeight)
+        let height = maxHeight > 0 && maxHeight.isFinite ? maxHeight : AppConstants.defaultWindowHeight
+        return clampedImageSize(height: height, aspectRatio: GeometryUtils.aspectRatio(of: imageSize) ?? 1, minHeight: 1)
     }
 
-    /// baseHeightに基づいてアスペクト比を維持した画像寸法を計算
-    nonisolated static func calculateImageDimensions(
-        baseHeight: CGFloat, imageSize: NSSize
-    ) -> (width: CGFloat, aspectRatio: CGFloat) {
-        guard baseHeight > 0, baseHeight.isFinite,
-              imageSize.width > 0, imageSize.height > 0,
-              imageSize.width.isFinite, imageSize.height.isFinite else {
-            let fallbackHeight = baseHeight > 0 && baseHeight.isFinite ? baseHeight : AppConstants.defaultWindowHeight
-            return (width: fallbackHeight, aspectRatio: 1)
-        }
-        let baseWidth = imageSize.width * (baseHeight / imageSize.height)
-        return (width: baseWidth, aspectRatio: baseWidth / baseHeight)
+    /// 幅指定と高さ指定で同じ表示上限を使う。
+    nonisolated static func clampedImageSize(dimension: CGFloat, isWidth: Bool, aspectRatio: CGFloat) -> CGSize {
+        clampedImageSize(height: isWidth ? dimension / aspectRatio : dimension, aspectRatio: aspectRatio)
     }
 
     /// 高さを min/max にクランプし、縦横比を保った画像サイズを返す（幅も上限・最小値を超えないよう補正）。

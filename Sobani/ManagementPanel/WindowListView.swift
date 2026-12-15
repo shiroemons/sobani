@@ -2,10 +2,13 @@ import SwiftUI
 
 struct WindowListView: View {
     @Bindable var viewModel: ManagementPanelViewModel
-    @State private var showingImagePicker = false
-    @State private var hoveredImageName: String?
-    /// 確認待ちの削除対象。すべてのウィンドウを削除する（＝アプリが終了する）場合だけ確認する
-    @State private var pendingDeletion: Set<Int>?
+    @State private var showingImagePicker: Bool
+    @State private var pendingDeletion: ManagementPanelViewModel.WindowDeletion?
+
+    init(viewModel: ManagementPanelViewModel) {
+        self.viewModel = viewModel
+        _showingImagePicker = State(initialValue: false)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,41 +24,28 @@ struct WindowListView: View {
             statusBar
         }
         .confirmationDialog(
-            deletionConfirmTitle,
+            pendingDeletion?.title ?? "",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
             ),
             titleVisibility: .visible,
             presenting: pendingDeletion
-        ) { windowIds in
+        ) { deletion in
             Button(L("management.context.close"), role: .destructive) {
-                viewModel.deleteWindows(windowIds: windowIds)
+                viewModel.deleteWindows(windowIds: deletion.windowIds)
             }
-            Button(L("management.cancel"), role: .cancel) {}
+            Button(L("management.cancel"), role: .cancel) { pendingDeletion = nil }
         } message: { _ in
             Text(L("quit.confirm_message"))
         }
-    }
-
-    // MARK: - Deletion
-
-    private func requestDelete(_ windowIds: Set<Int>) {
-        guard !windowIds.isEmpty else { return }
-        if viewModel.deletionRemovesAllWindows(windowIds) {
-            pendingDeletion = windowIds
-        } else {
-            viewModel.deleteWindows(windowIds: windowIds)
+        .onChange(of: viewModel.isPanelVisible) { _, visible in
+            // 管理パネルは再利用されるため、閉じた時点の選択や確認を次回に持ち越さない。
+            if !visible {
+                showingImagePicker = false
+                pendingDeletion = nil
+            }
         }
-    }
-
-    private var deletionConfirmTitle: String {
-        guard let windowIds = pendingDeletion else { return "" }
-        if windowIds.count == 1,
-           let window = viewModel.windows.first(where: { windowIds.contains($0.windowId) }) {
-            return String(format: L("management.delete_confirm_single"), window.displayName)
-        }
-        return String(format: L("management.delete_confirm_multi"), windowIds.count)
     }
 
     // MARK: - Toolbar
@@ -68,29 +58,13 @@ struct WindowListView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                ToolbarIconButton(
-                    systemImage: AppConstants.visibleWindowSymbol, help: L("management.show_all")
-                ) {
-                    viewModel.showAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.visibleWindowSymbol, help: L("management.show_all"), action: viewModel.showAllWindows)
 
-                ToolbarIconButton(
-                    systemImage: AppConstants.hiddenWindowSymbol, help: L("management.hide_all")
-                ) {
-                    viewModel.hideAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.hiddenWindowSymbol, help: L("management.hide_all"), action: viewModel.hideAllWindows)
 
-                ToolbarIconButton(
-                    systemImage: AppConstants.ghostModeSymbol, help: L("management.ghost_all")
-                ) {
-                    viewModel.ghostAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.ghostModeSymbol, help: L("management.ghost_all"), action: viewModel.ghostAllWindows)
 
-                ToolbarIconButton(
-                    systemImage: AppConstants.normalModeSymbol, help: L("management.unghost_all")
-                ) {
-                    viewModel.unghostAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.normalModeSymbol, help: L("management.unghost_all"), action: viewModel.unghostAllWindows)
             }
 
             Spacer()
@@ -99,90 +73,8 @@ struct WindowListView: View {
                 showingImagePicker.toggle()
             }
             .popover(isPresented: $showingImagePicker, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Button {
-                        showingImagePicker = false
-                        viewModel.addImageFromFile()
-                    } label: {
-                        Label(L("management.add_new_image"), systemImage: "doc.badge.plus")
-                    }
-                    .buttonStyle(.plain)
-                    .padding(8)
-
-                    Divider()
-
-                    Text(L("management.registered_images"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
-
-                    if viewModel.registeredImageNames.isEmpty {
-                        Text(L("management.no_registered_images"))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding()
-                    } else {
-                        HStack(spacing: 0) {
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(viewModel.registeredImageNames, id: \.self) { name in
-                                        Text(name)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 4)
-                                            .background(hoveredImageName == name
-                                                ? Color.accentColor.opacity(0.15)
-                                                : Color.clear)
-                                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                                            .contentShape(Rectangle())
-                                            .onHover { isHovered in
-                                                if isHovered {
-                                                    hoveredImageName = name
-                                                } else if hoveredImageName == name {
-                                                    hoveredImageName = nil
-                                                }
-                                            }
-                                            .onTapGesture {
-                                                showingImagePicker = false
-                                                viewModel.addFromRegisteredImage(name: name)
-                                            }
-                                    }
-                                }
-                                .padding(4)
-                            }
-                            .frame(width: AppConstants.managementImagePickerListWidth)
-
-                            Divider()
-
-                            VStack {
-                                if let name = hoveredImageName,
-                                   let image = viewModel.registeredImagePreview(name: name) {
-                                    Image(nsImage: image)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(maxWidth: 150, maxHeight: 150)
-                                } else {
-                                    Image(systemName: "photo")
-                                        .font(.system(size: 36))
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                            .frame(width: AppConstants.managementImagePickerPreviewWidth)
-                            .frame(maxHeight: .infinity)
-                        }
-                    }
-                }
-                .frame(
-                    width: AppConstants.managementImagePickerPopoverWidth,
-                    height: AppConstants.managementImagePickerPopoverHeight
-                )
-                .onDisappear { hoveredImageName = nil }
+                RegisteredImagePicker(viewModel: viewModel, isPresented: $showingImagePicker)
             }
-
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -192,22 +84,21 @@ struct WindowListView: View {
 
     @ViewBuilder
     private var windowList: some View {
+        let rows = viewModel.windows
         List(selection: $viewModel.selectedWindowIds) {
-            ForEach(viewModel.windows, id: \.windowId) { windowInfo in
+            ForEach(rows) { windowInfo in
                 WindowListRow(
                     windowInfo: windowInfo,
                     viewModel: viewModel,
-                    onRequestDelete: { requestDelete([windowInfo.windowId]) }
+                    onRequestDelete: { pendingDeletion = viewModel.requestDeletion(of: [windowInfo.windowId]) }
                 )
                 .opacity(windowInfo.isHidden ? 0.5 : 1.0)
                 .tag(windowInfo.windowId)
             }
-            .onMove { source, destination in
-                viewModel.moveWindows(from: source, to: destination)
-            }
+            .onMove(perform: viewModel.moveHandler(for: rows))
         }
         .onDeleteCommand {
-            requestDelete(viewModel.selectedWindowIds)
+            pendingDeletion = viewModel.requestDeletion(of: viewModel.selectedWindowIds)
         }
     }
 
@@ -240,12 +131,161 @@ struct WindowListView: View {
     }
 }
 
+// MARK: - Registered Image Picker
+
+struct RegisteredImagePreviewState {
+    private(set) var name: String?
+    private(set) var preview: NSImage?
+
+    mutating func update(_ image: String, isVisible: Bool, load: (String) -> NSImage?) {
+        if isVisible {
+            guard name != image else { return }
+            name = image
+            preview = load(image)
+        } else if name == image {
+            clear()
+        }
+    }
+
+    mutating func refresh(changedNames: Set<String>, load: (String) -> NSImage?) {
+        guard let name, changedNames.contains(name) else { return }
+        preview = load(name)
+    }
+
+    mutating func clear() {
+        name = nil
+        preview = nil
+    }
+}
+
+struct RegisteredImagePicker: View {
+    let viewModel: ManagementPanelViewModel
+    @Binding var isPresented: Bool
+    @State private var hover: RegisteredImagePreviewState
+
+    init(viewModel: ManagementPanelViewModel, isPresented: Binding<Bool>) {
+        self.viewModel = viewModel
+        _isPresented = isPresented
+        _hover = State(initialValue: RegisteredImagePreviewState())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                isPresented = false
+                viewModel.addImageFromFile()
+            } label: {
+                Label(L("management.add_new_image"), systemImage: "doc.badge.plus")
+            }
+            .buttonStyle(.plain)
+            .padding(8)
+            Divider()
+            Text(L("management.registered_images"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+            if viewModel.registeredImageNames.isEmpty {
+                Text(L("management.no_registered_images"))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+            } else {
+                HStack(spacing: 0) {
+                    imageList
+                    Divider()
+                    ImagePickerPreview(hover: hover)
+                        .frame(width: AppConstants.managementImagePickerPreviewWidth)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+        }
+        .frame(
+            width: AppConstants.managementImagePickerPopoverWidth,
+            height: AppConstants.managementImagePickerPopoverHeight
+        )
+        // パネル非表示による閉じ方も親の WindowListView が制御するため、破棄はここに集約する。
+        .onDisappear { hover.clear() }
+        .onReceive(viewModel.imageManager.changedImageNames) { names in
+            hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
+        }
+    }
+
+    private var imageList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(viewModel.registeredImageNames, id: \.self) { name in
+                    Button {
+                        isPresented = false
+                        viewModel.addFromRegisteredImage(name: name)
+                    } label: {
+                        Text(name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(hover.name == name ? Color.accentColor.opacity(0.15) : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onRowHover { hover.update(name, isVisible: $0, load: viewModel.registeredImagePreview) }
+                }
+            }
+            .padding(4)
+        }
+        .frame(width: AppConstants.managementImagePickerListWidth)
+    }
+}
+
+struct ImagePickerPreview: View {
+    let hover: RegisteredImagePreviewState
+
+    var body: some View {
+        if let image = hover.preview, let name = hover.name {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFit()
+                .accessibilityLabel(name)
+                .frame(maxWidth: 150, maxHeight: 150)
+        } else {
+            Image(systemName: "photo")
+                .font(.system(size: 36))
+                .accessibilityHidden(true)
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
 // MARK: - Window List Row
 
 struct WindowListRow: View {
     let windowInfo: ManagementPanelViewModel.WindowInfo
     let viewModel: ManagementPanelViewModel
     let onRequestDelete: () -> Void
+
+    func toggleVisibility() {
+        viewModel.toggleHidden(windowId: windowInfo.windowId)
+    }
+
+    func toggleGhostMode() {
+        viewModel.toggleGhostMode(windowId: windowInfo.windowId)
+    }
+
+    private var windowDescription: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(windowInfo.displayName)
+                .font(.body)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(windowInfo.subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
 
     var body: some View {
         // 現在の状態を示すアイコン（インラインボタン用）
@@ -275,25 +315,12 @@ struct WindowListRow: View {
             // Thumbnail
             RoundedThumbnail(image: windowInfo.thumbnail)
 
-            // Info
-            VStack(alignment: .leading, spacing: 2) {
-                Text(windowInfo.displayName)
-                    .font(.body)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Text(windowInfo.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+            windowDescription
 
             Spacer()
 
             // Visibility toggle
-            Button {
-                viewModel.toggleHidden(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleVisibility) {
                 Image(systemName: visibilityStateIcon)
                     .frame(width: 24, height: 24)
             }
@@ -302,9 +329,7 @@ struct WindowListRow: View {
             .accessibilityLabel(visibilityLabel)
 
             // Ghost toggle
-            Button {
-                viewModel.toggleGhostMode(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleGhostMode) {
                 Image(systemName: ghostStateIcon)
                     .frame(width: 24, height: 24)
             }
@@ -314,15 +339,11 @@ struct WindowListRow: View {
         }
         .padding(.vertical, 4)
         .contextMenu {
-            Button {
-                viewModel.toggleHidden(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleVisibility) {
                 Label(visibilityLabel, systemImage: visibilityActionIcon)
             }
 
-            Button {
-                viewModel.toggleGhostMode(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleGhostMode) {
                 Label(ghostLabel, systemImage: ghostActionIcon)
             }
 
@@ -331,27 +352,19 @@ struct WindowListRow: View {
             Button {
                 viewModel.duplicateWindow(windowId: windowInfo.windowId)
             } label: {
-                Label(
-                    L("management.context.duplicate"),
-                    systemImage: "doc.on.doc")
+                Label(L("management.context.duplicate"), systemImage: "doc.on.doc")
             }
 
             Button {
                 viewModel.centerWindow(windowId: windowInfo.windowId)
             } label: {
-                Label(
-                    L("management.context.center"),
-                    systemImage: "arrow.up.left.and.arrow.down.right")
+                Label(L("management.context.center"), systemImage: "arrow.up.left.and.arrow.down.right")
             }
 
             Divider()
 
-            Button {
-                onRequestDelete()
-            } label: {
-                Label(
-                    L("management.context.close"),
-                    systemImage: AppConstants.closeSymbol)
+            Button(action: onRequestDelete) {
+                Label(L("management.context.close"), systemImage: AppConstants.closeSymbol)
             }
         }
         .accessibilityElement(children: .combine)

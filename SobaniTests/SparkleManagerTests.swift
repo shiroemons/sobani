@@ -1,38 +1,67 @@
+import AppKit
 import Combine
 import Foundation
 import Sparkle
+import SwiftUI
 import Testing
 @testable import Sobani
 
-/// SparkleManagerのシングルトン一貫性・プロパティアクセスを検証するテスト
-@Suite @MainActor struct SparkleManagerTests {
+@MainActor
+final class RecordingUpdater: SPUUpdater {
+    static func make() -> RecordingUpdater {
+        RecordingUpdater(
+            hostBundle: .main,
+            applicationBundle: .main,
+            userDriver: SPUStandardUserDriver(hostBundle: .main, delegate: nil),
+            delegate: nil
+        )
+    }
 
+    var allowsChecking = false
+    var onStart: (() throws -> Void)?
+    var onCheck: (() -> Void)?
+
+    override var canCheckForUpdates: Bool { allowsChecking }
+
+    override func start() throws {
+        try onStart?()
+    }
+
+    override func checkForUpdates() {
+        onCheck?()
+    }
+}
+
+@MainActor
+private final class RecordingUpdateApplication: UpdateApplicationActivating {
+    private(set) var policies: [NSApplication.ActivationPolicy] = []
+    private(set) var activationCount = 0
+
+    func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
+        policies.append(policy)
+        return true
+    }
+
+    func activate() {
+        activationCount += 1
+    }
+}
+
+@Suite @MainActor struct SparkleManagerTests {
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
-        #expect(SparkleManager.shared === SparkleManager.shared)
+        let shared = SparkleManager.shared
+        #expect(shared === SparkleManager.shared)
+        #expect(shared !== SparkleManager())
     }
 
-    /// checkForUpdatesActionが有効なSelectorを返すことを検証
-    @Test func checkForUpdatesActionIsValidSelector() {
-        let action = SparkleManager.shared.checkForUpdatesAction
+    @Test func menuActionTargetsTheUpdaterAndCanBeDispatched() throws {
+        let manager = SparkleManager()
+        let target = try #require(manager.updaterTarget as? NSObject)
+        let action = manager.checkForUpdatesAction
+        #expect(target === manager)
         #expect(action == #selector(SparkleManager.checkForUpdates(_:)))
-    }
-
-    /// updaterTargetがSparkleManagerインスタンスであることを検証
-    @Test func updaterTargetIsExpectedType() {
-        let target = SparkleManager.shared.updaterTarget
-        #expect(target is SparkleManager)
-    }
-
-    /// isInstallingUpdateの初期値がfalseであることを検証
-    @Test func isInstallingUpdateDefaultsToFalse() {
-        #expect(SparkleManager.shared.isInstallingUpdate == false)
-    }
-
-    /// canCheckForUpdatesがBoolを返すことを検証
-    @Test func canCheckForUpdatesReturnsBool() {
-        // canCheckForUpdates はUpdater起動前なので具体値は環境依存だが、呼び出し可能であることを確認
-        _ = SparkleManager.shared.canCheckForUpdates
+        #expect(target.responds(to: action))
     }
 
     /// canCheckForUpdatesPublisher が購読時に現在値を流すことを検証
@@ -46,35 +75,126 @@ import Testing
         #expect(received == [manager.canCheckForUpdates])
     }
 
-    /// checkForUpdatesActionがresponds(to:)で確認可能であることを検証
-    @Test func checkForUpdatesActionIsResponded() {
-        let action = SparkleManager.shared.checkForUpdatesAction
-        #expect(SparkleManager.shared.responds(to: action))
-    }
-
     /// supportsGentleScheduledUpdateRemindersがfalseであることを検証
     @Test func supportsGentleScheduledUpdateReminders() {
         #expect(SparkleManager.shared.supportsGentleScheduledUpdateReminders == false)
     }
 
-    /// willInstallUpdateでisInstallingUpdateが同期的にtrueになることを検証
-    /// （非同期だと同じランループ内の終了要求が applicationShouldTerminate で拒否されうる）
-    @Test func willInstallUpdateSetsFlagSynchronously() {
-        let manager = SparkleManager()
-        let updater = SPUUpdater(
-            hostBundle: .main,
-            applicationBundle: .main,
-            userDriver: SPUStandardUserDriver(hostBundle: .main, delegate: nil),
-            delegate: nil
-        )
+    @Test(arguments: [true, false])
+    func startingResetsOnlySparkleOverridesBeforeStartingUpdater(fails: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Date(), forKey: "SULastCheckTime")
+        defaults.set(true, forKey: "SUAutomaticallyUpdate")
+        defaults.set(true, forKey: "SUEnableAutomaticChecks")
+        let updater = RecordingUpdater.make()
+        var starts = 0
+        updater.onStart = {
+            starts += 1
+            let settings = defaults.persistentDomain(forName: suite)
+            #expect(settings?["SULastCheckTime"] == nil)
+            #expect(settings?["SUAutomaticallyUpdate"] == nil)
+            #expect(settings?["SUEnableAutomaticChecks"] as? Bool == true)
+            if fails { throw CocoaError(.fileReadUnknown) }
+        }
+        let manager = SparkleManager(updater: updater, defaults: defaults, application: RecordingUpdateApplication())
+
+        manager.startUpdater()
+
+        #expect(starts == 1)
+        #expect(!manager.isInstallingUpdate)
+    }
+
+    @Test(arguments: [true, false])
+    func settingsButtonDispatchesOnlyAvailableChecks(available: Bool) async throws {
+        let updater = RecordingUpdater.make()
+        updater.allowsChecking = available
+        let application = RecordingUpdateApplication()
+        let manager = SparkleManager(updater: updater, application: application)
+        var checks = 0
+        updater.onCheck = { checks += 1 }
+        let host = ManagementPanelTestHost(UpdateCheckButton(manager: manager), size: CGSize(width: 260, height: 50))
+        defer { host.panel.close() }
+        await Task.yield()
+        host.view.layoutSubtreeIfNeeded()
+        try host.click(host.view)
+        await Task.yield()
+        #expect(checks == (available ? 1 : 0))
+        #expect(application.activationCount == checks)
+    }
+
+    @Test(arguments: [true, false])
+    func manualCheckActivatesAndResetsInstallationOnlyWhenAvailable(available: Bool) {
+        let updater = RecordingUpdater.make()
+        let application = RecordingUpdateApplication()
+        let manager = SparkleManager(updater: updater, application: application)
+        manager.updater(updater, willInstallUpdate: .empty())
+        updater.allowsChecking = available
+        var checks = 0
+        updater.onCheck = { [weak manager] in
+            checks += 1
+            #expect(manager?.isInstallingUpdate == false)
+            #expect(application.policies == [.regular])
+            #expect(application.activationCount == 1)
+        }
+
+        manager.checkForUpdates(nil)
+
+        #expect(checks == (available ? 1 : 0))
+        #expect(manager.isInstallingUpdate == !available)
+        #expect(application.activationCount == checks)
+        #expect(application.policies == (available ? [.regular] : []))
+    }
+
+    @Test(arguments: [true, false])
+    func scheduledUpdateActivatesOnlyWhenSparkleShowsIt(showsUpdate: Bool) throws {
+        let application = RecordingUpdateApplication()
+        let manager = SparkleManager(updater: RecordingUpdater.make(), application: application)
+        let archive = NSKeyedArchiver(requiringSecureCoding: true)
+        archive.encode(SPUUserUpdateStage.notDownloaded.rawValue, forKey: "SPUUserUpdateStateStage")
+        archive.encode(false, forKey: "SPUUserUpdateStateUserInitiated")
+        archive.finishEncoding()
+        let decoder = try NSKeyedUnarchiver(forReadingFrom: archive.encodedData)
+        let state = try #require(SPUUserUpdateState(coder: decoder))
+        decoder.finishDecoding()
+
+        manager.standardUserDriverWillHandleShowingUpdate(showsUpdate, forUpdate: .empty(), state: state)
+
+        #expect(application.policies == (showsUpdate ? [.regular] : []))
+        #expect(application.activationCount == (showsUpdate ? 1 : 0))
+    }
+
+    @Test(arguments: [true, false])
+    func installationAndSessionEndUpdateStateSynchronously(aborted: Bool) {
+        let updater = RecordingUpdater.make()
+        let application = RecordingUpdateApplication()
+        let manager = SparkleManager(updater: updater, application: application)
         #expect(!manager.isInstallingUpdate)
 
-        manager.updater(updater, willInstallUpdate: SUAppcastItem.empty())
+        manager.updaterDidNotFindUpdate(updater)
+        #expect(!manager.isInstallingUpdate)
+        #expect(application.policies.isEmpty)
+        manager.standardUserDriverWillShowModalAlert()
+        #expect(application.policies == [.regular])
+        #expect(application.activationCount == 1)
+        let item = SUAppcastItem.empty()
+        manager.updater(updater, didFindValidUpdate: item)
+        #expect(!manager.isInstallingUpdate)
+        manager.updater(updater, willInstallUpdate: item)
 
         #expect(manager.isInstallingUpdate)
 
-        manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
+        if aborted {
+            manager.updater(updater, didAbortWithError: CocoaError(.userCancelled))
+        } else {
+            manager.standardUserDriverWillFinishUpdateSession()
+        }
+        #expect(application.policies == [.regular, .accessory])
         #expect(!manager.isInstallingUpdate)
+    }
+
+    @Test func automaticInstallationIsDisabled() {
         #expect(Bundle.main.object(forInfoDictionaryKey: "SUAllowsAutomaticUpdates") as? Bool == false)
     }
 }

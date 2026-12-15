@@ -3,6 +3,35 @@ import Foundation
 import Testing
 @testable import Sobani
 
+extension WindowSessionTests {
+    @Test func ghostOpacityMatchesInRestoredWindowsAndMinimap() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
+        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        defaults.set(0.6, forKey: AppConstants.ghostModeAlphaKey)
+        var ghost = state()
+        ghost.isGhostMode = true
+        ghost.opacityLevel = 0.5
+        var custom = ghost
+        custom.windowId = 2
+        custom.customGhostAlpha = 0.4
+        session.restoreWindows([ghost, custom], images: images)
+        let inherited = try #require(session.imageWindow(forWindowId: 1))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        #expect(GeometryUtils.isApproximatelyEqual(inherited.imageView.alphaValue, 0.3))
+        #expect(WindowManagementView(viewModel: model).minimap.globalGhostAlpha == 0.6)
+        session.applyGlobalGhostAlpha(0.8)
+        model.triggerRefresh()
+        #expect(model.windows.first { $0.windowId == 1 }?.effectiveGhostAlpha == 0.8)
+        #expect(model.windows.first { $0.windowId == 2 }?.effectiveGhostAlpha == 0.4)
+        #expect(WindowManagementView(viewModel: model).minimap.globalGhostAlpha == 0.8)
+    }
+}
+
 /// WindowStateのゴーストモード機能に関するテスト
 @Suite @MainActor struct WindowStateGhostModeTests {
     private func fakeScreens() -> [ScreenInfo] {

@@ -1,6 +1,23 @@
 import Cocoa
 import os.log
 
+struct WindowCommand {
+    private let key: String
+    let symbol: String
+
+    var title: String { L("floating_menu." + key) }
+    var shortLabel: String { L("floating_menu.label." + key) }
+
+    static let crop = Self(key: "crop", symbol: "crop")
+    static let flip = Self(key: "flip", symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+    static let adjust = Self(key: "adjust", symbol: "slider.horizontal.3")
+    static let removeBackground = Self(key: "remove_background", symbol: "eraser.fill")
+    static let ghostMode = Self(key: "ghost_mode", symbol: AppConstants.ghostModeSymbol)
+    static let resetDisplay = Self(key: "reset_display", symbol: "arrow.counterclockwise")
+    static let hide = Self(key: "hide", symbol: AppConstants.hiddenWindowSymbol)
+    static let close = Self(key: "close", symbol: AppConstants.closeSymbol)
+}
+
 enum AppConstants {
     // App Identity
     static let appName = "Sobani"
@@ -30,7 +47,6 @@ enum AppConstants {
 
     // Fallback
     static let fallbackScreenSize = NSSize(width: 1920, height: 1080)
-    static let fallbackScreenHeight: CGFloat = 900
 
     // Floating-point comparison
     static let floatingPointTolerance: CGFloat = 0.01
@@ -159,8 +175,8 @@ enum AppConstants {
     // Straighten Slider
     static let straightenMinAngle: CGFloat = -45
     static let straightenMaxAngle: CGFloat = 45
-    static let straightenMajorTickInterval: CGFloat = 15
-    static let straightenMinorTickInterval: CGFloat = 5
+    static let straightenMajorTickInterval = 15
+    static let straightenMinorTickInterval = 5
     static let straightenZeroSnapThreshold: CGFloat = 1.0
     static let straightenScrollSensitivity: CGFloat = 0.5
     static let straightenInertiaDecayRate: CGFloat = 0.95
@@ -247,9 +263,18 @@ enum AppConstants {
     static let minimapDragMinimumDistance: CGFloat = 3
 
     // App Version
-    static var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+    struct VersionInfo: Sendable {
+        let version: String
+        let buildLabel: String
+
+        init(info: [String: Any]?) {
+            let release = info?["CFBundleShortVersionString"] as? String ?? ""
+            let build = info?["CFBundleVersion"] as? String ?? ""
+            version = release.isEmpty ? "unknown" : release
+            buildLabel = build == version ? "" : build
+        }
     }
+    static let versionInfo = VersionInfo(info: Bundle.main.infoDictionary)
 
     // MARK: - Notifications
     static let imageWindowStateDidChange = Notification.Name(
@@ -257,9 +282,6 @@ enum AppConstants {
     )
     static let imageWindowListDidChange = Notification.Name(
         "\(loggerSubsystem).imageWindowListDidChange"
-    )
-    static let hotkeySettingsDidChange = Notification.Name(
-        "\(loggerSubsystem).hotkeySettingsDidChange"
     )
     static let registeredImagesDidChange = Notification.Name(
         "\(loggerSubsystem).registeredImagesDidChange"
@@ -346,11 +368,19 @@ enum SFSymbolUtils {
     static func icon(
         _ name: String,
         pointSize: CGFloat = AppConstants.menuIconPointSize,
-        weight: NSFont.Weight = .regular
+        weight: NSFont.Weight = .regular,
+        color: NSColor? = nil
     ) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        return configuredIcon(image, pointSize: pointSize, weight: weight, color: color)
+    }
+
+    static func configuredIcon(_ image: NSImage, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor?) -> NSImage {
+        var config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        if let color {
+            config = config.applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        }
+        return image.withSymbolConfiguration(config) ?? image
     }
 }
 

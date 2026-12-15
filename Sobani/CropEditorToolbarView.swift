@@ -7,7 +7,7 @@ enum ToolbarMode: String {
     case aspectRatio  // アスペクト比セレクターのみ
 }
 
-enum StraightenMode: CaseIterable {
+enum StraightenMode: Int, CaseIterable {
     case straighten              // 水平傾き補正
     case verticalPerspective     // 垂直パース補正
     case horizontalPerspective   // 水平パース補正
@@ -55,18 +55,13 @@ final class CropEditorToolbarView: NSView {
     private var toolbarMode: ToolbarMode = .aspectRatio
     private var straightenMode: StraightenMode = .straighten
 
-    private var modeAngles: [StraightenMode: CGFloat] = [
-        .straighten: 0,
-        .verticalPerspective: 0,
-        .horizontalPerspective: 0
-    ]
-
     // MARK: - Subviews
 
-    private var sliderView: StraightenSliderView?
-    private var selectorView: AspectRatioSelectorView?
-    private var shapeSelectorView: CropShapeSelectorView?
-    private var modeButtonViews: [ModeButtonView] = []
+    private let sliderView = StraightenSliderView(frame: .zero)
+    private lazy var selectorView = AspectRatioSelectorView(frame: bounds)
+    private lazy var shapeSelectorView = CropShapeSelectorView(frame: bounds)
+    private lazy var modeButtonViews = createModeButtonViews()
+    private var selectedModeButton: ModeButtonView { modeButtonViews[straightenMode.rawValue] }
 
     // MARK: - Init
 
@@ -77,6 +72,8 @@ final class CropEditorToolbarView: NSView {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        // 操作先とコールバックはインスタンスごとに再構成する。
+        subviews = []
         setupSubviews()
     }
 
@@ -84,68 +81,52 @@ final class CropEditorToolbarView: NSView {
 
     private func setupSubviews() {
         wantsLayer = true
-        layer?.backgroundColor = CropEditorPanelController.toolbarBackgroundCGColor()
+        updateBackgroundColor()
 
         // ルーラーダイヤル（上部。初期モードが .aspectRatio のため非表示で開始）
-        let slider = StraightenSliderView(frame: .zero)
-        slider.onAngleChanged = { [weak self] angle in
+        sliderView.onAngleChanged = { [weak self] angle in
             self?.handleSliderAngleChanged(angle)
         }
-        slider.onDragEnded = { [weak self] in
+        sliderView.onDragEnded = { [weak self] in
             self?.onSliderDragEnded?()
         }
-        slider.isHidden = toolbarMode != .correction
-        addSubview(slider)
-        sliderView = slider
+        sliderView.isHidden = toolbarMode != .correction
+        addSubview(sliderView)
 
         // アスペクト比セレクター
-        let selector = AspectRatioSelectorView(frame: .zero)
-        selector.onPresetSelected = { [weak self] preset in
+        // 初回レイアウト前にも内部のスタックがボタンを収められる幅を渡す。
+        selectorView.onPresetSelected = { [weak self] preset in
             self?.onAspectRatioSelected?(preset)
         }
-        selector.isHidden = toolbarMode != .aspectRatio
-        addSubview(selector)
-        selectorView = selector
+        selectorView.isHidden = toolbarMode != .aspectRatio
+        addSubview(selectorView)
 
         // 形状セレクター
-        let shapeSelector = CropShapeSelectorView(frame: .zero)
-        shapeSelector.onShapeSelected = { [weak self] shape in
+        shapeSelectorView.onShapeSelected = { [weak self] shape in
             self?.onShapeSelected?(shape)
         }
-        shapeSelector.onCornersLinkedToggled = { [weak self] linked in
+        shapeSelectorView.onCornersLinkedToggled = { [weak self] linked in
             self?.onCornersLinkedToggled?(linked)
         }
-        shapeSelector.isHidden = toolbarMode != .aspectRatio
-        addSubview(shapeSelector)
-        shapeSelectorView = shapeSelector
+        shapeSelectorView.isHidden = toolbarMode != .aspectRatio
+        addSubview(shapeSelectorView)
 
         // モードボタン行（下部）
-        let created = createModeButtonViews()
-        for view in created {
+        for view in modeButtonViews {
             view.isHidden = toolbarMode != .correction
             addSubview(view)
         }
-        modeButtonViews = created
-
-        updateModeButtonViews()
-    }
-
-    private struct ModeButtonSpec {
-        let symbol: String
-        let tooltip: String
-        let mode: StraightenMode
+        selectedModeButton.isSelected = true
     }
 
     private func createModeButtonViews() -> [ModeButtonView] {
-        let specs: [ModeButtonSpec] = StraightenMode.allCases.map { mode in
-            ModeButtonSpec(symbol: mode.symbolName, tooltip: L(mode.localizationKey), mode: mode)
-        }
-
-        return specs.map { spec in
-            let view = ModeButtonView(symbolName: spec.symbol)
-            view.toolTip = spec.tooltip
+        StraightenMode.allCases.map { mode in
+            let label = L(mode.localizationKey)
+            let view = ModeButtonView(symbolName: mode.symbolName)
+            view.toolTip = label
+            view.setAccessibilityLabel(label)
             view.onClick = { [weak self] in
-                self?.switchStraightenMode(to: spec.mode)
+                self?.switchStraightenMode(to: mode)
             }
             return view
         }
@@ -165,38 +146,25 @@ final class CropEditorToolbarView: NSView {
     }
 
     private func switchStraightenMode(to mode: StraightenMode) {
-        sliderView?.commitPendingInteraction()
-        let result = Self.resolveModeSwitchAngle(
-            targetMode: mode, currentMode: straightenMode, modeAngles: modeAngles
-        )
-        if result.shouldReset {
-            modeAngles = Self.anglesAfterReset(modeAngles, resettingMode: mode)
-            sliderView?.stopFadeTrail()
-            sliderView?.setAngleSilently(0)
-            updateModeButtonViews()
-            onStraightenAngleChanged?(0)
+        if mode == straightenMode {
+            sliderView.reset()
             onSliderDragEnded?()
             return
         }
+        sliderView.commitPendingInteraction()
+        selectedModeButton.isSelected = false
         straightenMode = mode
-        sliderView?.stopFadeTrail()
-        sliderView?.setAngleSilently(result.newAngle)
-        updateModeButtonViews()
+        selectedModeButton.isSelected = true
+        sliderView.stopFadeTrail()
+        sliderView.setAngleSilently(selectedModeButton.angle)
         needsLayout = true
     }
 
     // MARK: - Slider Callback
 
     private func handleSliderAngleChanged(_ angle: CGFloat) {
-        modeAngles = Self.anglesAfterSliderChange(modeAngles, currentMode: straightenMode, newAngle: angle)
+        selectedModeButton.angle = angle
         onStraightenAngleChanged?(angle)
-        updateModeButtonViews()
-    }
-
-    // MARK: - Helpers
-
-    private func angleForMode(_ mode: StraightenMode) -> CGFloat {
-        modeAngles[mode, default: 0]
     }
 
     // MARK: - Public API
@@ -211,138 +179,79 @@ final class CropEditorToolbarView: NSView {
 
     /// 傾き補正スライダーをドラッグ・慣性・スクロールで操作中か
     var isStraightenSliderInteracting: Bool {
-        sliderView?.isInteracting ?? false
+        sliderView.isInteracting
     }
 
     func setMode(_ mode: ToolbarMode) {
         guard mode != toolbarMode else { return }
-        sliderView?.commitPendingInteraction()
+        sliderView.commitPendingInteraction()
         toolbarMode = mode
         needsLayout = true
     }
 
     /// 進行中のスライダー慣性・スクロール記録を確定させる
     func commitPendingSliderInteraction() {
-        sliderView?.commitPendingInteraction()
-    }
-
-    func resetStraightenAngle() {
-        modeAngles = Self.anglesAfterFullReset()
-        sliderView?.reset()
-        updateModeButtonViews()
+        sliderView.commitPendingInteraction()
     }
 
     func updateAspectRatioSelection(_ preset: AspectRatioPreset) {
-        selectorView?.updateSelection(preset)
+        selectorView.updateSelection(preset)
     }
 
     func updateShapeSelection(_ shape: CropShape) {
-        shapeSelectorView?.selectedShape = shape
+        shapeSelectorView.selectedShape = shape
     }
 
     func setCornersLinked(_ linked: Bool) {
-        shapeSelectorView?.setCornersLinked(linked)
+        shapeSelectorView.setCornersLinked(linked)
     }
 
     func updateShapeAspectOrientation(_ orientation: CropGeometry.AspectOrientation) {
-        shapeSelectorView?.updateAspectOrientation(orientation)
+        shapeSelectorView.updateAspectOrientation(orientation)
     }
 
     func cleanup() {
-        sliderView?.stopTimers()
+        sliderView.stopTimers()
+        onStraightenAngleChanged = nil
+        onAspectRatioSelected = nil
+        onSliderDragEnded = nil
+        onShapeSelected = nil
+        onCornersLinkedToggled = nil
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        layer?.backgroundColor = CropEditorPanelController.toolbarBackgroundCGColor()
+        updateBackgroundColor()
+    }
+
+    private func updateBackgroundColor() {
+        layer?.backgroundColor = CropEditorPanelController.toolbarBackgroundColor(for: effectiveAppearance).cgColor
     }
 
     /// 全モードの角度を一括同期する（初期化・Undo/Redo共通）
     func syncAngles(
         straighten: CGFloat, verticalPerspective: CGFloat, horizontalPerspective: CGFloat
     ) {
-        sliderView?.cancelPendingInteraction()
-        modeAngles = Self.buildSyncedAngles(
-            straighten: straighten,
-            verticalPerspective: verticalPerspective,
-            horizontalPerspective: horizontalPerspective
-        )
-        sliderView?.setAngleSilently(angleForMode(straightenMode))
-        updateModeButtonViews()
-    }
-
-    // MARK: - Testable Static Methods
-
-    /// モード切替時の角度を決定する
-    /// - Returns: (newAngle, shouldReset) — newAngle: スライダーに設定すべき角度, shouldReset: リセット操作かどうか
-    nonisolated static func resolveModeSwitchAngle(
-        targetMode: StraightenMode,
-        currentMode: StraightenMode,
-        modeAngles: [StraightenMode: CGFloat]
-    ) -> (newAngle: CGFloat, shouldReset: Bool) {
-        if targetMode == currentMode {
-            return (0, true)
-        }
-        return (modeAngles[targetMode, default: 0], false)
-    }
-
-    /// 全モードの角度を一括更新した新しい辞書を返す
-    nonisolated static func buildSyncedAngles(
-        straighten: CGFloat,
-        verticalPerspective: CGFloat,
-        horizontalPerspective: CGFloat
-    ) -> [StraightenMode: CGFloat] {
-        [
-            .straighten: straighten,
-            .verticalPerspective: verticalPerspective,
-            .horizontalPerspective: horizontalPerspective
-        ]
-    }
-
-    /// 指定モードの角度をリセットした新しい辞書を返す
-    nonisolated static func anglesAfterReset(
-        _ modeAngles: [StraightenMode: CGFloat],
-        resettingMode: StraightenMode
-    ) -> [StraightenMode: CGFloat] {
-        var result = modeAngles
-        result[resettingMode] = 0
-        return result
-    }
-
-    /// 全モードの角度をリセットした辞書を返す
-    nonisolated static func anglesAfterFullReset() -> [StraightenMode: CGFloat] {
-        [
-            .straighten: 0,
-            .verticalPerspective: 0,
-            .horizontalPerspective: 0
-        ]
-    }
-
-    /// スライダー角度変更時に更新された辞書を返す
-    nonisolated static func anglesAfterSliderChange(
-        _ modeAngles: [StraightenMode: CGFloat],
-        currentMode: StraightenMode,
-        newAngle: CGFloat
-    ) -> [StraightenMode: CGFloat] {
-        var result = modeAngles
-        result[currentMode] = newAngle
-        return result
+        sliderView.cancelPendingInteraction()
+        modeButtonViews[StraightenMode.straighten.rawValue].angle = straighten
+        modeButtonViews[StraightenMode.verticalPerspective.rawValue].angle = verticalPerspective
+        modeButtonViews[StraightenMode.horizontalPerspective.rawValue].angle = horizontalPerspective
+        sliderView.setAngleSilently(selectedModeButton.angle)
     }
 }
 
 // MARK: - Layout
 
-private extension CropEditorToolbarView {
+extension CropEditorToolbarView {
 
-    func layoutCorrectionMode() {
+    private func layoutCorrectionMode() {
         // 上段: モードボタン（上端から16pt）
         let buttonY = bounds.height - Self.modeButtonSize - Self.toolbarTopMargin
         // 下段: ルーラー（モードボタンから16pt下）
         let rulerY = buttonY - Self.toolbarRowSpacing - AppConstants.cropEditorRulerHeight
 
         // ボタン行: 選択中ボタンが中央に来るようにオフセット
-        let modes = StraightenMode.allCases
-        let selectedIndex = CGFloat(modes.firstIndex(of: straightenMode) ?? 0)
+        let selectedIndex = CGFloat(straightenMode.rawValue)
         let startX = bounds.midX - Self.modeButtonSize / 2
             - selectedIndex * (Self.modeButtonSize + Self.modeButtonSpacing)
 
@@ -354,66 +263,46 @@ private extension CropEditorToolbarView {
         }
 
         // ルーラーダイヤル（下部）
-        sliderView?.frame = NSRect(
+        sliderView.frame = NSRect(
             x: 0,
             y: rulerY,
             width: bounds.width,
             height: AppConstants.cropEditorRulerHeight
         )
-        sliderView?.isHidden = false
+        sliderView.isHidden = false
 
         // セレクターを隠す
-        selectorView?.isHidden = true
-        shapeSelectorView?.isHidden = true
+        selectorView.isHidden = true
+        shapeSelectorView.isHidden = true
     }
 
-    func layoutAspectRatioMode() {
+    private func layoutAspectRatioMode() {
         // モードボタン・ルーラーを隠す
         for buttonView in modeButtonViews {
             buttonView.isHidden = true
         }
-        sliderView?.isHidden = true
+        sliderView.isHidden = true
 
         let shapeHeight = CropShapeSelectorView.viewHeight
         let selectorHeight = AspectRatioSelectorView.viewHeight
 
         // 上段: 形状セレクタ（上端から16pt）
         let shapeY = bounds.height - shapeHeight - Self.toolbarTopMargin
-        shapeSelectorView?.frame = NSRect(x: 0, y: shapeY, width: bounds.width, height: shapeHeight)
-        shapeSelectorView?.isHidden = false
+        shapeSelectorView.frame = NSRect(x: 0, y: shapeY, width: bounds.width, height: shapeHeight)
+        shapeSelectorView.isHidden = false
 
         // 下段: アスペクト比セレクタ（形状セレクタから16pt下）
         let selectorY = shapeY - Self.toolbarRowSpacing - selectorHeight
-        selectorView?.frame = NSRect(
+        selectorView.frame = NSRect(
             x: 0, y: selectorY, width: bounds.width, height: selectorHeight)
-        selectorView?.isHidden = false
-    }
-}
-
-// MARK: - Button Management
-
-private extension CropEditorToolbarView {
-
-    func updateModeButtonViews() {
-        let modes = StraightenMode.allCases
-        for (index, buttonView) in modeButtonViews.enumerated() {
-            guard index < modes.count else { continue }
-            let newSelected = modes[index] == straightenMode
-            let newAngle = angleForMode(modes[index])
-            if buttonView.isSelected != newSelected {
-                buttonView.isSelected = newSelected
-            }
-            if !GeometryUtils.isApproximatelyEqual(buttonView.angle, newAngle) {
-                buttonView.angle = newAngle
-            }
-        }
+        selectorView.isHidden = false
     }
 }
 
 // MARK: - ModeButtonView
 
 /// iPhone風プログレスアーク付きモードボタン
-private class ModeButtonView: NSView {
+private final class ModeButtonView: NSButton {
     private static let inset: CGFloat = 2
     private static let iconPointSize: CGFloat = 16
     private static let arcLineWidth: CGFloat = 2.0
@@ -422,11 +311,12 @@ private class ModeButtonView: NSView {
     private static let unselectedCircleAlpha: CGFloat = 0.5
     private static let progressTrackAlpha: CGFloat = 0.3
 
-    var symbolName: String
+    private let symbolName: String
     private var cachedIcon: NSImage?
 
     var angle: CGFloat = 0 {
         didSet {
+            angle = CropGeometry.clampStraightenAngle(angle)
             if !GeometryUtils.isApproximatelyEqual(angle, oldValue) {
                 needsDisplay = true
             }
@@ -436,6 +326,7 @@ private class ModeButtonView: NSView {
     var isSelected: Bool = false {
         didSet {
             if isSelected != oldValue {
+                setAccessibilitySelected(isSelected)
                 cachedIcon = nil
                 needsDisplay = true
             }
@@ -447,13 +338,22 @@ private class ModeButtonView: NSView {
     init(symbolName: String) {
         self.symbolName = symbolName
         super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        focusRingType = .exterior
+        target = self
+        action = #selector(activate)
     }
 
+    @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        return nil
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let rect = bounds.insetBy(dx: Self.inset, dy: Self.inset)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -461,7 +361,7 @@ private class ModeButtonView: NSView {
         let ellipseRect = CGRect(
             x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
 
-        let roundedAngle = angle.isFinite ? (Int(exactly: angle.rounded()) ?? 0) : 0
+        let roundedAngle = Int(angle.rounded())
         if roundedAngle == 0 {
             // 値=0: サークル全体を描画
             let baseColor: NSColor = isSelected
@@ -529,20 +429,13 @@ private class ModeButtonView: NSView {
     }
 
     private func drawIcon(at center: CGPoint) {
-        let iconColor: NSColor = isSelected ? .labelColor : .secondaryLabelColor
-        let icon: NSImage
-        if let cached = cachedIcon {
-            icon = cached
-        } else {
-            guard let baseImage = NSImage(
-                systemSymbolName: symbolName, accessibilityDescription: nil) else { return }
-            let colorConfig = NSImage.SymbolConfiguration(paletteColors: [iconColor])
-            let sizeConfig = NSImage.SymbolConfiguration(
-                pointSize: Self.iconPointSize, weight: .medium)
-            let config = sizeConfig.applying(colorConfig)
-            icon = baseImage.withSymbolConfiguration(config) ?? baseImage
-            cachedIcon = icon
+        if cachedIcon == nil {
+            cachedIcon = SFSymbolUtils.icon(
+                symbolName, pointSize: Self.iconPointSize, weight: .medium,
+                color: isSelected ? .labelColor : .secondaryLabelColor
+            )
         }
+        guard let icon = cachedIcon else { return }
         let imageSize = icon.size
         let imageRect = NSRect(
             x: center.x - imageSize.width / 2,
@@ -553,7 +446,15 @@ private class ModeButtonView: NSView {
         icon.draw(in: imageRect)
     }
 
-    override func mouseDown(with event: NSEvent) {
+    override var focusRingMaskBounds: NSRect {
+        bounds.insetBy(dx: Self.inset, dy: Self.inset)
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(ovalIn: focusRingMaskBounds).fill()
+    }
+
+    @objc private func activate() {
         onClick?()
     }
 

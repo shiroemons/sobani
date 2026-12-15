@@ -29,6 +29,38 @@ private struct PixelRGBA {
 
     // MARK: - applyFullCrop
 
+    @Test func failedSRGBAllocationIsNotRetriedAndPixelAlignedCropsNeedNoBuffer() throws {
+        let rgb = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CropImageProcessor.makeBitmapContext(width: 20, height: 10, preferredColorSpace: rgb))
+        let image = try #require(context.makeImage())
+        var attempts = 0
+        let reject: CropImageProcessor.BitmapAllocator = { width, height, space in
+            attempts += 1
+            #expect(width == 10 && height == 20)
+            #expect(space == rgb)
+            return nil
+        }
+        let aligned = CropImageProcessor.applyFullCrop(to: image, cropRect: .full.with(width: 0.5), allocateBitmap: reject)
+        #expect(aligned?.width == 10 && attempts == 0)
+        let rotated = CropImageProcessor.applyFullCrop(to: image, cropRect: .full.with(quarterTurns: 1), allocateBitmap: reject)
+        #expect(rotated == nil && attempts == 1)
+    }
+
+    @Test func incompatibleSourceColorSpaceFallsBackToSRGB() throws {
+        let rgb = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let gray = CGColorSpaceCreateDeviceGray()
+        let fallback = try #require(CropImageProcessor.makeBitmapContext(width: 2, height: 2, preferredColorSpace: gray))
+        #expect(fallback.colorSpace == rgb)
+        let preferred = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        var attempts: [CGColorSpace] = []
+        let result = CropImageProcessor.makeBitmapContext(width: 2, height: 2, preferredColorSpace: preferred) { _, _, space in
+            attempts.append(space)
+            return space == rgb ? fallback : nil
+        }
+        #expect(result === fallback)
+        #expect(attempts == [preferred, rgb])
+    }
+
     @Test func fullCrop_defaultCropRect_preservesDimensions() throws {
         let image = try #require(makeTestImage(width: 200, height: 100))
         let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: .full))
@@ -443,6 +475,30 @@ extension CropImageProcessorTests {
         #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop) == nil)
     }
 
+    @Test(arguments: [false, true])
+    func fractionalOriginKeepsSameOutputDimensions(flipped: Bool) throws {
+        let image = try #require(makeTestImage(width: 100, height: 100))
+        let crop = CropRect(x: 0.105, y: 0.215, width: 0.5, height: 0.5, isFlippedInCrop: flipped)
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: crop))
+        #expect(result.width == 50)
+        #expect(result.height == 50)
+    }
+
+    @Test func thinThumbnailRetainsBothEnds() throws {
+        let context = try #require(CropImageProcessor.makeBitmapContext(width: 8192, height: 2))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8192, height: 2))
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 1024, y: 0, width: 6144, height: 2))
+        let image = try #require(context.makeImage())
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: .full, maxOutputPixelSize: 2048))
+        #expect(result.width == 2048)
+        #expect(result.height == 1)
+        for column in [0, result.width - 1] {
+            #expect(try #require(pixelRGBA(of: result, atX: column, y: 0)).red > 200)
+        }
+    }
+
     /// 0.55 × 100 = 55.000000000000007 でも 1px 余分な透明の縁が付かない（変換あり・なしの両方）
     @Test(arguments: [false, true])
     func cropRect_floatingPointNoise_doesNotAddPixel(isFlipped: Bool) throws {
@@ -468,6 +524,21 @@ extension CropImageProcessorTests {
         let crop = CropRect(x: 0, y: 0, width: 300, height: 300, straightenAngle: 5)
         #expect(30_000 * 30_000 > AppConstants.maxImagePixelCount)
         #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop) == nil)
+        #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: crop, maxOutputPixelSize: 96) == nil)
+    }
+
+    @Test(arguments: [CGFloat.nan, .infinity, -1, 0, 0.5])
+    func invalidPreviewLimitNeverFallsBackToFullResolution(limit: CGFloat) throws {
+        let image = try #require(makeTestImage(width: 100, height: 80))
+        #expect(CropImageProcessor.applyFullCrop(to: image, cropRect: .full, maxOutputPixelSize: limit) == nil)
+    }
+
+    @Test func rotatedThumbnailRespectsFractionalLimit() throws {
+        let image = try #require(makeTestImage(width: 200, height: 100))
+        let rotated = CropRect.full.with(quarterTurns: 1)
+        let result = try #require(CropImageProcessor.applyFullCrop(to: image, cropRect: rotated, maxOutputPixelSize: 50.9))
+        #expect(result.width == 25)
+        #expect(result.height == 50)
     }
 
     /// maxOutputPixelSize を指定すると長辺がその値になるよう縮小して描画する（サムネイル用）

@@ -20,7 +20,10 @@ protocol FloatingMenuDelegate: AnyObject {
 
 @MainActor
 final class FloatingMenuController {
+    typealias GlobalEventMonitor = (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?
+
     private let logger = Logger(category: "FloatingMenuController")
+    private let addGlobalEventMonitor: GlobalEventMonitor
 
     // Layout constants
     private static let aboveOffset: CGFloat = 8
@@ -50,49 +53,30 @@ final class FloatingMenuController {
     private var removeBackgroundLabel: NSTextField?
 
     private var panel: NSPanel?
+    private weak var ownerWindow: NSWindow?
     private var builtLanguage: Language?
     private var showGeneration: UInt64 = 0
-    nonisolated(unsafe) private var globalMonitor: Any?
-    nonisolated(unsafe) private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var appObserver: NSObjectProtocol?
 
     var isVisible: Bool {
         panel?.isVisible ?? false
     }
 
-    deinit {
+    init(addGlobalEventMonitor: @escaping GlobalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching:handler:)) {
+        self.addGlobalEventMonitor = addGlobalEventMonitor
+    }
+
+    isolated deinit {
         removeEventMonitors()
     }
 
     // MARK: - Show / Dismiss
 
-    func show(at point: NSPoint, in window: NSWindow) {
-        let buttonSpecs = Self.buttonSpecs()
-        let buttonCount = buttonSpecs.count
-        let panelWidth = AppConstants.floatingMenuPadding * 2
-            + AppConstants.floatingMenuColumnWidth * CGFloat(buttonCount)
-            + AppConstants.floatingMenuGap * CGFloat(buttonCount - 1)
-        let panelHeight = AppConstants.floatingMenuPadding * 2 + AppConstants.floatingMenuButtonSize
-            + Self.labelTopGap + Self.labelHeight
-            + AppConstants.floatingMenuSeparatorHeight + AppConstants.floatingMenuSliderRowHeight
-
-        // Convert window-local point to screen coordinates
-        let screenPoint = window.convertPoint(toScreen: point)
-
-        // Determine position: prefer above, fall back to below if off-screen
-        var origin = NSPoint(x: screenPoint.x - panelWidth / 2, y: screenPoint.y + Self.aboveOffset)
-
-        let targetScreen = NSScreen.screen(containingPoint: screenPoint) ?? NSScreen.main
-        if let screen = targetScreen {
-            // If panel would go above visible area, show below instead
-            if origin.y + panelHeight > screen.visibleFrame.maxY {
-                origin.y = screenPoint.y - panelHeight - Self.aboveOffset
-            }
-            // Clamp horizontally and vertically to visible area
-            origin.x = max(
-                screen.visibleFrame.minX, min(origin.x, screen.visibleFrame.maxX - panelWidth))
-            origin.y = max(
-                screen.visibleFrame.minY, min(origin.y, screen.visibleFrame.maxY - panelHeight))
-        }
+    func show(atScreenPoint screenPoint: NSPoint, in window: NSWindow) {
+        ownerWindow = window
 
         // アプリ内言語が変わっていたらパネルを作り直してラベル・ツールチップを最新言語へ揃える
         let currentLanguage = LanguageManager.shared.currentLanguage
@@ -103,8 +87,14 @@ final class FloatingMenuController {
         }
         showGeneration &+= 1
 
-        // Lazy-initialize the panel on first show
         if panel == nil {
+            let buttonCount = Self.buttonSpecs.count
+            let panelWidth = AppConstants.floatingMenuPadding * 2
+                + AppConstants.floatingMenuColumnWidth * CGFloat(buttonCount)
+                + AppConstants.floatingMenuGap * CGFloat(buttonCount - 1)
+            let panelHeight = AppConstants.floatingMenuPadding * 2 + AppConstants.floatingMenuButtonSize
+                + Self.labelTopGap + Self.labelHeight
+                + AppConstants.floatingMenuSeparatorHeight + AppConstants.floatingMenuSliderRowHeight
             let panelRect = NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
             let newPanel = NSPanel(
                 contentRect: panelRect,
@@ -128,15 +118,25 @@ final class FloatingMenuController {
             contentView.layer?.cornerRadius = AppConstants.floatingMenuCornerRadius
             contentView.layer?.masksToBounds = true
 
-            setupButtons(buttonSpecs, in: contentView)
+            setupButtons(in: contentView)
             setupOpacitySlider(in: contentView)
 
             newPanel.contentView = contentView
             panel = newPanel
         }
 
-        panel?.setFrameOrigin(origin)
-        panel?.orderFront(nil)
+        guard let panel else { return }
+        let size = panel.frame.size
+        var origin = NSPoint(x: screenPoint.x - size.width / 2, y: screenPoint.y + Self.aboveOffset)
+        if let screen = NSScreen.orMain(NSScreen.screen(containingPoint: screenPoint)) {
+            let frame = screen.visibleFrame
+            if origin.y + size.height > frame.maxY {
+                origin.y = screenPoint.y - size.height - Self.aboveOffset
+            }
+            origin = ScreenRestorationUtils.clampOrigin(origin, windowSize: size, to: frame)
+        }
+        panel.setFrameOrigin(origin)
+        panel.orderFront(nil)
 
         opacitySlider?.doubleValue = Double(currentOpacity)
         opacityLabel?.stringValue = FormatUtils.formatOpacity(currentOpacity)
@@ -153,54 +153,26 @@ final class FloatingMenuController {
     func dismiss() {
         removeEventMonitors()
         panel?.orderOut(nil)
+        ownerWindow = nil
     }
 
     // MARK: - Button Setup
 
-    private struct ButtonSpec {
-        let symbolName: String
-        let tooltip: String
-        let label: String
-        let action: Selector
-    }
+    private typealias ButtonSpec = (command: WindowCommand, action: Selector)
+    private static let buttonSpecs: [ButtonSpec] = [
+        (.crop, #selector(cropTapped)),
+        (.flip, #selector(flipTapped)),
+        (.adjust, #selector(adjustTapped)),
+        (.removeBackground, #selector(removeBackgroundTapped)),
+        (.ghostMode, #selector(ghostModeTapped)),
+        (.resetDisplay, #selector(resetDisplayTapped)),
+        (.hide, #selector(hideTapped)),
+        (.close, #selector(closeTapped))
+    ]
 
-    private static func buttonSpecs() -> [ButtonSpec] {
-        [
-            ButtonSpec(
-                symbolName: "crop", tooltip: L("floating_menu.crop"),
-                label: L("floating_menu.label.crop"), action: #selector(cropTapped)),
-            ButtonSpec(
-                symbolName: "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                tooltip: L("floating_menu.flip"),
-                label: L("floating_menu.label.flip"),
-                action: #selector(flipTapped)),
-            ButtonSpec(
-                symbolName: "slider.horizontal.3", tooltip: L("floating_menu.adjust"),
-                label: L("floating_menu.label.adjust"), action: #selector(adjustTapped)),
-            ButtonSpec(
-                symbolName: "eraser.fill",
-                tooltip: L("floating_menu.remove_background"),
-                label: L("floating_menu.label.remove_background"),
-                action: #selector(removeBackgroundTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.ghostModeSymbol, tooltip: L("floating_menu.ghost_mode"),
-                label: L("floating_menu.label.ghost_mode"), action: #selector(ghostModeTapped)),
-            ButtonSpec(
-                symbolName: "arrow.counterclockwise", tooltip: L("floating_menu.reset_display"),
-                label: L("floating_menu.label.reset_display"),
-                action: #selector(resetDisplayTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.hiddenWindowSymbol, tooltip: L("floating_menu.hide"),
-                label: L("floating_menu.label.hide"), action: #selector(hideTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.closeSymbol, tooltip: L("floating_menu.close"),
-                label: L("floating_menu.label.close"), action: #selector(closeTapped))
-        ]
-    }
-
-    private func setupButtons(_ specs: [ButtonSpec], in container: NSView) {
+    private func setupButtons(in container: NSView) {
         let sliderAreaHeight = AppConstants.floatingMenuSliderRowHeight + AppConstants.floatingMenuSeparatorHeight
-        for (index, spec) in specs.enumerated() {
+        for (index, spec) in Self.buttonSpecs.enumerated() {
             createButtonView(spec: spec, index: index, sliderAreaHeight: sliderAreaHeight, in: container)
         }
     }
@@ -222,12 +194,14 @@ final class FloatingMenuController {
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
-        button.toolTip = spec.tooltip
+        let title = spec.command.title
+        button.toolTip = title
+        button.setAccessibilityLabel(title)
         button.target = self
         button.action = spec.action
 
         button.image = SFSymbolUtils.icon(
-            spec.symbolName, pointSize: Self.buttonIconPointSize, weight: .medium)
+            spec.command.symbol, pointSize: Self.buttonIconPointSize, weight: .medium)
 
         container.addSubview(button)
 
@@ -237,7 +211,7 @@ final class FloatingMenuController {
             x: columnX, y: labelY,
             width: AppConstants.floatingMenuColumnWidth, height: Self.labelHeight)
         let label = NSTextField(frame: labelFrame)
-        label.stringValue = spec.label
+        label.stringValue = spec.command.shortLabel
         label.isEditable = false
         label.isBordered = false
         label.drawsBackground = false
@@ -317,6 +291,7 @@ final class FloatingMenuController {
         slider.frame = NSRect(x: sliderX, y: sliderRowY + (rowHeight - sliderHeight) / 2,
             width: sliderWidth, height: sliderHeight)
         slider.isContinuous = true
+        slider.setAccessibilityLabel(label.stringValue)
         container.addSubview(slider)
         opacitySlider = slider
     }
@@ -375,8 +350,8 @@ extension FloatingMenuController {
 
     private func installEventMonitors() {
         let generation = showGeneration
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        let mouseDownMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMonitor = addGlobalEventMonitor(mouseDownMask) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, self.showGeneration == generation else { return }
                 self.dismiss()
@@ -384,29 +359,72 @@ extension FloatingMenuController {
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-            guard let self else { return event }
-
-            if event.type == .keyDown && event.keyCode == AppConstants.escKeyCode {
-                // ESC key
-                self.dismiss()
-                return nil
-            }
-
-            if event.type == .leftMouseDown || event.type == .rightMouseDown {
-                if event.window == self.panel {
-                    return event
-                }
-                self.dismiss()
-            }
-
-            return event
+            matching: mouseDownMask.union(.keyDown)) { [weak self] event in
+            guard let self, self.showGeneration == generation else { return event }
+            return self.handleLocalEvent(event)
         }
+
+        installActivationObservers(generation: generation)
     }
 
-    nonisolated private func removeEventMonitors() {
-        if let monitor = globalMonitor { NSEvent.removeMonitor(monitor); globalMonitor = nil }
-        if let monitor = localMonitor { NSEvent.removeMonitor(monitor); localMonitor = nil }
+    func handleLocalEvent(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .keyDown where event.keyCode == AppConstants.escKeyCode:
+            // 他の編集画面や確認ダイアログの Esc は横取りしない。
+            let target = event.window
+            let isMenuEvent = target == nil || target === panel || target === ownerWindow
+            dismiss()
+            return isMenuEvent ? nil : event
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            if event.window !== panel { dismiss() }
+        default:
+            break
+        }
+        return event
+    }
+
+    private func installActivationObservers(generation: UInt64) {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let dismissIfCurrent: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.showGeneration == generation else { return }
+                self.dismiss()
+            }
+        }
+        workspaceObservers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main,
+            using: dismissIfCurrent
+        ))
+        workspaceObservers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { notification in
+            let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let application, application.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+            dismissIfCurrent(notification)
+        })
+        appObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main,
+            using: dismissIfCurrent
+        )
+    }
+
+    private func removeEventMonitors() {
+        if let monitor = globalMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalMonitor = nil
+        }
+        if let monitor = localMonitor {
+            NSEvent.removeMonitor(monitor)
+            localMonitor = nil
+        }
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceObservers.removeAll()
+        if let appObserver {
+            NotificationCenter.default.removeObserver(appObserver)
+            self.appObserver = nil
+        }
     }
 
 }

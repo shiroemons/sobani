@@ -1,5 +1,8 @@
 import Foundation
 
+/// 対応する最大画像でも 1 画素の編集を履歴に残し、座標変換の浮動小数点誤差は吸収する。
+private let cropEditTolerance = 0.01 / CGFloat(AppConstants.maxImagePixelDimension)
+
 // MARK: - CropShape
 
 enum CropShape: String, Codable, Sendable, CaseIterable {
@@ -62,7 +65,6 @@ struct CornerRadii: Codable, Hashable, Sendable {
         isEffectivelyEqual(to: .zero)
     }
 
-    /// 正規化座標の許容誤差で比較する
     func isEffectivelyEqual(to other: Self) -> Bool {
         let tol = AppConstants.normalizedTolerance
         return abs(topLeft - other.topLeft) < tol
@@ -272,9 +274,8 @@ struct CropRect: Codable, Hashable, Sendable {
     // MARK: - Approximate Equality
 
     /// 浮動小数点トレランス付きの等価比較
-    /// 正規化座標（位置・サイズ・角丸）は `normalizedTolerance`、角度（度）は `floatingPointTolerance` で比較する
     func isEffectivelyEqual(to other: Self) -> Bool {
-        let normalizedTol = AppConstants.normalizedTolerance
+        let normalizedTol = cropEditTolerance
         let angleTol = AppConstants.floatingPointTolerance
         return abs(x - other.x) < normalizedTol
             && abs(y - other.y) < normalizedTol

@@ -14,7 +14,7 @@ Sobani is a macOS 14+ AppKit application written in Swift 6. Main app code lives
 
 ## Coding Style & Naming Conventions
 
-Follow SwiftLint rules in `.swiftlint.yml`; line length warns at 160 and errors at 200. Prefer small, named types and extensions grouped by behavior. Use clear Swift names, avoid force unwraps, and keep comments focused on why a non-obvious choice exists. All user-facing UI/menu text should be Japanese. Keep `CLAUDE.md` and `.claude/` local-only; they are ignored and should not be committed.
+Follow SwiftLint rules in `.swiftlint.yml`. Line length warns at 150 and errors at 180. Prefer small, named types and extensions grouped by behavior. Use clear Swift names, avoid force unwraps, and keep comments focused on why a non-obvious choice exists. All user-facing UI/menu text should be Japanese. Keep `CLAUDE.md` and `.claude/` local-only; they are ignored and should not be committed.
 
 ## Testing Guidelines
 

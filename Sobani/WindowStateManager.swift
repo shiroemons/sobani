@@ -23,6 +23,11 @@ struct DisplayAnchor: Codable, Equatable, Sendable {
         self.screenHeight = screenFrame.height
     }
 
+    init?(screen: ScreenInfo) {
+        guard let uuid = screen.displayUUID else { return nil }
+        self.init(displayUUID: uuid, screenFrame: screen.frame)
+    }
+
     var screenFrame: NSRect {
         NSRect(x: screenX, y: screenY, width: screenWidth, height: screenHeight)
     }
@@ -35,9 +40,9 @@ struct DisplayAnchor: Codable, Equatable, Sendable {
     /// 矩形と最も大きく重なるスクリーンをアンカーとする。UUID が取れない・どこにも重ならない場合は nil。
     static func make(for rect: NSRect, screens: [ScreenInfo]) -> Self? {
         guard let index = ScreenRestorationUtils.indexOfLargestOverlap(
-            for: rect, in: screens.map(\.frame)
-        ), let uuid = screens[index].displayUUID else { return nil }
-        return Self(displayUUID: uuid, screenFrame: screens[index].frame)
+            for: rect, in: screens.lazy.map(\.frame)
+        ) else { return nil }
+        return Self(screen: screens[index])
     }
 }
 
@@ -169,7 +174,7 @@ struct WindowState: Codable, Equatable, Sendable {
     func restoredImageOrigin(from oldFrame: NSRect?, to screen: ScreenInfo, screens: [ScreenInfo]) -> CGPoint {
         let bounds = displayFrame
         let mapped = ScreenRestorationUtils.restoredOrigin(
-            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.map(\.frame)
+            of: bounds, from: oldFrame, to: screen.frame, visibleIn: screens.lazy.map(\.frame)
         )
         return CGPoint(x: originX + (mapped.x - bounds.minX), y: originY + (mapped.y - bounds.minY))
     }
@@ -207,19 +212,15 @@ struct WindowState: Codable, Equatable, Sendable {
     }
 
     func isPositionVisible(on screens: [ScreenInfo]) -> Bool {
-        ScreenRestorationUtils.isVisible(displayFrame, in: screens.map(\.frame))
+        ScreenRestorationUtils.isVisible(displayFrame, in: screens.lazy.map(\.frame))
     }
 
     func adjustedToVisibleArea(on screens: [ScreenInfo]) -> Self {
         if isPositionVisible(on: screens) {
             return self
         }
-        let mainFrame = ScreenInfo.mainFrame(from: screens)
-        return withPosition(
-            originX: mainFrame.midX - width / 2,
-            originY: mainFrame.midY - height / 2,
-            displayAnchor: displayAnchor
-        )
+        let origin = GeometryUtils.centeredOrigin(size: frame.size, in: ScreenInfo.mainFrame(from: screens))
+        return withPosition(originX: origin.x, originY: origin.y, displayAnchor: displayAnchor)
     }
 
     // MARK: - Restore Resolution
@@ -227,6 +228,12 @@ struct WindowState: Codable, Equatable, Sendable {
     /// 代替画像の可視判定には、削除された画像の回転やクロップを使わない。
     func forDisplayedImage(named name: String) -> Self {
         guard name != imageName else { return self }
+        // 登録画像の実ファイル名への正規化では、同じ画像の編集内容を維持する。
+        if name != AppConstants.defaultImageName {
+            var normalized = self
+            normalized.imageName = name
+            return normalized
+        }
         return Self(
             imageName: name, originX: originX, originY: originY, width: width, height: height,
             isFlippedHorizontally: false, opacityLevel: opacityLevel, windowId: windowId,
@@ -327,12 +334,12 @@ extension WindowState {
 
     private static func sanitizedOpacity(_ value: CGFloat) -> CGFloat {
         guard value.isFinite else { return AppConstants.opacityMax }
-        return min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
+        return GeometryUtils.clampedOpacity(value)
     }
 
     static func sanitizedGhostAlpha(_ value: CGFloat) -> CGFloat? {
         guard value.isFinite else { return nil }
-        return min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
+        return GeometryUtils.clampedGhostAlpha(value)
     }
 }
 
@@ -390,7 +397,7 @@ final class WindowStateManager {
             notFoundMessage: "No saved states found",
             errorMessage: "Failed to decode window states",
             backupOnDecodeFailure: true,
-            onUnrecoverableRead: { isSaveBlocked = true }
+            onUnrecoverableRead: { self.isSaveBlocked = true }
         ) else { return [] }
         if decoded.skippedCount > 0 {
             logger.error("Skipped \(decoded.skippedCount, privacy: .public) undecodable window states")
@@ -413,6 +420,13 @@ final class WindowStateManager {
         from imageWindow: ImageWindow,
         screens: [ScreenInfo]
     ) -> WindowState {
+        captureState(from: imageWindow, displayAnchor: DisplayAnchor.make(for: imageWindow.window.frame, screens: screens))
+    }
+
+    static func captureState(
+        from imageWindow: ImageWindow,
+        displayAnchor: DisplayAnchor?
+    ) -> WindowState {
         // 回転中のウィンドウは外接矩形で、画像はその中に小数オフセットで置かれる（ウィンドウ中心と最大 0.5px ずれる）。
         // 復元時の setImageOrigin と同じ座標系にするため、imageView の実際のスクリーン座標を使う
         let imageFrame = imageWindow.imageFrameInScreen
@@ -430,7 +444,7 @@ final class WindowStateManager {
             isGhostMode: imageWindow.isGhostMode,
             customGhostAlpha: imageWindow.customGhostAlpha,
             isHidden: imageWindow.isHidden,
-            displayAnchor: DisplayAnchor.make(for: imageWindow.window.frame, screens: screens)
+            displayAnchor: displayAnchor
         )
     }
 
@@ -445,18 +459,21 @@ extension ImageWindow {
     @discardableResult
     func restore(
         from state: WindowState,
-        screens: [ScreenInfo] = ScreenInfo.current()
+        screens: [ScreenInfo] = ScreenInfo.current(),
+        reusingCropFrom source: DraggableImageView? = nil,
+        positionLogger: PositionLogger = .shared
     ) -> WindowState.RestoreResolution? {
         isApplyingState = true
         defer { isApplyingState = false }
         let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
-        guard adjusted.width > 0, adjusted.height > 0 else { return nil }
-        if PositionLogSettings.isEnabled {
-            PositionLogger.shared.log(
+        let frame = adjusted.frame
+        guard let ratio = GeometryUtils.aspectRatio(of: frame.size) else { return nil }
+        if positionLogger.isEnabled {
+            positionLogger.log(
                 event: "restore",
-                screens: PositionLogger.shared.currentScreenSnapshots(),
-                windows: [PositionLogger.shared.windowSnapshot(from: adjusted)],
+                screens: PositionLogger.screenSnapshots(from: screens),
+                windows: [positionLogger.windowSnapshot(from: adjusted)],
                 context: [
                     "wasAdjusted": "\(resolution.wasAdjusted)",
                     "anchor": "\(resolution.anchor)",
@@ -465,21 +482,14 @@ extension ImageWindow {
                 ]
             )
         }
-        imageView.aspectRatio = adjusted.width / adjusted.height
-        imageView.frame = NSRect(x: 0, y: 0, width: adjusted.width, height: adjusted.height)
-
-        let frame = NSRect(
-            x: adjusted.originX,
-            y: adjusted.originY,
-            width: adjusted.width,
-            height: adjusted.height
-        )
+        imageView.aspectRatio = ratio
+        imageView.frame = NSRect(origin: .zero, size: frame.size)
         window.setFrame(frame, display: true)
 
         imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally
         imageView.rotationAngle = adjusted.rotationAngle
         applyOpacity(adjusted.opacityLevel)
-        imageView.restoreCrop(adjusted.cropRect)
+        imageView.restoreCrop(adjusted.cropRect, reusing: source)
 
         // 回転フレームは同期計算しておき、直後のスナップショット取得で未回転フレームが記録されないようにする
         if !GeometryUtils.isApproximatelyZero(imageView.rotationAngle) {

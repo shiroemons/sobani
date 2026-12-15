@@ -7,8 +7,6 @@ import Cocoa
 protocol AdjustmentPanelDelegate: AnyObject {
     /// 回転角度が変更された
     func rotationPanel(_ panel: AdjustmentPanelController, didChangeAngle angle: CGFloat)
-    /// 回転角度がリセットされた
-    func rotationPanelDidReset(_ panel: AdjustmentPanelController)
     /// 位置が変更された（グローバル座標）
     func adjustmentPanel(_ panel: AdjustmentPanelController, didChangePosition position: CGPoint)
     /// サイズが変更された（回転前 imageView サイズ）
@@ -113,7 +111,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     /// パネルを生成して `window` の横に表示する。
     ///
     /// コントローラーは表示ごとに作り直す前提（`ImageWindow.showAdjustmentPanel` 参照）。
-    /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` / `updateMonitor` で行う。
+    /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` で行う。
     func show(near window: NSWindow, state: AdjustmentPanelState) {
         imageWindow = window
         NotificationCenter.default.addObserver(
@@ -124,7 +122,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         currentPosition = state.position
         currentSize = state.size
         currentAspectRatio = state.aspectRatio
-        currentScreen = NSScreen.screen(containing: window.frame) ?? NSScreen.main
+        currentScreen = NSScreen.orMain(NSScreen.screen(containing: window.frame))
 
         let newPanel = makePanel(angle: state.angle)
         panel = newPanel
@@ -229,7 +227,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
 
     @objc private func screensChanged() {
         guard let imageWindow else { return }
-        currentScreen = NSScreen.screen(containing: imageWindow.frame) ?? NSScreen.main
+        currentScreen = NSScreen.orMain(NSScreen.screen(containing: imageWindow.frame))
         populateMonitorPopup()
         updateResolutionLabel()
         updatePositionFields()
@@ -238,6 +236,8 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     private func performClose() {
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         imageWindow = nil
+        // 閉じたパネルから遅れて届く入力で画像を変更しない。
+        delegate = nil
         let savedOnClose = onClose
         onClose = nil
         panel?.delegate = nil
@@ -262,17 +262,20 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     // MARK: - Existing Update Methods
 
     func updateAngle(_ angle: CGFloat) {
-        guard !GeometryUtils.isApproximatelyEqual(currentAngle, angle) else { return }
+        guard angle.isFinite, currentAngle != angle else { return }
         currentAngle = angle
-        dialView?.angle = angle
+        if dialView?.angle != angle { dialView?.angle = angle }
         textField?.stringValue = Self.formatAngle(angle)
     }
 
     // MARK: - Rotation Handlers
 
     private func angleChanged(_ newAngle: CGFloat) {
-        currentAngle = newAngle
-        textField?.stringValue = Self.formatAngle(newAngle)
+        guard currentAngle != newAngle else {
+            textField?.stringValue = Self.formatAngle(currentAngle)
+            return
+        }
+        updateAngle(newAngle)
         delegate?.rotationPanel(self, didChangeAngle: newAngle)
     }
 
@@ -281,18 +284,11 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
             sender.stringValue = Self.formatAngle(currentAngle)
             return
         }
-        let angle = GeometryUtils.normalizeAngle(degrees)
-        currentAngle = angle
-        dialView?.angle = angle
-        sender.stringValue = Self.formatAngle(angle)
-        delegate?.rotationPanel(self, didChangeAngle: angle)
+        angleChanged(GeometryUtils.normalizeAngle(degrees))
     }
 
     @objc private func resetAngle() {
-        currentAngle = 0
-        dialView?.angle = 0
-        textField?.stringValue = Self.formatAngle(0)
-        delegate?.rotationPanelDidReset(self)
+        angleChanged(0)
     }
 
     // MARK: - Static Helpers
@@ -312,9 +308,8 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     }
 
     static func clampedSize(newValue: CGFloat, aspectRatio: CGFloat, isWidth: Bool) -> CGSize? {
-        guard newValue > 0, aspectRatio > 0 else { return nil }
-        let height = isWidth ? newValue / aspectRatio : newValue
-        return ImageWindow.clampedImageSize(height: height, aspectRatio: aspectRatio)
+        guard newValue.isFinite, newValue > 0, aspectRatio.isFinite, aspectRatio > 0 else { return nil }
+        return ImageWindow.clampedImageSize(dimension: newValue, isWidth: isWidth, aspectRatio: aspectRatio)
     }
 
     // MARK: - Testable Static Methods
@@ -334,9 +329,9 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         newAxisValue: CGFloat, currentRelative: CGPoint, isXField: Bool
     ) -> CGPoint {
         if isXField {
-            return CGPoint(x: newAxisValue, y: currentRelative.y)
+            CGPoint(x: newAxisValue, y: currentRelative.y)
         } else {
-            return CGPoint(x: currentRelative.x, y: newAxisValue)
+            CGPoint(x: currentRelative.x, y: newAxisValue)
         }
     }
 

@@ -21,16 +21,15 @@ enum HotkeyInputValidator {
         }
         // キー入力のフラグには Caps Lock・fn・テンキーなども含まれるが、Carbon の登録では落とされるため、
         // それらだけで「修飾キーあり」と判定すると単独キーがシステム全体で奪われてしまう
-        let modifiers = modifierFlags.intersection(HotkeySettings.supportedModifiers)
         // Shift だけでは通常の文字入力（大文字など）を奪ってしまうため、Shift 以外の修飾キーを必須にする
-        guard !modifiers.subtracting(.shift).isEmpty else { return .ignore }
+        guard let modifiers = HotkeySettings.normalizedModifiers(modifierFlags) else { return .ignore }
         return .accept(keyCode: keyCode, modifiers: modifiers)
     }
 
     /// 同じキーと修飾キーの組み合わせが複数の操作に割り当てられているか。
     ///
     /// 修飾キーは `HotkeySettings` から読んだ値（Carbon が扱うものに正規化済み）を渡すこと。
-    static func containsDuplicates(_ shortcuts: [(keyCode: UInt16, modifiers: NSEvent.ModifierFlags)]) -> Bool {
+    static func containsDuplicates(_ shortcuts: [AppDelegate.HotkeyBinding]) -> Bool {
         var seen = Set<UInt64>()
         for shortcut in shortcuts {
             let key = UInt64(shortcut.keyCode) << 32 | UInt64(shortcut.modifiers.rawValue)
@@ -74,9 +73,10 @@ final class KeyCaptureView: NSView {
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
-            // 同一パネル内の別コントロールをクリックしてフォーカスを失った場合も録音を終了する
+            // SwiftUI の再配置中に一時的にフォーカスが外れても、戻っていれば録音を継続する。
             DispatchQueue.main.async { [weak self] in
-                self?.onCancel?()
+                guard let self, window?.firstResponder !== self else { return }
+                onCancel?()
             }
         }
         return resigned
@@ -113,21 +113,16 @@ final class KeyCaptureView: NSView {
 
 /// SwiftUIからキーキャプチャViewを使うためのブリッジ
 struct HotkeyRecorderRepresentable: NSViewRepresentable {
-    let isRecording: Bool
     let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
     let onCancel: () -> Void
 
     func makeNSView(context: Context) -> KeyCaptureView {
-        let view = KeyCaptureView()
-        view.onKeyCapture = onCapture
-        view.onCancel = onCancel
-        return view
+        KeyCaptureView()
     }
 
     func updateNSView(_ nsView: KeyCaptureView, context: Context) {
         nsView.onKeyCapture = onCapture
         nsView.onCancel = onCancel
-        guard isRecording else { return }
         guard nsView.window?.firstResponder !== nsView else { return }
         nsView.window?.makeFirstResponder(nsView)
     }
@@ -138,26 +133,19 @@ struct HotkeyRecorderRepresentable: NSViewRepresentable {
 /// ホットキーレコーディングボタン
 /// 通常時はショートカット表示、クリックで録音モードに切り替え
 struct HotkeyRecorderButton: View {
-    let keyCode: UInt16
-    let modifiers: NSEvent.ModifierFlags
-    @Binding var isRecording: Bool
-    let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
-    let onStartRecording: () -> Void
-    let onCancelRecording: () -> Void
+    let editor: HotkeyEditor
+    let action: AppDelegate.KeyboardAction
+    let shortcutLabel: String
 
     var body: some View {
         ZStack {
-            if isRecording {
+            if editor.recordingAction == action {
                 HStack {
                     Text(L("management.hotkey_press_key"))
                         .foregroundStyle(.secondary)
                     HotkeyRecorderRepresentable(
-                        isRecording: isRecording,
-                        onCapture: { code, mods in
-                            isRecording = false
-                            onCapture(code, mods)
-                        },
-                        onCancel: { cancelRecordingIfNeeded() }
+                        onCapture: { editor.capture($0, modifiers: $1, for: action) },
+                        onCancel: { editor.cancelRecording(action) }
                     )
                     // 不可視だがファーストレスポンダーとして機能
                     .frame(width: 0, height: 0)
@@ -170,32 +158,17 @@ struct HotkeyRecorderButton: View {
                 )
             } else {
                 Button {
-                    startRecording()
+                    editor.beginRecording(action)
                 } label: {
-                    Text(KeyCodeMapper.shortcutDisplayString(
-                        keyCode: keyCode,
-                        modifiers: modifiers
-                    ))
+                    Text(shortcutLabel)
                         .font(.system(.body, design: .monospaced))
                         .frame(minWidth: 60)
                 }
+                .accessibilityLabel(action.label)
+                .accessibilityValue(shortcutLabel)
             }
         }
         .frame(height: 24)
-        .onDisappear {
-            cancelRecordingIfNeeded()
-        }
-    }
-
-    /// 録音中は登録済みのグローバルホットキーを外す（押したキーが既存のホットキーとして実行されないように）
-    private func startRecording() {
-        onStartRecording()
-        isRecording = true
-    }
-
-    private func cancelRecordingIfNeeded() {
-        guard isRecording else { return }
-        isRecording = false
-        onCancelRecording()
+        .onDisappear { editor.cancelRecording(action) }
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct PresetDetailView: View {
-    let viewModel: ManagementPanelViewModel
+    let previews: [CroppedImageHelper.Preview]
     let states: [WindowState]
     let selectedIndex: Int?
 
@@ -10,7 +10,7 @@ struct PresetDetailView: View {
             let state = states[index]
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    previewSection(state: state)
+                    ImagePreviewBox(image: previews[index].image)
 
                     Divider()
 
@@ -32,20 +32,13 @@ struct PresetDetailView: View {
         }
     }
 
-    // MARK: - Preview
-
-    @ViewBuilder
-    private func previewSection(state: WindowState) -> some View {
-        ImagePreviewBox(image: viewModel.croppedPreviewImage(for: state))
-    }
-
     // MARK: - Info
 
     @ViewBuilder
     private func infoSection(state: WindowState, index: Int) -> some View {
         DetailInfoLabels(
             name: state.imageName,
-            number: String(format: L("layout.front_position"), index + 1),
+            number: LayoutPresetText.frontPosition(at: index),
             detail: FormatUtils.formatDimensions(width: state.width, height: state.height)
         )
     }
@@ -95,7 +88,7 @@ struct PresetDetailView: View {
 
             if state.isGhostMode {
                 HStack {
-                    Label(L("management.ghost_mode_section"), systemImage: "ghost")
+                    Label(L("management.ghost_mode_section"), systemImage: AppConstants.ghostModeSymbol)
                         .font(.body)
                     Spacer()
                     Text(L("management.enabled"))
@@ -120,7 +113,7 @@ struct PresetDetailView: View {
 
             if state.isHidden {
                 HStack {
-                    Label(L("status.hidden"), systemImage: "eye.slash")
+                    Label(L("status.hidden"), systemImage: AppConstants.hiddenWindowSymbol)
                         .font(.body)
                     Spacer()
                 }

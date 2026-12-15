@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import ServiceManagement
 import Testing
 @testable import Sobani
@@ -6,10 +6,63 @@ import Testing
 /// シングルトンの一貫性、ステータス取得、トグル動作を検証するテスト（SMAppServiceはコード署名環境でのみ完全動作）
 @Suite @MainActor struct LaunchAtLoginManagerTests {
 
+    @Test(arguments: [SMAppService.Status.enabled, .notRegistered, .requiresApproval])
+    func menuHonorsDisplayedIntentAfterExternalChange(displayed: SMAppService.Status) throws {
+        let service = MockLoginItemService(mockStatus: displayed)
+        let manager = LaunchAtLoginManager(service: service)
+        let delegate = AppDelegate(loginManager: manager)
+        let menu = NSMenu()
+        delegate.updateSettingsMenu(menu, language: .english)
+        let action = #selector(AppDelegate.toggleLaunchAtLogin(_:))
+        let item = try #require(menu.items.first { $0.action == action })
+        #expect(item.state == displayed.menuState)
+        service.mockStatus = displayed.isRegistered ? .notRegistered : .enabled
+        try #require(NSApp.sendAction(action, to: item.target, from: item))
+        #expect(!service.registerCalled)
+        #expect(!service.unregisterCalled)
+        #expect(item.state == (displayed.isRegistered ? .off : .on))
+    }
+
+    @Test func pendingApprovalOpensSettingsAndCanBeCancelledFromMenu() throws {
+        let service = MockLoginItemService(mockStatus: .requiresApproval)
+        let opened = MockLoginItemService.settingsOpenCount
+        let manager = LaunchAtLoginManager(service: service)
+        #expect(manager.applySelection(true) == .requiresApproval)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
+        let delegate = AppDelegate(loginManager: manager)
+        let menu = NSMenu()
+        delegate.updateSettingsMenu(menu, language: .english)
+        let item = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleLaunchAtLogin(_:)) })
+        #expect(item.state == .mixed)
+        delegate.toggleLaunchAtLogin(item)
+        #expect(service.unregisterCalled)
+        #expect(item.state == .off)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
+    }
+
+    @Test func failedSelectionKeepsSystemStatusAndReportsError() {
+        let service = MockLoginItemService(mockStatus: .notRegistered, shouldThrow: true)
+        let manager = LaunchAtLoginManager(service: service)
+        var errors = 0
+        let result = manager.applySelection(true) { _ in errors += 1 }
+        #expect(result == .notRegistered)
+        #expect(errors == 1)
+    }
+
+    @Test func failedCancellationWhileApprovalIsPendingReopensSettings() {
+        let service = MockLoginItemService(mockStatus: .requiresApproval, shouldThrow: true)
+        let opened = MockLoginItemService.settingsOpenCount
+        let manager = LaunchAtLoginManager(service: service)
+        let status = manager.applySelection(false) { _ in Issue.record("承認待ちの状態で警告を表示した") }
+        #expect(status == .requiresApproval)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
+    }
+
     @Test func pendingApprovalCanBeCancelled() throws {
         let service = MockLoginItemService(mockStatus: .requiresApproval)
         let manager = LaunchAtLoginManager(service: service)
         #expect(manager.isRegistered)
+        #expect(service.statusReadCount == 1)
         #expect(!manager.isEnabled)
         try manager.setEnabled(true)
         #expect(!service.registerCalled)
@@ -19,7 +72,9 @@ import Testing
 
     /// sharedインスタンスが同一オブジェクトであることを検証
     @Test func sharedInstanceIsSingleton() {
-        #expect(LaunchAtLoginManager.shared === LaunchAtLoginManager.shared)
+        let shared = LaunchAtLoginManager.shared
+        #expect(shared === LaunchAtLoginManager.shared)
+        #expect(shared !== LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered)))
     }
 
     /// isEnabledがstatusの.enabled判定と一致することを検証
@@ -48,16 +103,6 @@ import Testing
     @Test func canCreateNewInstance() {
         let instance = LaunchAtLoginManager(service: SMAppService.mainApp)
         #expect(instance !== LaunchAtLoginManager.shared)
-    }
-
-    /// isEnabledとstatusの関係が一貫していることを検証（環境非依存）
-    @Test func isEnabledConsistentWithStatus() {
-        let manager = LaunchAtLoginManager.shared
-        if manager.status == .enabled {
-            #expect(manager.isEnabled == true)
-        } else {
-            #expect(manager.isEnabled == false)
-        }
     }
 
     // MARK: - DI Tests
@@ -109,13 +154,18 @@ import Testing
 }
 
 /// テスト用のモックログインアイテムサービス
-/// `@unchecked Sendable` は `@MainActor` テストスイート内でのみ使用すること。
-/// 並行テストではレースコンディションのリスクがある。
-final class MockLoginItemService: LoginItemService, @unchecked Sendable {
-    let mockStatus: SMAppService.Status
+@MainActor final class MockLoginItemService: LoginItemService {
+    private(set) static var settingsOpenCount = 0
+
+    static func openSystemSettingsLoginItems() {
+        settingsOpenCount += 1
+    }
+
+    var mockStatus: SMAppService.Status
     private let shouldThrow: Bool
     var registerCalled = false
     var unregisterCalled = false
+    private(set) var statusReadCount = 0
 
     init(mockStatus: SMAppService.Status, shouldThrow: Bool = false) {
         self.mockStatus = mockStatus
@@ -123,17 +173,20 @@ final class MockLoginItemService: LoginItemService, @unchecked Sendable {
     }
 
     var status: SMAppService.Status {
-        mockStatus
+        statusReadCount += 1
+        return mockStatus
     }
 
     func register() throws {
         if shouldThrow { throw MockError.testError }
         registerCalled = true
+        mockStatus = .enabled
     }
 
     func unregister() throws {
         if shouldThrow { throw MockError.testError }
         unregisterCalled = true
+        mockStatus = .notRegistered
     }
 
     enum MockError: Error {

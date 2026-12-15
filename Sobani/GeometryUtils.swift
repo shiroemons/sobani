@@ -1,39 +1,63 @@
 import Cocoa
 
 struct ScreenInfo: Sendable {
+    static let fallbackFrame = NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+
     let frame: NSRect
     let displayID: CGDirectDisplayID
     let isMain: Bool
     /// 再起動をまたいでも変わらないディスプレイ識別子（`displayID` は再起動で変わる）。
     let displayUUID: String?
 
-    init(frame: NSRect, displayID: CGDirectDisplayID, isMain: Bool, displayUUID: String? = nil) {
+    init(frame: NSRect, displayID: CGDirectDisplayID?, isMain: Bool, displayUUID: String? = nil) {
         self.frame = frame
-        self.displayID = displayID
+        self.displayID = displayID ?? AppConstants.unknownDisplayID
         self.isMain = isMain
         self.displayUUID = displayUUID
     }
 
     @MainActor
     static func current() -> [Self] {
-        NSScreen.screens.map { screen in
-            Self(
+        let main = NSScreen.main
+        return NSScreen.screens.map { screen in
+            let id = screen.displayID
+            return Self(
                 frame: screen.frame,
-                displayID: screen.displayID ?? AppConstants.unknownDisplayID,
-                isMain: screen == NSScreen.main,
-                displayUUID: screen.displayUUID
+                displayID: id,
+                isMain: screen == main,
+                displayUUID: id.flatMap(NSScreen.displayUUID(for:))
             )
         }
     }
 
     static func mainFrame(from screens: [Self]) -> NSRect {
-        screens.first(where: { $0.isMain })?.frame
-            ?? screens.first?.frame
-            ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+        frameOrFallback((screens.first(where: { $0.isMain }) ?? screens.first)?.frame)
+    }
+
+    static func frameOrFallback(_ frame: NSRect?) -> NSRect {
+        frame ?? fallbackFrame
     }
 }
 
 enum GeometryUtils {
+    nonisolated static func aspectRatio(of size: CGSize) -> CGFloat? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let ratio = size.width / size.height
+        return ratio > 0 && ratio.isFinite ? ratio : nil
+    }
+
+    static func clampedOpacity(_ value: CGFloat) -> CGFloat {
+        min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
+    }
+
+    static func clampedGhostAlpha(_ value: CGFloat) -> CGFloat {
+        min(max(value, AppConstants.ghostModeAlphaMin), AppConstants.ghostModeAlphaMax)
+    }
+
+    static func effectiveOpacity(_ opacity: CGFloat, isGhost: Bool, ghostAlpha: @autoclosure () -> CGFloat) -> CGFloat {
+        isGhost ? opacity * ghostAlpha() : opacity
+    }
+
     /// 回転後のバウンディングボックスサイズを計算
     static func rotatedBoundingBox(width: CGFloat, height: CGFloat, angleDegrees: CGFloat) -> NSSize {
         let radians = normalizeAngle(angleDegrees) * .pi / 180
@@ -76,9 +100,18 @@ enum GeometryUtils {
     }
 }
 
+extension NSWindow {
+    var visibleScreenFrame: NSRect {
+        ScreenInfo.frameOrFallback(NSScreen.orMain(screen)?.visibleFrame)
+    }
+}
+
 extension NSScreen {
-    /// Returns the main screen frame, or a fallback rect when no screen is available.
+    static func orMain(_ candidate: NSScreen?) -> NSScreen? {
+        candidate ?? main
+    }
+
     static var mainFrameOrFallback: NSRect {
-        main?.frame ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+        ScreenInfo.frameOrFallback(main?.frame)
     }
 }

@@ -82,7 +82,7 @@ enum ScreenRestorationUtils {
         of rect: NSRect,
         from oldScreenFrame: NSRect?,
         to screenFrame: NSRect,
-        visibleIn screenFrames: [NSRect]
+        visibleIn screenFrames: some Sequence<NSRect>
     ) -> NSPoint {
         let mapped = oldScreenFrame.map { mapOrigin(of: rect, from: $0, to: screenFrame) } ?? rect.origin
         guard !isVisible(NSRect(origin: mapped, size: rect.size), in: screenFrames) else { return mapped }
@@ -92,7 +92,7 @@ enum ScreenRestorationUtils {
     /// 矩形がいずれかのスクリーンと縦横とも `threshold` 以上重なっているか（`WindowState.isPositionVisible` と同じ基準）
     static func isVisible(
         _ rect: NSRect,
-        in screenFrames: [NSRect],
+        in screenFrames: some Sequence<NSRect>,
         threshold: CGFloat = AppConstants.screenIntersectionThreshold
     ) -> Bool {
         guard rect.size.width > 0, rect.size.height > 0 else { return false }
@@ -105,14 +105,13 @@ enum ScreenRestorationUtils {
     }
 
     /// 矩形との重なり面積が最大のスクリーンのインデックスを返す。どれとも重ならなければ nil。
-    static func indexOfLargestOverlap(for rect: NSRect, in screenFrames: [NSRect]) -> Int? {
+    static func indexOfLargestOverlap(for rect: NSRect, in screenFrames: some Sequence<NSRect>) -> Int? {
         var best: (index: Int, area: CGFloat)?
         for (index, frame) in screenFrames.enumerated() {
             let intersection = frame.intersection(rect)
             guard !intersection.isNull else { continue }
             let area = intersection.width * intersection.height
-            guard area > 0 else { continue }
-            if best == nil || area > (best?.area ?? 0) {
+            if area > (best?.area ?? 0) {
                 best = (index, area)
             }
         }
@@ -124,11 +123,8 @@ enum ScreenRestorationUtils {
     /// マウス座標の y はスクリーン最上端の行で `maxY` に一致し、`minY` には一致しない
     /// （`NSMouseInRect` と同じ半開区間 `minX ≤ x < maxX`, `minY < y ≤ maxY`）。
     /// `NSRect.contains` は `maxY` を含まないため、最上端（メニューバー上端）で判定が外れる。
-    static func indexOfScreen(containingMouseLocation point: NSPoint, in screenFrames: [NSRect]) -> Int? {
-        screenFrames.firstIndex { frame in
-            point.x >= frame.minX && point.x < frame.maxX
-                && point.y > frame.minY && point.y <= frame.maxY
-        }
+    static func indexOfScreen(containingMouseLocation point: NSPoint, in screenFrames: some Sequence<NSRect>) -> Int? {
+        screenFrames.enumerated().first { NSMouseInRect(point, $0.element, false) }?.offset
     }
 
     /// 2つのフレームが tolerance 以内で一致するか判定
@@ -154,11 +150,10 @@ enum ScreenRestorationUtils {
         }
         // savedDisplayUUID がある場合は、物理的に別ディスプレイと確定している別 UUID モニタへ誤マッチしないよう
         // UUID 未取得のスクリーンだけをフォールバック対象にする
-        let fallbackScreens = savedDisplayUUID == nil
-            ? availableScreens
-            : availableScreens.filter { $0.displayUUID == nil }
+        let fallbackScreens = availableScreens.lazy.filter { savedDisplayUUID == nil || $0.displayUUID == nil }
         // Phase 1: displayID 完全一致
-        if let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
+        if savedDisplayID != AppConstants.unknownDisplayID,
+           let match = fallbackScreens.first(where: { $0.displayID == savedDisplayID }) {
             return match
         }
         // Phase 2: ジオメトリベースのフォールバック
@@ -180,20 +175,20 @@ enum ScreenRestorationUtils {
         availableScreens: [ScreenInfo],
         tolerance: CGFloat
     ) -> ScreenInfo? {
-        let isUnknownDisplay = search.displayID == search.unknownDisplayID
-        // Phase 1: displayID 完全一致（unknownDisplayID でない場合のみ）
-        if !isUnknownDisplay, let match = availableScreens.first(where: { $0.displayID == search.displayID }) {
-            return match
+        if search.displayID != search.unknownDisplayID {
+            return findTargetScreen(
+                savedDisplayID: search.displayID, savedScreenFrame: search.savedScreenFrame,
+                availableScreens: availableScreens, tolerance: tolerance
+            )
         }
-        // Phase 2: ジオメトリベースのフォールバック
+        // ID がない場合、元の位置が画面端にわずかに重なるだけでは復元しない。
+        let frames = availableScreens.lazy.map(\.frame)
+        guard isVisible(search.originalRect, in: frames) else { return nil }
         if let savedFrame = search.savedScreenFrame,
            let match = availableScreens.first(where: { isFrameMatch($0.frame, savedFrame, tolerance: tolerance) }) {
             return match
         }
-        // Phase 3: 元の位置と最も重なるスクリーン（displayID が不明な場合のみ）
-        guard isUnknownDisplay,
-              let index = indexOfLargestOverlap(for: search.originalRect, in: availableScreens.map(\.frame))
-        else { return nil }
+        guard let index = indexOfLargestOverlap(for: search.originalRect, in: frames) else { return nil }
         return availableScreens[index]
     }
 }

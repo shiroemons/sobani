@@ -22,6 +22,15 @@ import Testing
 
     // MARK: - CornerRadii
 
+    @Test(arguments: CropGeometry.Corner.allCases)
+    func unlinkedRadiusChangesOnlyTheDraggedCorner(_ corner: CropGeometry.Corner) {
+        let before = CornerRadii(topLeft: 0.1, topRight: 0.2, bottomLeft: 0.3, bottomRight: 0.4)
+        let after = before.with(corner: corner, radius: 0.5)
+        for candidate in CropGeometry.Corner.allCases {
+            #expect(after.radius(for: candidate) == (candidate == corner ? 0.5 : before.radius(for: candidate)))
+        }
+    }
+
     @Test func cornerRadii_zero() {
         let zero = CornerRadii.zero
         #expect(abs(zero.topLeft) < AppConstants.floatingPointTolerance)

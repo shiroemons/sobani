@@ -2,6 +2,29 @@ import Cocoa
 import Testing
 @testable import Sobani
 
+extension StatusBarMenuTests {
+    @Test func offscreenWindowHasTheSameFallbackInBothWindowLists() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let window = delegate.makeImageWindow(image: image, displayName: "test.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        defer {
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        window.window.setFrameOrigin(NSPoint(x: 100_000, y: 100_000))
+        model.setPanelVisible(true)
+        let root = NSMenu()
+        delegate.updateStatusMenu(root)
+        let list = try #require(root.item(withMenuTag: .showCount)?.submenu)
+        delegate.updateStatusSubmenu(list)
+        let unknown = L("image.unknown")
+        #expect(list.items.first?.attributedTitle?.string.hasSuffix(unknown) == true)
+        #expect(model.windows.first?.subtitle.hasSuffix(unknown) == true)
+    }
+}
+
 @Suite("ScreenRestorationUtils Tests")
 struct ScreenRestorationUtilsTests {
 
@@ -421,6 +444,29 @@ struct ScreenRestorationUtilsScreenSearchTests {
 
     // MARK: - findTargetScreenForPending Tests
 
+    @Test func unknownDisplayIdentifierDoesNotMatchAnUnrelatedScreen() {
+        let unknown = AppConstants.unknownDisplayID
+        let first = ScreenInfo(frame: mainScreen.frame, displayID: unknown, isMain: true)
+        let second = ScreenInfo(frame: secondaryScreen.frame, displayID: unknown, isMain: false)
+        let result = ScreenRestorationUtils.findTargetScreen(
+            savedDisplayID: unknown, savedScreenFrame: second.frame, availableScreens: [first, second], tolerance: 100
+        )
+        #expect(result?.frame == second.frame)
+    }
+
+    @Test func unknownDisplayPrefersSavedFrameOverCurrentOverlapOnlyWhenVisible() {
+        let screens = [mainScreen, secondaryScreen]
+        func target(x: CGFloat) -> ScreenInfo? {
+            let search = ScreenRestorationUtils.PendingScreenSearch(
+                displayID: unknownID, savedScreenFrame: secondaryScreen.frame,
+                originalRect: NSRect(x: x, y: 100, width: 200, height: 200), unknownDisplayID: unknownID
+            )
+            return ScreenRestorationUtils.findTargetScreenForPending(search, availableScreens: screens, tolerance: 100)
+        }
+        #expect(target(x: 100)?.displayID == secondaryScreen.displayID)
+        #expect(target(x: -199) == nil)
+    }
+
     @Test("findTargetScreenForPending: displayID一致で見つかる")
     func findTargetScreenForPendingByDisplayID() {
         let screens = [mainScreen, secondaryScreen]
@@ -523,6 +569,18 @@ struct ScreenRestorationUtilsScreenSearchTests {
     }
 
     // MARK: - indexOfScreen(containingMouseLocation:)
+
+    @Test func mouseLocationUsesFirstMirroredScreenAndStopsSearching() {
+        let point = NSPoint(x: 100, y: 500)
+        #expect(ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: [NSRect]()) == nil)
+        var inspected = 0
+        let mirrors = [secondaryScreen.frame, mainScreen.frame, mainScreen.frame].lazy.map { frame in
+            inspected += 1
+            return frame
+        }
+        #expect(ScreenRestorationUtils.indexOfScreen(containingMouseLocation: point, in: mirrors) == 1)
+        #expect(inspected == 2)
+    }
 
     @Test(
         "indexOfScreen: マウス座標は minY < y ≤ maxY・minX ≤ x < maxX で判定する（最上端も含む）",

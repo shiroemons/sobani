@@ -1,9 +1,54 @@
-import CoreGraphics
+import AppKit
 import Testing
 @testable import Sobani
 
 /// 回転バウンディングボックス計算と角度正規化の正確性を検証するテスト
 @Suite @MainActor struct GeometryUtilsTests {
+    @Test func screenLookupUsesTheCurrentMainScreenOnlyWhenNoCandidateMatches() throws {
+        let screen = try #require(NSScreen.screens.first)
+        #expect(NSScreen.orMain(screen) === screen)
+        #expect(NSScreen.orMain(nil) === NSScreen.main)
+        let unknown = ScreenInfo(frame: screen.frame, displayID: nil, isMain: false)
+        #expect(unknown.displayID == AppConstants.unknownDisplayID)
+        #expect(unknown.displayUUID == nil)
+        #expect(ScreenInfo.mainFrame(from: [unknown]) == screen.frame)
+        let info = ScreenInfo.current()
+        #expect(info.map(\.frame) == NSScreen.screens.map(\.frame))
+        #expect(info.first(where: \.isMain)?.frame == NSScreen.main?.frame)
+    }
+
+    @Test func mainFrameUsesPrimaryThenFirstThenFallback() {
+        let left = ScreenInfo(frame: CGRect(x: -800, y: 0, width: 800, height: 600), displayID: 2, isMain: false)
+        let primary = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1280, height: 900), displayID: 1, isMain: true)
+        #expect(ScreenInfo.mainFrame(from: [left, primary]) == primary.frame)
+        #expect(ScreenInfo.mainFrame(from: [left]) == left.frame)
+        #expect(ScreenInfo.mainFrame(from: []) == CGRect(origin: .zero, size: AppConstants.fallbackScreenSize))
+    }
+
+    @Test func auxiliaryPanelStaysOnNegativeCoordinateDisplay() {
+        let screen = CGRect(x: -800, y: -100, width: 800, height: 600)
+        func origin(_ window: CGRect, height: CGFloat = 200) -> CGPoint {
+            NSPanel.auxiliaryPanelOrigin(near: window, panelSize: CGSize(width: 200, height: height), gap: 10, screenFrame: screen)
+        }
+        #expect(origin(CGRect(x: -780, y: -100, width: 80, height: 80)) == CGPoint(x: -690, y: -100))
+        #expect(origin(CGRect(x: -100, y: 400, width: 80, height: 80)) == CGPoint(x: -310, y: 300))
+        #expect(origin(screen) == CGPoint(x: -500, y: 100))
+        #expect(origin(screen, height: 700) == CGPoint(x: -500, y: -200))
+    }
+
+    @Test func aspectRatioRejectsInvalidAndOverflowingDimensions() {
+        #expect(GeometryUtils.aspectRatio(of: CGSize(width: 3, height: 2)) == 1.5)
+        for size in [
+            CGSize.zero, CGSize(width: -1, height: -2), CGSize(width: CGFloat.nan, height: 1),
+            CGSize(width: 1, height: CGFloat.infinity),
+            CGSize(width: CGFloat.greatestFiniteMagnitude, height: 0.5),
+            CGSize(width: CGFloat.leastNonzeroMagnitude, height: 2)
+        ] {
+            #expect(GeometryUtils.aspectRatio(of: size) == nil)
+            #expect(AspectRatioPreset.original.ratio(forImageSize: size) == nil)
+        }
+    }
+
     @Test func normalizeAngleCanonicalZero() {
         for angle in [CGFloat.nan, .infinity, -360, -.leastNonzeroMagnitude] {
             let normalized = GeometryUtils.normalizeAngle(angle)

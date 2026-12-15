@@ -1,11 +1,27 @@
 import Cocoa
 
-// テストホストでは実ユーザーの AppleLanguages を変更しない。
-if !AppDelegate.isRunningUnitTests {
-    _ = LanguageManager.shared
+@MainActor
+struct AppLaunch {
+    let application: NSApplication
+    let delegate: AppDelegate?
+
+    init(environment: [String: String], defaults: UserDefaults) {
+        let hostKeys = ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
+        // テストホストでは実ユーザーの設定やウィンドウを復元せず、サービスやホットキーも登録しない。
+        if hostKeys.contains(where: { environment[$0] != nil }) {
+            application = .shared
+            delegate = nil
+            return
+        }
+
+        // AppKit が最初の UI を作る前に言語を確定する。
+        LanguageManager.restoreLanguageAtLaunch(in: defaults)
+        _ = LanguageManager.shared
+        application = .shared
+        delegate = AppDelegate()
+    }
 }
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+let launch = AppLaunch(environment: ProcessInfo.processInfo.environment, defaults: .standard)
+launch.application.delegate = launch.delegate
+launch.application.run()

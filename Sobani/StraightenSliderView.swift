@@ -29,7 +29,7 @@ final class StraightenSliderView: NSView {
 
     // Inertia
     private var inertiaVelocity: CGFloat = 0
-    nonisolated(unsafe) private var inertiaTimer: Timer?
+    private var inertiaTimer: Timer?
     private var lastDragTime: TimeInterval = 0
     private var lastDragAngle: CGFloat = 0
     /// ドラッグを止めてからこの時間以上経って離した場合は慣性を付けない（止めた後の古い速度を使わない）
@@ -40,7 +40,7 @@ final class StraightenSliderView: NSView {
 
     // Fade trail
     private var fadingTicks: [Int: TimeInterval] = [:]
-    nonisolated(unsafe) private var fadeTimer: Timer?
+    private var fadeTimer: Timer?
     private var suppressesFadeTrail = false
     private static let tickLabelFont = NSFont.monospacedDigitSystemFont(
         ofSize: tickLabelFontSize, weight: .regular
@@ -87,74 +87,45 @@ final class StraightenSliderView: NSView {
 
         let minAngle = Int(AppConstants.straightenMinAngle)
         let maxAngle = Int(AppConstants.straightenMaxAngle)
+        let now = CACurrentMediaTime()
+        // システム色は外観に追従させ、色空間の変換は目盛りごとに繰り返さない。
+        let colors = fadingTicks.isEmpty ? nil : TickColors()
 
         for tickDeg in minAngle...maxAngle {
             let tickX = centerX + CGFloat(tickDeg) * tickSpacing + rulerOffset
 
             // ビューの範囲外は描画しない（パフォーマンス最適化）
-            guard tickX >= bounds.minX - tickSpacing && tickX <= bounds.maxX + tickSpacing else {
+            guard tickX >= bounds.minX - tickSpacing, tickX <= bounds.maxX + tickSpacing else {
                 continue
             }
 
-            let isMajor = tickDeg % Int(AppConstants.straightenMajorTickInterval) == 0
-            let isMinor = tickDeg % Int(AppConstants.straightenMinorTickInterval) == 0
+            let isMajor = tickDeg.isMultiple(of: AppConstants.straightenMajorTickInterval)
+            let isMinor = tickDeg.isMultiple(of: AppConstants.straightenMinorTickInterval)
 
-            var tickHeight: CGFloat
-            var lineWidth: CGFloat
-            var tickColor: CGColor
-
-            let fadeProgress: CGFloat?
-            if let fadeStart = fadingTicks[tickDeg] {
-                let elapsed = CACurrentMediaTime() - fadeStart
-                fadeProgress = min(
-                    CGFloat(elapsed) / Double(AppConstants.straightenFadeDuration), 1.0
-                )
-            } else {
-                fadeProgress = nil
-            }
-
-            if let progress = fadeProgress {
-                let normalHeight: CGFloat = isMajor ? Self.majorTickHeight
-                    : isMinor ? Self.minorTickHeight : Self.normalTickHeight
+            var tickHeight = isMajor ? Self.majorTickHeight : isMinor ? Self.minorTickHeight : Self.normalTickHeight
+            var lineWidth = isMajor ? Self.majorTickWidth : isMinor ? Self.minorTickWidth : Self.normalTickWidth
+            var tickColor = NSColor.secondaryLabelColor
+            if let colors, let fadeStart = fadingTicks[tickDeg] {
+                let progress = min(CGFloat(now - fadeStart) / AppConstants.straightenFadeDuration, 1)
                 tickHeight = AppConstants.straightenFadeHighlightHeight
-                    - (AppConstants.straightenFadeHighlightHeight - normalHeight) * progress
-                let normalWidth: CGFloat = isMajor ? Self.majorTickWidth
-                    : isMinor ? Self.minorTickWidth : Self.normalTickWidth
+                    - (AppConstants.straightenFadeHighlightHeight - tickHeight) * progress
                 lineWidth = AppConstants.straightenFadeHighlightWidth
-                    - (AppConstants.straightenFadeHighlightWidth - normalWidth) * progress
-                tickColor = Self.blendedTickColor(progress: progress).cgColor
-            } else if isMajor {
-                tickHeight = Self.majorTickHeight
-                lineWidth = Self.majorTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
-            } else if isMinor {
-                tickHeight = Self.minorTickHeight
-                lineWidth = Self.minorTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
-            } else {
-                tickHeight = Self.normalTickHeight
-                lineWidth = Self.normalTickWidth
-                tickColor = NSColor.secondaryLabelColor.cgColor
+                    - (AppConstants.straightenFadeHighlightWidth - lineWidth) * progress
+                tickColor = colors.blended(progress: progress)
             }
 
-            context.setStrokeColor(tickColor)
+            context.setStrokeColor(tickColor.cgColor)
             context.setLineWidth(lineWidth)
             context.move(to: CGPoint(x: tickX, y: centerY - tickHeight / 2))
             context.addLine(to: CGPoint(x: tickX, y: centerY + tickHeight / 2))
             context.strokePath()
 
             // 主目盛り（15°ごと）と0°に角度ラベルを描画
-            if isMajor || tickDeg == 0 {
+            if isMajor {
                 let labelText = "\(tickDeg)°"
-                let labelColor: NSColor
-                if let progress = fadeProgress {
-                    labelColor = Self.blendedTickColor(progress: progress)
-                } else {
-                    labelColor = NSColor.secondaryLabelColor
-                }
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: Self.tickLabelFont,
-                    .foregroundColor: labelColor
+                    .foregroundColor: tickColor
                 ]
                 let attrString = NSAttributedString(string: labelText, attributes: attrs)
                 let size = attrString.size()
@@ -202,30 +173,31 @@ final class StraightenSliderView: NSView {
         let deltaX = point.x - dragStartX
         // ドラッグ方向と角度変化の関係: 左ドラッグ → 角度増加（ルーラーが左にスクロール）
         let deltaAngle = -deltaX / AppConstants.cropEditorRulerTickSpacing
-        let newAngle = CropGeometry.clampStraightenAngle(dragStartAngle + deltaAngle)
+        angle = dragStartAngle + deltaAngle
 
         // 慣性用の速度計算（高ポーリング環境で 1ms 未満の連続イベントが来ても更新できるよう閾値未満時は基準時刻を保つ）
         let currentTime = event.timestamp
         let timeDelta = currentTime - lastDragTime
         if timeDelta >= Self.minDragTimeDelta {
-            let rawVelocity = (newAngle - lastDragAngle) / CGFloat(timeDelta)
+            let rawVelocity = (angle - lastDragAngle) / CGFloat(timeDelta)
                 * CGFloat(AppConstants.straightenInertiaFrameInterval)
             inertiaVelocity = max(-Self.maxInertiaVelocity, min(Self.maxInertiaVelocity, rawVelocity))
             lastDragTime = currentTime
-            lastDragAngle = newAngle
+            lastDragAngle = angle
         } else if timeDelta < 0 {
+            // 新しい時刻基準で速度を測り直すまで、以前の速度で慣性を開始しない。
+            inertiaVelocity = 0
             lastDragTime = currentTime
-            lastDragAngle = newAngle
+            lastDragAngle = angle
         }
 
-        angle = newAngle
         onAngleChanged?(angle)
     }
 
     override func mouseUp(with event: NSEvent) {
         guard isDragging else { return }
         isDragging = false
-        if event.timestamp - lastDragTime > Self.inertiaReleaseTimeout {
+        if !(0...Self.inertiaReleaseTimeout).contains(event.timestamp - lastDragTime) {
             inertiaVelocity = 0
         }
         if !startInertiaIfNeeded() {
@@ -237,11 +209,11 @@ final class StraightenSliderView: NSView {
     /// ホイール・トラックパッドで角度を変える。0° 付近でもスナップせず、操作が落ち着いたら履歴に記録する
     override func scrollWheel(with event: NSEvent) {
         guard !isDragging else { return }
-        stopInertia()
         let lines = event.verticalScrollLines
         let delta = lines * AppConstants.straightenScrollSensitivity
         guard delta.isFinite, abs(delta) >= AppConstants.normalizedTolerance else { return }
-        angle = CropGeometry.clampStraightenAngle(angle - delta)
+        stopInertia()
+        angle -= delta
         // 通知先が操作中（isInteracting）と判定できるよう、通知より先に終了待ちを予約する
         scrollEndDebouncer.schedule { [weak self] in
             self?.onDragEnded?()
@@ -251,7 +223,7 @@ final class StraightenSliderView: NSView {
 
     // MARK: - Lifecycle
 
-    deinit {
+    isolated deinit {
         inertiaTimer?.invalidate()
         fadeTimer?.invalidate()
     }
@@ -263,6 +235,8 @@ final class StraightenSliderView: NSView {
         isDragging || inertiaTimer != nil || scrollEndDebouncer.isPending
     }
 
+    var isFading: Bool { fadeTimer != nil }
+
     /// プログラムからの角度設定（フェードトレイルを起動しない）
     func setAngleSilently(_ newAngle: CGFloat) {
         suppressesFadeTrail = true
@@ -270,14 +244,20 @@ final class StraightenSliderView: NSView {
         suppressesFadeTrail = false
     }
 
-    /// 進行中のスクロール・慣性を確定停止し、待機中の履歴記録を実行する
+    /// 別の編集に移る前に進行中の操作を確定し、以降のドラッグイベントを無視する
     func commitPendingInteraction() {
         scrollEndDebouncer.flush()
         stopInertia(notify: true)
+        if isDragging {
+            isDragging = false
+            snapToZeroAndNotifyIfNeeded()
+            onDragEnded?()
+        }
     }
 
-    /// 進行中のスクロール・慣性・フェードを通知なしで停止する（Undo/Redo・破棄用）
+    /// 進行中の操作とフェードを通知なしで停止する（Undo/Redo・破棄用）
     func cancelPendingInteraction() {
+        isDragging = false
         scrollEndDebouncer.cancel()
         stopInertia(notify: false)
         stopFadeTrail()
@@ -315,37 +295,18 @@ final class StraightenSliderView: NSView {
 
     private func updateInertia() {
         inertiaVelocity *= AppConstants.straightenInertiaDecayRate
-        let newAngle = CropGeometry.clampStraightenAngle(angle + inertiaVelocity)
-
-        // 0°スナップ判定: 0°付近かつ速度が低い場合
-        if abs(newAngle) <= AppConstants.straightenZeroSnapThreshold
-            && abs(inertiaVelocity) < AppConstants.straightenInertiaMinVelocity * Self.zeroSnapVelocityFactor {
-            angle = 0
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        // 端到達で停止
+        let nextAngle = angle + inertiaVelocity
+        let speed = abs(inertiaVelocity)
+        let shouldSnap = abs(nextAngle) <= AppConstants.straightenZeroSnapThreshold
+            && speed < AppConstants.straightenInertiaMinVelocity * Self.zeroSnapVelocityFactor
+        angle = shouldSnap ? 0 : nextAngle
         let tolerance = AppConstants.floatingPointTolerance
-        if newAngle <= AppConstants.straightenMinAngle + tolerance
-            || newAngle >= AppConstants.straightenMaxAngle - tolerance {
-            angle = newAngle
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        // 速度閾値以下で停止
-        if abs(inertiaVelocity) < AppConstants.straightenInertiaMinVelocity {
-            angle = newAngle
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        angle = newAngle
+        let reachedLimit = angle <= AppConstants.straightenMinAngle + tolerance
+            || angle >= AppConstants.straightenMaxAngle - tolerance
         onAngleChanged?(angle)
+        if shouldSnap || reachedLimit || speed < AppConstants.straightenInertiaMinVelocity {
+            stopInertia()
+        }
     }
 
     private func stopInertia(notify: Bool = true) {
@@ -353,7 +314,7 @@ final class StraightenSliderView: NSView {
         inertiaTimer?.invalidate()
         inertiaTimer = nil
         inertiaVelocity = 0
-        if wasRunning && notify {
+        if wasRunning, notify {
             onDragEnded?()
         }
     }
@@ -382,14 +343,24 @@ extension StraightenSliderView {
         startFadeTimerIfNeeded()
     }
 
-    private static func blendedTickColor(progress: CGFloat) -> NSColor {
-        let primary = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
-        let secondary = NSColor.secondaryLabelColor.usingColorSpace(.sRGB) ?? NSColor.secondaryLabelColor
-        return primary.blended(withFraction: progress, of: secondary) ?? secondary
+    struct TickColors {
+        private let primary: NSColor?
+        private let secondary: NSColor
+
+        init(primary: NSColor = .labelColor, secondary: NSColor = .secondaryLabelColor) {
+            // パターン色などは補間できないため、通常の目盛り色を維持する。
+            let converted = secondary.usingColorSpace(.sRGB)
+            self.secondary = converted ?? secondary
+            self.primary = converted == nil ? nil : primary.usingColorSpace(.sRGB)
+        }
+
+        func blended(progress: CGFloat) -> NSColor {
+            primary?.blended(withFraction: progress, of: secondary) ?? secondary
+        }
     }
 
     private func startFadeTimerIfNeeded() {
-        guard fadeTimer == nil, !fadingTicks.isEmpty else { return }
+        guard !isFading, !fadingTicks.isEmpty else { return }
         let timer = Timer(
             timeInterval: AppConstants.straightenInertiaFrameInterval,
             repeats: true
@@ -404,13 +375,10 @@ extension StraightenSliderView {
 
     private func updateFade() {
         let now = CACurrentMediaTime()
-        fadingTicks = fadingTicks.filter {
-            now - $0.value < Double(AppConstants.straightenFadeDuration)
+        for (tick, start) in fadingTicks where now - start >= Double(AppConstants.straightenFadeDuration) {
+            fadingTicks.removeValue(forKey: tick)
         }
-        if fadingTicks.isEmpty {
-            fadeTimer?.invalidate()
-            fadeTimer = nil
-        }
+        if fadingTicks.isEmpty { stopFadeTrail() }
         needsDisplay = true
     }
 

@@ -4,47 +4,59 @@ import AppKit
 
 extension ManagementPanelViewModel {
 
+    var isShowingWindows: Bool { isPanelVisible && activeTab == .images }
+
+    func isShowingDetails(for windowId: Int) -> Bool {
+        isShowingWindows && selectedWindowIds.count == 1 && selectedWindowIds.contains(windowId)
+    }
+
     func flipWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.toggleFlip()
-        triggerRefresh()
+        updateWindow(windowId) { $0.toggleFlip() }
     }
 
     func openCropEditor(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.enterCropMode()
+        findImageWindow(by: windowId)?.enterCropMode()
     }
 
     func openAdjustPanel(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.showAdjustmentPanel()
+        findImageWindow(by: windowId)?.showAdjustmentPanel()
+    }
+
+    // 一覧の構築時に全画像の透過マスクを作らず、詳細を表示した窓だけ判定する。
+    func canRemoveBackground(windowId: Int) -> Bool {
+        isPanelVisible && findImageWindow(by: windowId)?.isRemoveBackgroundAvailable == true
     }
 
     func removeBackground(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.removeBackground { [weak self] in
+        guard isShowingWindows, let imageWindow = findImageWindow(by: windowId), imageWindow.isRemoveBackgroundAvailable else { return }
+        imageWindow.removeBackground(using: backgroundRemovalManager) { [weak self] in
             self?.triggerRefresh()
         }
     }
 
     func resetDisplay(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.resetDisplay()
-        triggerRefresh()
+        updateWindow(windowId) { $0.resetDisplay() }
     }
 
     // MARK: - Ghost Mode Custom Opacity
 
-    func setCustomGhostAlpha(windowId: Int, alpha: CGFloat) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setCustomGhostAlpha(alpha)
-        triggerRefresh()
+    func setCustomGhostAlphaEnabled(windowId: Int, enabled: Bool) {
+        editGhostAlpha(windowId: windowId) { $0.setCustomGhostAlphaEnabled(enabled) }
     }
 
-    func clearCustomGhostAlpha(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.setCustomGhostAlpha(nil)
-        triggerRefresh()
+    func adjustCustomGhostAlpha(windowId: Int, alpha: CGFloat) {
+        editGhostAlpha(windowId: windowId) { window in
+            guard window.canAdjustCustomGhostAlpha else { return }
+            window.setCustomGhostAlpha(alpha)
+        }
+    }
+
+    private func editGhostAlpha(windowId: Int, change: (ImageWindow) -> Void) {
+        guard isShowingDetails(for: windowId),
+              let window = findImageWindow(by: windowId), window.isGhostMode else { return }
+        let previous = window.customGhostAlpha
+        change(window)
+        if previous != window.customGhostAlpha { triggerRefresh() }
     }
 
     // MARK: - Image Addition
@@ -53,48 +65,36 @@ extension ManagementPanelViewModel {
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
         panel.allowsMultipleSelection = true
         Task {
-            guard await runDialog(panel) == .OK else { return }
-            var failedNames: [String] = []
-            for url in panel.urls {
-                // 登録・ウィンドウ作成はそれぞれ registeredImagesDidChange / imageWindowListDidChange を発行し、
-                // 一覧の更新は通知の監視側で行われる
-                let succeeded = createWindow
-                    ? appDelegate?.createNewWindow(registeringImageAt: url) ?? false
-                    : ImageManager.shared.registerImage(from: url) != nil
-                if !succeeded {
-                    failedNames.append(url.lastPathComponent)
-                }
-            }
-            ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)
+            let urls = await runDialog(panel)
+            guard !urls.isEmpty, let appDelegate else { return }
+            let failedNames = appDelegate.registerImages(at: urls, createWindows: createWindow, in: imageManager)
+            ImageFileDialog.showLoadFailedAlert(fileNames: failedNames, using: appDelegate.presentAlert)
         }
     }
 
     // MARK: - Registered Images
 
     func addFromRegisteredImage(name: String) {
-        appDelegate?.createNewWindow(imageName: name)
+        if appDelegate?.createNewWindow(imageName: name, in: imageManager) == false {
+            refreshRegisteredImageNames()
+        }
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
-        ImageManager.shared.loadRegisteredThumbnailCached(named: name, maxPixelSize: 300)
+        registeredImagePreview(name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight)
     }
 
-    func croppedPreviewImage(for state: WindowState) -> NSImage? {
-        let resolved = AppDelegate.resolvedImage(named: state.imageName)
-        let displayed = state.forDisplayedImage(named: resolved.displayName)
-        return CroppedImageHelper.croppedImage(
-            from: resolved.image, cropRect: displayed.cropRect, imageName: displayed.imageName
+    func registeredImagePreview(name: String, maxPixelSize: CGFloat) -> NSImage? {
+        // パネルを隠している間も一覧の選択は保ち、画像への参照だけを外す。
+        guard isPanelVisible else { return nil }
+        return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
+    }
+
+    func imageDeletion(named name: String) -> RegisteredImageDeletion? {
+        guard let appDelegate else { return nil }
+        return RegisteredImageDeletion(
+            name: name, windows: appDelegate.allImageWindows, presets: presetManager, images: imageManager
         )
-    }
-
-    func removeRegisteredImage(named name: String) {
-        guard ImageManager.shared.removeRegisteredImage(named: name) else {
-            AlertFactory.showImageDeletionError()
-            return
-        }
-        // この画像を表示中のウィンドウをデフォルト画像へ戻す（存在しない画像名を保持させない）。
-        // 選択の解除と一覧の更新は registeredImagesDidChange / imageWindowStateDidChange の監視側で行われる
-        appDelegate?.imageWindowDidDeleteImage(named: name)
     }
 
     func windowCountUsingImage(named name: String) -> Int {
@@ -103,53 +103,72 @@ extension ManagementPanelViewModel {
 
     // MARK: - Window Management
 
-    /// 指定ウィンドウを削除すると、すべてのウィンドウがなくなる（＝アプリが終了する）か。
-    func deletionRemovesAllWindows(_ windowIds: Set<Int>) -> Bool {
-        Self.deletionRemovesAllWindows(
-            deleting: windowIds, existingIds: appDelegate?.zOrderedWindows.map(\.windowId) ?? []
-        )
+    struct WindowDeletion {
+        let windowIds: Set<Int>
+        let title: String
     }
 
-    nonisolated static func deletionRemovesAllWindows(deleting windowIds: Set<Int>, existingIds: [Int]) -> Bool {
+    /// 最後の窓を閉じるとアプリが終了するため、その場合だけ確認を待つ。
+    func requestDeletion(of windowIds: Set<Int>) -> WindowDeletion? {
+        guard !windowIds.isEmpty, let current = appDelegate?.zOrderedWindows, let first = current.first else {
+            return nil
+        }
+        let ids = current.lazy.map(\.windowId)
+        guard Self.deletionRemovesAllWindows(deleting: windowIds, existingIds: ids) else {
+            deleteWindows(windowIds: windowIds)
+            return nil
+        }
+        // 選択に残った古い ID を、確認中に追加された窓の削除に使わない。
+        let title = current.count == 1
+            ? String(format: L("management.delete_confirm_single"), first.localizedDisplayName)
+            : String(format: L("management.delete_confirm_multi"), current.count)
+        return WindowDeletion(windowIds: Set(ids), title: title)
+    }
+
+    nonisolated static func deletionRemovesAllWindows(
+        deleting windowIds: Set<Int>, existingIds: some Collection<Int>
+    ) -> Bool {
         !existingIds.isEmpty && existingIds.allSatisfy(windowIds.contains)
     }
 
     func deleteWindows(windowIds: Set<Int>) {
-        guard let appDelegate else { return }
-        let windowsToDelete = appDelegate.zOrderedWindows.filter { windowIds.contains($0.windowId) }
-        for imageWindow in windowsToDelete {
-            removeImageWindow(imageWindow)
-        }
+        appDelegate?.closeImageWindows { windowIds.contains($0.windowId) }
         selectedWindowIds.subtract(windowIds)
     }
 
     func duplicateWindow(windowId: Int) {
-        guard let appDelegate, let imageWindow = findImageWindow(by: windowId) else { return }
-        let screens = ScreenInfo.current()
-        let source = WindowStateManager.captureState(from: imageWindow, screens: screens)
+        guard let appDelegate, let imageWindow = findImageWindow(by: windowId),
+              let image = imageWindow.imageView.sourceImage else { return }
+        let source = WindowStateManager.captureState(from: imageWindow, displayAnchor: nil)
         var copy = source.withPosition(
             originX: source.originX + 20, originY: source.originY - 20, displayAnchor: nil
         )
         copy.windowId = appDelegate.issueWindowId()
         copy.isHidden = false
-        let duplicate = appDelegate.createImageWindow(from: copy)
-        duplicate.restore(from: copy, screens: screens)
-        appDelegate.addImageWindow(duplicate)
+        // 同名の登録画像が差し替わっていても、複製元と同じ内容を表示する。
+        let duplicate = appDelegate.makeImageWindow(
+            image: image, displayName: copy.imageName, windowId: copy.windowId, in: imageWindow.imageManager
+        )
+        duplicate.restore(from: copy, reusingCropFrom: imageWindow.imageView, positionLogger: appDelegate.positionLogger)
+        appDelegate.addImageWindows([duplicate])
     }
 
     func centerWindow(windowId: Int) {
-        guard let imageWindow = findImageWindow(by: windowId) else { return }
-        imageWindow.centerOnScreen()
-        triggerRefresh()
+        updateWindow(windowId) { $0.centerOnScreen() }
     }
 
-    func moveWindows(from source: IndexSet, to destination: Int) {
-        appDelegate?.reorderWindows(from: source, to: destination)
-        triggerRefresh()
-    }
-
-    fileprivate func removeImageWindow(_ imageWindow: ImageWindow) {
-        appDelegate?.closeImageWindow(imageWindow)
+    func moveHandler(for rows: [WindowInfo]) -> (IndexSet, Int) -> Void {
+        // ドラッグ開始時の行順だけを残し、閉じた窓の元画像やサムネイルは保持しない。
+        let ids = rows.map(\.windowId)
+        return { [weak self] source, destination in
+            guard let self, isShowingWindows, let appDelegate,
+                  let last = source.last, last < ids.count,
+                  (0...ids.count).contains(destination),
+                  appDelegate.zOrderedWindows.lazy.map(\.windowId).elementsEqual(ids) else { return }
+            var updated = appDelegate.zOrderedWindows
+            updated.move(fromOffsets: source, toOffset: destination)
+            appDelegate.applyWindowOrder(updated, trigger: .reorder)
+        }
     }
 
     // MARK: - Layout Delegate Methods
@@ -158,44 +177,41 @@ extension ManagementPanelViewModel {
         appDelegate?.persistableWindowStates()
     }
 
-    func applyLayout(_ preset: LayoutPreset) {
-        appDelegate?.applyLayout(preset)
+    func applyLayout(_ preset: LayoutPreset) -> Bool {
+        guard appDelegate?.applySavedLayout(preset, in: presetManager, images: imageManager) == true else { return false }
+        presetBrowser.showToast(.success(String(format: L("layout.applied_message"), preset.name)))
+        return true
+    }
+
+    func updateLayout(_ preset: LayoutPreset) {
+        guard appDelegate?.updateLayout(preset, in: presetManager) == true else { return }
+        presetBrowser.showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 
     func createNewLayout(name: String) {
-        appDelegate?.createNewLayout(name: name)
-    }
-
-    // MARK: - Layout Preset Methods
-
-    func loadPresets() -> [LayoutPreset] {
-        LayoutPresetManager.shared.loadPresets()
+        appDelegate?.createNewLayout(name: name, in: presetManager, images: imageManager)
     }
 
     @discardableResult
     func savePreset(name: String, states: [WindowState]) -> Bool {
-        LayoutPresetManager.shared.savePreset(name: name, states: states)
+        guard !states.isEmpty else { return false }
+        return presetManager.savePreset(name: name, states: states, allowOverwrite: false)
     }
 
     @discardableResult
-    func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
-        LayoutPresetManager.shared.updatePreset(preset, states: states)
+    func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
+        presetManager.renamePreset(preset, to: newName, allowOverwrite: false)
     }
 
-    @discardableResult
-    func renamePreset(from oldName: String, to newName: String) -> Bool {
-        LayoutPresetManager.shared.renamePreset(from: oldName, to: newName)
+    func deletePreset(_ preset: LayoutPreset) -> Bool {
+        guard let deleted = presetManager.deletePreset(preset) else { return false }
+        presetBrowser.showToast(.deleted(deleted))
+        return true
     }
 
-    /// `name` で保存すると `excluded` 以外の既存プリセットを上書きしてしまうか。
-    func presetExists(named name: String, excluding excluded: String? = nil) -> Bool {
-        LayoutPresetManager.shared.presetExists(named: name, excluding: excluded)
-    }
-    func deletePreset(named name: String) -> Bool {
-        LayoutPresetManager.shared.deletePreset(named: name)
-    }
-
-    func restorePreset(_ preset: LayoutPreset) -> Bool {
-        LayoutPresetManager.shared.restorePreset(preset)
+    func restoreDeletedPreset(_ preset: LayoutPreset) -> Bool {
+        guard presetBrowser.toast == .deleted(preset), presetManager.restorePreset(preset) else { return false }
+        presetBrowser.dismissToast()
+        return true
     }
 }

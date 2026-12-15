@@ -1,0 +1,444 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Sobani
+
+private final class AcceptedOpenPanel: NSOpenPanel {
+    var selected: [URL] = []
+    override var urls: [URL] { selected }
+
+    override func beginSheetModal(for window: NSWindow, completionHandler handler: @escaping (NSApplication.ModalResponse) -> Void) {
+        Task { @MainActor in handler(.OK) }
+    }
+}
+
+private final class AcceptedSavePanel: NSSavePanel {
+    var destination: URL?
+    override var url: URL? { destination }
+
+    override func beginSheetModal(for window: NSWindow, completionHandler handler: @escaping (NSApplication.ModalResponse) -> Void) {
+        Task { @MainActor in handler(.OK) }
+    }
+}
+
+extension RegisteredImagePreviewTests {
+    @Test func leavingTheRowRestoresThePlaceholderAndReleasesThePreview() throws {
+        var hover = RegisteredImagePreviewState()
+        let proposal = CGSize(width: 300, height: 300)
+        weak var displayed: NSImage?
+        try autoreleasepool {
+            let host = NSHostingController(rootView: ImagePickerPreview(hover: hover))
+            let placeholder = host.sizeThatFits(in: proposal)
+            let image = try DraggableImageViewImageReplacementTests.makeImage(width: 320, height: 320)
+            hover.update("photo.png", isVisible: true) { _ in image }
+            displayed = image
+            host.rootView = ImagePickerPreview(hover: hover)
+            #expect(host.sizeThatFits(in: proposal) == CGSize(width: 150, height: 150))
+            hover.update("photo.png", isVisible: false) { _ in
+                Issue.record("退出時に画像が再読み込みされた")
+                return nil
+            }
+            host.rootView = ImagePickerPreview(hover: hover)
+            #expect(host.sizeThatFits(in: proposal) == placeholder)
+        }
+        #expect(hover.preview == nil)
+        #expect(displayed == nil)
+    }
+}
+
+extension ManagementPanelHostingTests {
+    @Test func cropOverlayUsesSquareBoundsForMissingDimensions() {
+        let overlay = CropOverlayPreviewView(originalImage: NSImage(size: .zero), cropRect: .full)
+        let host = NSHostingController(rootView: overlay)
+        let size = host.sizeThatFits(in: CGSize(width: 250, height: 100))
+        #expect(size == CGSize(width: 100, height: 100))
+    }
+}
+
+extension WindowSessionTests {
+    @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        weak var released: NSImage?
+        let move = try autoreleasepool {
+            let image = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+            released = image
+            let first = session.makeImageWindow(image: image, displayName: "first.png", windowId: 1)
+            let other = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+            let second = session.makeImageWindow(image: other, displayName: "second.png", windowId: 2)
+            session.zOrderedWindows = [first, second]
+            model.triggerRefresh()
+            let move = model.moveHandler(for: model.windows)
+            model.setPanelVisible(false)
+            move(IndexSet(integer: 0), 2)
+            #expect(session.zOrderedWindows.map(\.windowId) == [1, 2])
+            model.deleteWindows(windowIds: [1])
+            return move
+        }
+        #expect(released == nil)
+        move(IndexSet(integer: 0), 2)
+        #expect(session.zOrderedWindows.map(\.windowId) == [2])
+    }
+
+    @Test func detachedPanelCannotPrepareAnImageDeletion() throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "retained.png"))
+        var owner: AppDelegate? = AppDelegate(presetManager: session.presetManager, imageManager: images)
+        let model = try ManagementPanelViewModel(appDelegate: #require(owner))
+        try #require(model.imageDeletion(named: name) != nil)
+        owner = nil
+        #expect(model.appDelegate == nil)
+        #expect(model.imageDeletion(named: name) == nil)
+        #expect(images.registeredImageNames() == [name])
+    }
+
+    @Test(arguments: [true, false])
+    func emptyListAddsImageToTheRequestedDestination(createWindow: Bool) async throws {
+        let source = directory.appendingPathComponent("new.png")
+        try createTestPNGData().write(to: source)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.selectedTab = createWindow ? .images : .registeredImages
+        model.setPanelVisible(true)
+        let host = createWindow
+            ? ManagementPanelTestHost(WindowListView(viewModel: model))
+            : ManagementPanelTestHost(RegisteredImagesView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        model.presentFileDialog = { _, _ in [source] }
+        // 登録画像の一覧にはボタンの上にヒントがもう一行ある。
+        let offset = CGSize(width: 0, height: createWindow ? 51 : 58)
+        try host.send(.leftMouseDown, offset: offset)
+        try host.send(.leftMouseUp, offset: offset)
+        try await host.waitForLayout { model.registeredImageNames == ["new.png"] }
+        #expect(session.zOrderedWindows.map(\.displayName) == (createWindow ? ["new.png"] : []))
+    }
+
+    @Test func acceptedSheetsReturnAllSelectedFilesOrOneDestination() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.setPanelVisible(true)
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let open = AcceptedOpenPanel()
+        open.selected = ["first.png", "second.png"].map { directory.appendingPathComponent($0) }
+        let selected = await model.runDialog(open)
+        #expect(selected == open.selected)
+        let save = AcceptedSavePanel()
+        let destination = directory.appendingPathComponent("export.json")
+        save.destination = destination
+        let saved = await model.runDialog(save)
+        #expect(saved == [destination])
+        save.destination = nil
+        let missing = await model.runDialog(save)
+        #expect(missing.isEmpty)
+    }
+
+    @Test func closingPanelCancelsAttachedSaveDialog() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        let save = NSSavePanel()
+        let request = Task { await model.runDialog(save) }
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { host.panel.attachedSheet != nil }
+        host.panel.orderOut(nil)
+        model.setPanelVisible(false)
+        try await host.waitForLayout { host.panel.attachedSheet == nil }
+        let urls = await request.value
+        #expect(urls.isEmpty)
+    }
+
+    @Test func fileSelectionRequiresAVisiblePanelAndRejectsDuplicateSheets() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let destination = directory.appendingPathComponent("export.json")
+        var requests = 0
+        model.presentFileDialog = { [weak model] _, window in
+            requests += 1
+            #expect(window === model?.presentingWindow)
+            if requests == 1 {
+                let nested = await model?.runDialog(NSOpenPanel())
+                #expect(nested?.isEmpty == true)
+                return []
+            }
+            return [destination]
+        }
+        let save = NSSavePanel()
+        let hidden = await model.runDialog(save)
+        #expect(hidden.isEmpty)
+        #expect(requests == 0)
+        model.setPanelVisible(true)
+        let cancelled = await model.runDialog(save)
+        #expect(cancelled.isEmpty)
+        #expect(requests == 1)
+        let selected = await model.runDialog(save)
+        #expect(selected == [destination])
+        #expect(requests == 2)
+        model.presentFileDialog = { [weak model] _, _ in
+            model?.setPanelVisible(false)
+            model?.setPanelVisible(true)
+            return [destination]
+        }
+        let stale = await model.runDialog(NSOpenPanel())
+        #expect(stale.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func addingMultipleFilesReportsOnlyFailedNames(createWindow: Bool) async throws {
+        let first = directory.appendingPathComponent("first.png")
+        let second = directory.appendingPathComponent("second.png")
+        let missing = directory.appendingPathComponent("missing.png")
+        let data = try createTestPNGData()
+        try data.write(to: first)
+        try data.write(to: second)
+        _ = try #require(images.registerPNGData(data, name: "exists.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.selectedTab = .registeredImages
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(RegisteredImagesView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var failures: [String] = []
+        session.presentAlert = { alert in
+            failures.append(alert.informativeText)
+            return .alertFirstButtonReturn
+        }
+        model.presentFileDialog = { dialog, _ in
+            #expect((dialog as? NSOpenPanel)?.allowsMultipleSelection == true)
+            return [first, missing, second]
+        }
+        if createWindow {
+            model.addImageFromFile()
+        } else {
+            let table = try #require(host.view.descendants(of: NSTableView.self).first)
+            let list = try #require(table.enclosingScrollView)
+            let frame = list.convert(list.bounds, to: host.view)
+            let add = try #require(host.view.descendants(of: NSView.self).first {
+                let button = $0.convert($0.bounds, to: host.view)
+                return !button.isEmpty && button.minX > frame.midX && button.maxX <= frame.maxX && button.maxY <= frame.minY
+            })
+            try host.click(add)
+        }
+        try await host.waitForLayout { !failures.isEmpty }
+        #expect(model.registeredImageNames == ["exists.png", "first.png", "second.png"])
+        #expect(session.zOrderedWindows.count == (createWindow ? 2 : 0))
+        #expect(failures.count == 1)
+        #expect(failures.first?.contains("missing.png") == true)
+        #expect(failures.first?.contains("first.png") == false)
+        #expect(failures.first?.contains("second.png") == false)
+    }
+
+    @Test func cancellingImageSelectionDoesNotOpenWindowsOrReportAnError() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var requested = false
+        model.presentFileDialog = { _, _ in
+            requested = true
+            return []
+        }
+        session.presentAlert = { _ in
+            Issue.record("キャンセル時にエラーが表示された")
+            return .alertFirstButtonReturn
+        }
+        model.addImageFromFile()
+        try await host.waitForLayout { requested }
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(model.registeredImageNames.isEmpty)
+    }
+
+    enum PendingCloseAction: CaseIterable {
+        case confirm
+        case changeLayout
+        case hidePanel
+    }
+
+    @Test(arguments: PendingCloseAction.allCases)
+    func deleteKeyConfirmsClosingTheLastWindows(_ action: PendingCloseAction) async throws {
+        try #require(session.stateManager.saveStates([state(id: 1), state(id: 2)]))
+        session.restoreWindowSession(images: images)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        model.selectedWindowIds = [1, 2]
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first)
+        try await host.waitForLayout { table.selectedRowIndexes.count == 2 }
+        func pressDelete() async throws {
+            try #require(host.panel.makeFirstResponder(table))
+            try await host.waitForLayout { host.panel.firstResponder === table }
+            await Task.yield()
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.panel.windowNumber,
+                context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51
+            ))
+            if !host.panel.performKeyEquivalent(with: event) { host.panel.sendEvent(event) }
+        }
+        try await pressDelete()
+        try await host.pressConfirmationButton(L("management.cancel"))
+        #expect(model.selectedWindowIds == [1, 2])
+        #expect(session.zOrderedWindows.count == 2)
+        try await pressDelete()
+        try await host.waitForLayout { host.panel.attachedSheet != nil }
+        if action == .hidePanel {
+            model.setPanelVisible(false)
+            try await host.waitForLayout { host.panel.attachedSheet == nil }
+            #expect(session.zOrderedWindows.count == 2)
+            return
+        }
+        if action == .changeLayout {
+            let layout = LayoutPreset(name: "Home", createdAt: Date(), states: [state(id: 1)])
+            session.applyLayout(layout, images: images)
+        }
+        try await host.pressConfirmationButton(L("management.context.close"))
+        #expect(session.zOrderedWindows.count == (action == .changeLayout ? 1 : 0))
+        #expect(model.selectedWindowIds.isEmpty)
+    }
+
+    @Test func hidingWindowListDismissesTheImagePicker() async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "photo.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        // ツールバー右端にある画像追加ボタンのフォーカス枠。
+        let add = try #require(host.view.descendants(of: NSView.self).first {
+            let frame = $0.convert($0.bounds, to: host.view)
+            return !frame.isEmpty && frame.minX > host.view.bounds.midX && frame.maxY < host.view.bounds.midY
+        })
+        try host.click(add)
+        try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) == true }
+        model.setPanelVisible(false)
+        try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) != true }
+        try #require(images.removeRegisteredImage(named: name))
+        model.setPanelVisible(true)
+        try await host.waitForLayout { model.registeredImageNames.isEmpty }
+        #expect(host.panel.childWindows?.contains(where: { $0.isVisible }) != true)
+        #expect(session.zOrderedWindows.isEmpty)
+    }
+
+    @Test func pickerClosesAndOpensOnlyTheChosenImage() async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "photo.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        var presented = true
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { presented }, set: { presented = $0 }))
+        let host = ManagementPanelTestHost(picker)
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let scroll = try #require(host.view.descendants(of: NSScrollView.self).first)
+        let document = try #require(scroll.documentView)
+        try host.click(document)
+        try await host.waitForLayout { !presented }
+        #expect(session.zOrderedWindows.map(\.displayName) == [name])
+    }
+
+    @Test func newImageButtonClosesThePickerBeforeOpeningFileSelection() async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "registered.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        var presented = true
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { presented }, set: { presented = $0 }))
+        let host = ManagementPanelTestHost(picker, size: CGSize(
+            width: AppConstants.managementImagePickerPopoverWidth,
+            height: AppConstants.managementImagePickerPopoverHeight
+        ))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var requested = false
+        model.presentFileDialog = { _, _ in
+            #expect(!presented)
+            requested = true
+            return []
+        }
+        let scroll = try #require(host.view.descendants(of: NSScrollView.self).first)
+        let frame = scroll.convert(scroll.bounds, to: host.view)
+        // 登録画像一覧の上にある新規画像ボタンのテキストを押す。
+        let point = CGPoint(x: frame.minX + 64, y: host.view.isFlipped ? frame.minY - 42 : frame.maxY + 42)
+        try host.click(at: point)
+        try await host.waitForLayout { requested }
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(model.registeredImageNames == [name])
+    }
+
+    @Test func windowRowMenuCentersAndDuplicatesTheChosenWindow() async throws {
+        try #require(session.stateManager.saveStates([state(id: 1)]))
+        session.restoreWindowSession(images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let screen = try #require(window.window.screen ?? NSScreen.main)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first)
+        let row = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        host.view.layoutSubtreeIfNeeded()
+        let location = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let event = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.panel.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        var targets = row.descendants(of: NSView.self)
+        var ancestor: NSView? = row
+        while let view = ancestor {
+            targets.append(view)
+            ancestor = view.superview
+        }
+        let centerTitle = L("management.context.center")
+        let menu = try #require(targets.lazy.compactMap { $0.menu(for: event) }.first { $0.item(withTitle: centerTitle) != nil })
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: centerTitle))
+        try await host.waitForLayout { abs(window.imageFrameInScreen.midX - screen.visibleFrame.midX) < 1 }
+        #expect(abs(window.imageFrameInScreen.midY - screen.visibleFrame.midY) < 1)
+
+        let duplicateIndex = menu.indexOfItem(withTitle: L("management.context.duplicate"))
+        try #require(duplicateIndex >= 0)
+        menu.performActionForItem(at: duplicateIndex)
+        try await host.waitForLayout { session.zOrderedWindows.count == 2 }
+        let duplicate = try #require(session.zOrderedWindows.first { $0 !== window })
+        #expect(duplicate.imageView.sourceImage === window.imageView.sourceImage)
+        let closeIndex = menu.indexOfItem(withTitle: L("management.context.close"))
+        try #require(closeIndex >= 0)
+        menu.performActionForItem(at: closeIndex)
+        try await host.waitForLayout { session.zOrderedWindows.count == 1 }
+        #expect(session.zOrderedWindows.first === duplicate)
+        #expect(duplicate.imageFrameInScreen.origin == CGPoint(x: window.imageFrameInScreen.minX + 20, y: window.imageFrameInScreen.minY - 20))
+    }
+}
