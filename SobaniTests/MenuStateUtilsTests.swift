@@ -362,6 +362,40 @@ struct MenuStateUtilsTests {
 
 }
 
+extension WindowSessionTests {
+    @Test func statusMenuRestoresHiddenWindowsAndRejectsAnImageRemovedWhileOpen() throws {
+        let menu = try #require(session.buildNewWindowMenuItem().submenu)
+        let missing = "\(UUID().uuidString).png"
+        session.updateNewWindowMenu(menu, imageNames: { [missing] })
+        let add = try #require(menu.items.first { $0.action == #selector(AppDelegate.addNewWindowFromMenu) })
+        menu.performActionForItem(at: menu.index(of: add))
+        menu.performActionForItem(at: menu.index(of: add))
+        let windows = session.zOrderedWindows
+        try #require(windows.count == 2)
+        #expect(windows.allSatisfy { $0.displayName == AppConstants.defaultImageName })
+        #expect(windows[0].windowId != windows[1].windowId)
+
+        var errors = 0
+        session.presentAlert = { alert in
+            #expect(alert.messageText == L("image.error.load_failed"))
+            #expect(alert.informativeText.contains(missing))
+            errors += 1
+            return .alertFirstButtonReturn
+        }
+        let removed = try #require(menu.items.first { $0.representedObject as? String == missing })
+        menu.performActionForItem(at: menu.index(of: removed))
+        #expect(errors == 1)
+        session.hideAllWindows()
+        #expect(session.areWindowsHidden)
+        let controls = NSMenu()
+        session.updateStatusMenu(controls)
+        let front = try #require(controls.items.first { $0.action == #selector(AppDelegate.bringAllToFront) })
+        controls.performActionForItem(at: controls.index(of: front))
+        #expect(windows.allSatisfy { !$0.isHidden && $0.window.isVisible })
+        #expect(session.zOrderedWindows.map(\.windowId) == windows.map(\.windowId))
+    }
+}
+
 @Suite @MainActor struct StatusBarMenuTests {
     @Test func windowActionsRecheckVisibilityAndPreserveOrderAfterDismissal() throws {
         let delegate = AppDelegate()
