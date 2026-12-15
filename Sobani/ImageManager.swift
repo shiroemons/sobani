@@ -21,7 +21,7 @@ final class ImageManager {
     }
 
     private let baseDirectory: URL?
-    private var cachedImageNames: [String]?
+    private var cachedImageNames: (directory: ImageFile, names: [String])?
     // 最後の表示先が閉じた時点でフル解像度の画像を解放する。
     private struct SharedImage {
         weak var image: NSImage?
@@ -51,17 +51,30 @@ final class ImageManager {
         }
     }
 
-    private func insertIntoCache(_ name: String) {
-        if let index = cachedImageNames?.firstIndex(where: { $0 >= name }) {
-            guard cachedImageNames?[index] != name else { return }
-            cachedImageNames?.insert(name, at: index)
+    private func modifyImagesDirectory(_ operation: () throws -> Void) rethrows {
+        // 外部での変更を今回の差分だけで上書きしない。次の一覧取得時にまとめて読み直す。
+        if let directory = cachedImageNames?.directory, ImageFile(url: directory.url) != directory {
+            cachedImageNames = nil
+        }
+        try operation()
+        if let url = cachedImageNames?.directory.url, let updated = ImageFile(url: url) {
+            cachedImageNames?.directory = updated
         } else {
-            cachedImageNames?.append(name)
+            cachedImageNames = nil
         }
     }
 
-    private func removeFromCache(_ name: String) {
-        cachedImageNames?.removeAll { $0 == name }
+    private func writeRegisteredImage(_ data: Data, to url: URL) throws {
+        try modifyImagesDirectory {
+            try data.write(to: url, options: .withoutOverwriting)
+        }
+        let name = url.lastPathComponent
+        if let index = cachedImageNames?.names.firstIndex(where: { $0 >= name }) {
+            guard cachedImageNames?.names[index] != name else { return }
+            cachedImageNames?.names.insert(name, at: index)
+        } else {
+            cachedImageNames?.names.append(name)
+        }
     }
 
     private func uniqueDestinationURL(for name: String, in directory: URL) -> URL? {
@@ -144,10 +157,12 @@ final class ImageManager {
 
     /// 登録済み画像名をソート済みリストで返す。結果はキャッシュされる。
     func registeredImageNames() -> [String] {
-        if let cached = cachedImageNames {
-            return cached
-        }
         guard let imagesDir = imagesDirectoryURL else { return [] }
+        let directory = ImageFile(url: imagesDir)
+        if let cached = cachedImageNames, cached.directory == directory {
+            return cached.names
+        }
+        cachedImageNames = nil
         let fm = FileManager.default
         let files: [String]
         do {
@@ -166,7 +181,7 @@ final class ImageManager {
                 return fm.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
             }
             .sorted()
-        cachedImageNames = result
+        if let directory { cachedImageNames = (directory, result) }
         return result
     }
 
@@ -244,9 +259,8 @@ extension ImageManager {
         guard let finalURL = uniqueDestinationURL(for: name, in: imagesDir) else { return nil }
         do {
             // Finder のロック属性を引き継ぐと、登録後に削除できなくなる。
-            try Data(contentsOf: sourceURL, options: .mappedIfSafe).write(to: finalURL, options: .withoutOverwriting)
+            try writeRegisteredImage(Data(contentsOf: sourceURL, options: .mappedIfSafe), to: finalURL)
             let finalName = finalURL.lastPathComponent
-            insertIntoCache(finalName)
             imageChanged(finalName)
             return finalName
         } catch {
@@ -282,8 +296,7 @@ extension ImageManager {
         }
         guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
         do {
-            try pngData.write(to: destURL, options: .withoutOverwriting)
-            insertIntoCache(destURL.lastPathComponent)
+            try writeRegisteredImage(pngData, to: destURL)
             if let original, let file = ImageFile(url: destURL) {
                 remember(original, for: file)
             }
@@ -313,8 +326,10 @@ extension ImageManager {
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return false }
             // 確認中に同名で登録し直された画像は、削除の対象に含めない。
             if let confirmed, ImageFile(url: url) != confirmed { return false }
-            try FileManager.default.removeItem(at: url)
-            removeFromCache(key)
+            try modifyImagesDirectory {
+                try FileManager.default.removeItem(at: url)
+            }
+            cachedImageNames?.names.removeAll { $0 == key }
             imageCache.removeValue(forKey: key)
             imageChanged(key)
             return true

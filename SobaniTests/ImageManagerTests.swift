@@ -470,6 +470,33 @@ extension ImageManagerTests {
 
     // MARK: - Incremental Cache Update Tests
 
+    @Test func reopeningMenuReflectsExternalMovesAndInterleavedRegistrations() throws {
+        let delegate = AppDelegate()
+        let parent = delegate.buildNewWindowMenuItem()
+        let menu = NSMenu()
+        menu.addItem(parent)
+        let submenu = try #require(parent.submenu)
+        func names() -> [String] {
+            delegate.updateStatusSubmenu(submenu, imageNames: imageManager.registeredImageNames)
+            return submenu.items.compactMap { $0.representedObject as? String }
+        }
+
+        let data = try createTestPNGData()
+        let name = try #require(imageManager.registerPNGData(data, name: "b.png"))
+        let source = try #require(imageManager.registeredImageURL(named: name))
+        #expect(names() == [name])
+        let moved = tempDirectory.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: source, to: moved)
+        #expect(names().isEmpty)
+        try FileManager.default.moveItem(at: moved, to: source)
+        let added = try #require(imageManager.registerPNGData(data, name: "a.png"))
+        #expect(names() == [added, name])
+        let renamed = try #require(imageManager.registeredImageURL(named: "renamed.png"))
+        try FileManager.default.moveItem(at: source, to: renamed)
+        try #require(imageManager.removeRegisteredImage(named: added))
+        #expect(names() == ["renamed.png"])
+    }
+
     @Test func cachedNamesStaySortedWhenAnExternallyRemovedImageIsRegisteredAgain() throws {
         let data = try createTestPNGData()
         #expect(imageManager.registeredImageNames().isEmpty)
