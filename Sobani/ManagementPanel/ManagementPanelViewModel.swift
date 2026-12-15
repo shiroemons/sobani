@@ -157,7 +157,7 @@ final class ManagementPanelViewModel {
         }
     }
 
-    private func refreshRegisteredImageNames() {
+    func refreshRegisteredImageNames() {
         let newNames = imageManager.registeredImageNames()
         if newNames != registeredImageNames {
             registeredImageNames = newNames

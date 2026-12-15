@@ -23,12 +23,16 @@ enum ImageFileDialog {
     static func showLoadFailedAlert(fileNames: [String]) {
         guard !fileNames.isEmpty else { return }
         NSApp.activate()
+        loadFailedAlert(fileNames: fileNames).runModal()
+    }
+
+    static func loadFailedAlert(fileNames: [String]) -> NSAlert {
         let hint = String(format: L("image.error.load_failed_hint"), "\(AppConstants.maxImagePixelDimension)")
-        AlertFactory.make(
+        return AlertFactory.make(
             style: .warning,
             messageText: L("image.error.load_failed"),
             informativeText: fileNames.joined(separator: "\n") + "\n\n" + hint
-        ).runModal()
+        )
     }
 }
 

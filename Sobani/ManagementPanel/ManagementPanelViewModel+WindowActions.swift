@@ -74,7 +74,9 @@ extension ManagementPanelViewModel {
     // MARK: - Registered Images
 
     func addFromRegisteredImage(name: String) {
-        appDelegate?.createNewWindow(imageName: name, in: imageManager)
+        if appDelegate?.createNewWindow(imageName: name, in: imageManager) == false {
+            refreshRegisteredImageNames()
+        }
     }
 
     func registeredImagePreview(name: String) -> NSImage? {

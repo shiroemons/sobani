@@ -311,15 +311,24 @@ extension AppDelegate {
         terminateApplication()
     }
 
-    /// 新しいキャラクターウィンドウを作成して表示する。
-    ///
-    /// - Parameter imageName: 表示する画像名。`nil` または読み込めない名前の場合はデフォルト画像を使用する。
-    func createNewWindow(imageName: String? = nil, in manager: ImageManager = .shared) {
-        let resolved = Self.resolvedImage(named: imageName ?? AppConstants.defaultImageName, in: manager)
+    /// 登録画像の明示的な選択では、復元時の代替画像で別の窓を作らない。
+    @discardableResult
+    func createNewWindow(imageName: String? = nil, in manager: ImageManager = .shared) -> Bool {
+        let resolved: (image: NSImage, displayName: String)
+        if let imageName, imageName != AppConstants.defaultImageName {
+            guard let registered = manager.registeredImage(named: imageName) else {
+                _ = presentAlert(ImageFileDialog.loadFailedAlert(fileNames: [imageName]))
+                return false
+            }
+            resolved = registered
+        } else {
+            resolved = Self.resolvedImage(named: AppConstants.defaultImageName, in: manager)
+        }
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId()
         )
         addImageWindows([imageWindow])
+        return true
     }
 
     /// 外部の画像ファイルを登録し、新しいウィンドウで開く。登録に失敗した場合は開かない。

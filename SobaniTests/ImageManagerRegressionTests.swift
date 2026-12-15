@@ -80,6 +80,11 @@ import UniformTypeIdentifiers
         #expect(imageManager.defaultImage() === original)
     }
 
+}
+
+// MARK: - Registered Image Selection
+
+extension ImageManagerRegressionTests {
     @Test func reselectingOriginalPreservesCropUntilFileChanges() throws {
         let data = try createTestPNGData()
         let name = try #require(imageManager.registerPNGData(data, name: "Cat.png"))
@@ -102,6 +107,47 @@ import UniformTypeIdentifiers
         #expect(window.imageView.image !== resolved.image)
     }
 
+    @Test func removedSelectionDoesNotOpenADefaultWindowOrReplaceTheExistingImage() throws {
+        let name = try #require(imageManager.registerImage(createTestImage(), name: "removed.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let delegate = AppDelegate()
+        var alerts: [String] = []
+        delegate.presentAlert = { alert in
+            #expect(alert.messageText == L("image.error.load_failed"))
+            alerts.append(alert.informativeText)
+            return .alertFirstButtonReturn
+        }
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)
+        model.setPanelVisible(true)
+        defer {
+            model.setPanelVisible(false)
+            delegate.zOrderedWindows.forEach { $0.dismiss() }
+        }
+        model.selectedRegisteredImageName = name
+        try FileManager.default.removeItem(at: url)
+        model.addFromRegisteredImage(name: name)
+        #expect(alerts.count == 1)
+        #expect(alerts.first?.contains(name) == true)
+        #expect(delegate.zOrderedWindows.isEmpty)
+        #expect(model.selectedRegisteredImageName == nil)
+        #expect(model.registeredImageNames.isEmpty)
+
+        let original = createTestImage()
+        let window = delegate.makeImageWindow(image: original, displayName: "kept.png", windowId: 1)
+        defer { window.dismiss() }
+        var failures: [String] = []
+        let changed = window.selectRegisteredImage(named: name, in: imageManager) { failures += $0 }
+        #expect(!changed)
+        #expect(failures == [name])
+        #expect(window.displayName == "kept.png")
+        #expect(window.imageView.sourceImage === original)
+    }
+
+}
+
+// MARK: - Registration and Validation
+
+extension ImageManagerRegressionTests {
     private func createTestImage() -> NSImage {
         let image = NSImage(size: NSSize(width: 10, height: 10))
         image.lockFocus()

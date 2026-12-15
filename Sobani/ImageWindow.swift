@@ -273,8 +273,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     ///
     /// - Returns: 画像を読み込めて切り替えた場合 true。
     @discardableResult
-    func selectRegisteredImage(named name: String, in manager: ImageManager = .shared) -> Bool {
-        guard let resolved = manager.registeredImage(named: name) else { return false }
+    func selectRegisteredImage(
+        named name: String, in manager: ImageManager = .shared,
+        showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
+    ) -> Bool {
+        guard let resolved = manager.registeredImage(named: name) else {
+            showFailure([name])
+            return false
+        }
         applyRegisteredImage(resolved)
         return true
     }
