@@ -4,16 +4,36 @@ struct WindowDetailView: View {
     @Bindable var viewModel: ManagementPanelViewModel
 
     var body: some View {
-        let selectedIds = viewModel.selectedWindowIds
-        let selectedWindows = viewModel.windows.filter { selectedIds.contains($0.windowId) }
-
-        if selectedWindows.count == 1, let windowInfo = selectedWindows.first {
-            singleSelectionView(windowInfo)
-        } else if selectedWindows.count > 1 {
-            multiSelectionView(selectedWindows)
+        let selection = selectedWindows
+        if selection.count > 1 {
+            multiSelectionView(count: selection.count, opacity: selection.opacity)
+        } else if let window = selection.first {
+            singleSelectionView(window)
         } else {
             EmptySelectionView(message: L("management.select_window"))
         }
+    }
+
+    struct Selection {
+        let first: ManagementPanelViewModel.WindowInfo?
+        let count: Int
+        let opacity: CGFloat
+    }
+
+    var selectedWindows: Selection {
+        let ids = viewModel.selectedWindowIds
+        var first: ManagementPanelViewModel.WindowInfo?
+        var count = 0
+        var sum: CGFloat = 0
+        for window in viewModel.windows where ids.contains(window.windowId) {
+            if first == nil { first = window }
+            count += 1
+            sum += window.opacityLevel
+        }
+        let opacity = count > 0 && sum.isFinite
+            ? GeometryUtils.clampedOpacity(sum / CGFloat(count))
+            : AppConstants.opacityMax
+        return Selection(first: first, count: count, opacity: opacity)
     }
 
     // MARK: - Single Selection
@@ -40,7 +60,7 @@ struct WindowDetailView: View {
                 Divider()
 
                 // Opacity
-                opacitySection(windowInfo)
+                opacitySection(windowInfo.opacityLevel)
 
                 Divider()
 
@@ -84,21 +104,29 @@ struct WindowDetailView: View {
     // MARK: - Opacity Section
 
     @ViewBuilder
-    private func opacitySection(_ windowInfo: ManagementPanelViewModel.WindowInfo) -> some View {
+    private func opacitySection(_ opacity: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("management.opacity"))
                 .font(.subheadline.bold())
 
             OpacitySliderRow(
-                value: Binding(
-                    get: { windowInfo.opacityLevel },
-                    set: { newValue in
-                        viewModel.changeOpacity(windowId: windowInfo.windowId, opacity: newValue)
-                    }
-                ),
+                value: opacityBinding(opacity),
                 range: AppConstants.opacityMin...AppConstants.opacityMax
             )
         }
+    }
+
+    func opacityBinding(_ opacity: CGFloat) -> Binding<CGFloat> {
+        let ids = viewModel.selectedWindowIds
+        return Binding(get: { opacity }, set: { value in
+            // 選択解除後に遅れて届く入力を全ウィンドウに反映しない。
+            guard viewModel.isPanelVisible, !ids.isEmpty, ids == viewModel.selectedWindowIds else { return }
+            if ids.count == 1, let id = ids.first {
+                viewModel.changeOpacity(windowId: id, opacity: value)
+            } else {
+                viewModel.changeBulkOpacity(opacity: value)
+            }
+        })
     }
 
     // MARK: - Ghost Mode Section
@@ -133,7 +161,7 @@ struct WindowDetailView: View {
                     )
                 } else {
                     Text(L("management.ghost_using_default")
-                        + " (\(FormatUtils.formatOpacity(GhostModeSettings.globalAlpha)))")
+                        + " (\(FormatUtils.formatOpacity(window.effectiveGhostAlpha)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -210,43 +238,22 @@ struct WindowDetailView: View {
     // MARK: - Multi Selection
 
     @ViewBuilder
-    private func multiSelectionView(_ selectedWindows: [ManagementPanelViewModel.WindowInfo]) -> some View {
-        let averageOpacity: CGFloat = {
-            guard !selectedWindows.isEmpty else { return AppConstants.opacityMax }
-            let sum = selectedWindows.reduce(CGFloat.zero) { $0 + $1.opacityLevel }
-            guard sum.isFinite else { return AppConstants.opacityMax }
-            return GeometryUtils.clampedOpacity(sum / CGFloat(selectedWindows.count))
-        }()
-
+    private func multiSelectionView(count: Int, opacity: CGFloat) -> some View {
         VStack(spacing: 16) {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 48))
                 .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
 
-            Text(String(format: L("management.selected_count"), selectedWindows.count))
+            Text(String(format: L("management.selected_count"), count))
                 .font(.title3)
                 .foregroundStyle(.secondary)
 
             Divider()
                 .padding(.horizontal, 40)
 
-            // Bulk opacity slider
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("management.opacity"))
-                    .font(.subheadline.bold())
-
-                OpacitySliderRow(
-                    value: Binding(
-                        get: { averageOpacity },
-                        set: { newValue in
-                            viewModel.changeBulkOpacity(opacity: newValue)
-                        }
-                    ),
-                    range: AppConstants.opacityMin...AppConstants.opacityMax
-                )
-            }
-            .padding(.horizontal, 40)
+            opacitySection(opacity)
+                .padding(.horizontal, 40)
 
             Spacer()
         }

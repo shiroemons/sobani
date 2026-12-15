@@ -119,6 +119,41 @@ import Testing
 
 }
 
+@Suite @MainActor struct WindowDetailTests {
+    @Test func opacitySliderOnlyChangesTheSelectionShownWhenEditingStarted() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 30, height: 30)
+        let windows = (1...3).map { delegate.makeImageWindow(image: image, displayName: "a.png", windowId: $0) }
+        delegate.zOrderedWindows = windows
+        model.setPanelVisible(true)
+        defer {
+            model.setPanelVisible(false)
+            windows.forEach { $0.dismiss() }
+        }
+        let detail = WindowDetailView(viewModel: model)
+        #expect(detail.selectedWindows.first == nil)
+        model.selectedWindowIds = [2]
+        let single = detail.opacityBinding(detail.selectedWindows.opacity)
+        single.wrappedValue = 0.5
+        model.selectedWindowIds = [1, 2]
+        let selection = detail.selectedWindows
+        #expect(selection.count == 2)
+        let bulk = detail.opacityBinding(selection.opacity)
+        #expect(bulk.wrappedValue == 0.75)
+        bulk.wrappedValue = 0.6
+        single.wrappedValue = 0.8
+        model.selectedWindowIds = [2, 3]
+        bulk.wrappedValue = 0.2
+        model.selectedWindowIds = []
+        bulk.wrappedValue = 0.9
+        model.selectedWindowIds = [1, 2]
+        model.setPanelVisible(false)
+        bulk.wrappedValue = 0.4
+        #expect(windows.map { $0.imageView.opacityLevel } == [0.6, 0.6, 1])
+    }
+}
+
 @Suite @MainActor struct ManagementPanelHostingTests {
     private func checkLayout<Content: View>(_ content: Content) {
         let host = NSHostingController(rootView: content)
