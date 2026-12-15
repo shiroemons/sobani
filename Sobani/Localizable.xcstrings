@@ -4351,6 +4351,12 @@
         }
       }
     },
+    "log.filter.clear": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "検索条件を消去" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Clear search" } }
+      }
+    },
     "log.filter": {
       "localizations": {
         "ja": {

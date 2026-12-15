@@ -172,6 +172,31 @@ import Testing
         #expect(entries.isEmpty)
     }
 
+}
+
+// MARK: - ログの閲覧
+
+extension PositionLoggerTests {
+    @Test(arguments: PositionLogger.ExportFormat.allCases)
+    func browserExportsToChosenFileOnly(_ format: PositionLogger.ExportFormat) async throws {
+        let browser = PositionLogBrowser(logger: positionLogger)
+        browser.isEnabled = true
+        let output = tempDir.appendingPathComponent("export.\(format.rawValue)")
+        try await browser.export(format) { panel in
+            #expect(panel.nameFieldStringValue == "position_log.\(format.rawValue)")
+            return nil
+        }
+        positionLogger.log(event: "wake")
+        browser.reload()
+        browser.selectedEntryId = try #require(browser.visibleEntries.first?.id)
+        try await browser.export(format) { _ in output }
+        browser.clearAll()
+        #expect(browser.entryCount == 0)
+        #expect(browser.selectedEntryId == nil)
+        #expect(positionLogger.loadEntries().isEmpty)
+        #expect(try String(contentsOf: output, encoding: .utf8).contains("wake"))
+    }
+
     @Test func logBrowserDisplaysAndFiltersSavedEntries() throws {
         let browser = PositionLogBrowser(logger: positionLogger)
         browser.isEnabled = true
@@ -251,7 +276,11 @@ import Testing
         #expect(measured.height.isFinite && measured.height > 0)
     }
 
-    // MARK: - スナップショット付きログ
+}
+
+// MARK: - スナップショット付きログ
+
+extension PositionLoggerTests {
 
     @Test func logWithScreenSnapshots() throws {
         positionLogger.isEnabled = true

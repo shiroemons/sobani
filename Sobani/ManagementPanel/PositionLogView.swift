@@ -9,9 +9,9 @@ struct PositionLogView: View {
     @State private var showClearConfirmation = false
     @State private var showLogInfoFromFooter = false
 
-    init(viewModel: ManagementPanelViewModel, browser: PositionLogBrowser = PositionLogBrowser()) {
+    init(viewModel: ManagementPanelViewModel, browser: PositionLogBrowser? = nil) {
         self.viewModel = viewModel
-        _browser = State(initialValue: browser)
+        _browser = State(initialValue: browser ?? PositionLogBrowser(logger: viewModel.appDelegate?.positionLogger ?? .shared))
     }
 
     var body: some View {
@@ -84,8 +84,7 @@ struct PositionLogView: View {
                 titleVisibility: .visible
             ) {
                 Button(L("log.clear"), role: .destructive) {
-                    browser.logger.clearAll()
-                    browser.reload()
+                    browser.clearAll()
                 }
             }
 
@@ -123,14 +122,16 @@ struct PositionLogView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L("log.filter.clear"))
             }
-            Picker("", selection: $browser.selectedEventFilter) {
+            Picker(L("log.column.event"), selection: $browser.selectedEventFilter) {
                 Text(L("log.filter.all")).tag(nil as String?)
                 ForEach(browser.eventNames, id: \.self) { name in
                     Text(name).tag(name as String?)
                 }
             }
             .pickerStyle(.menu)
+            .labelsHidden()
             .frame(width: 160)
             Toggle(L("log.toggle"), isOn: $browser.isEnabled)
                 .toggleStyle(.switch)
@@ -179,6 +180,7 @@ struct PositionLogView: View {
                 Image(systemName: "info.circle")
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(L("log.info.purpose.title"))
             .popover(isPresented: $showLogInfoFromFooter) {
                 logInfoPopoverContent
             }
@@ -233,18 +235,12 @@ struct PositionLogView: View {
 
     // MARK: - Helpers
 
-    private static let exportBaseFileName = "position_log"
-
     private func export(_ format: PositionLogger.ExportFormat) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
-        panel.nameFieldStringValue = "\(Self.exportBaseFileName).\(format.rawValue)"
-        panel.canCreateDirectories = true
         Task {
-            // 管理パネルより前面に出すため、パネルのシートとして表示する
-            guard await viewModel.runDialog(panel) == .OK, let url = panel.url else { return }
             do {
-                try browser.logger.export(format, to: url)
+                try await browser.export(format) { panel in
+                    await viewModel.runDialog(panel) == .OK ? panel.url : nil
+                }
             } catch {
                 exportErrorMessage = error.localizedDescription
             }
@@ -253,19 +249,15 @@ struct PositionLogView: View {
 
     // MARK: - Formatters
 
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter
-    }()
+    private static let timeFormatter = makeFormatter("HH:mm:ss")
+    private static let dateTimeFormatter = makeFormatter("MM/dd HH:mm:ss")
 
-    private static let dateTimeFormatter: DateFormatter = {
+    private static func makeFormatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MM/dd HH:mm:ss"
+        formatter.dateFormat = format
         return formatter
-    }()
+    }
 
     private static func formatTime(_ date: Date) -> String {
         Calendar.current.isDateInToday(date)
@@ -276,7 +268,7 @@ struct PositionLogView: View {
 
 @MainActor @Observable
 final class PositionLogBrowser {
-    let logger: PositionLogger
+    private let logger: PositionLogger
     var isEnabled: Bool {
         didSet { logger.isEnabled = isEnabled }
     }
@@ -290,7 +282,7 @@ final class PositionLogBrowser {
     private(set) var eventNames: [String] = []
     var entryCount: Int { entries.count }
 
-    init(logger: PositionLogger = .shared) {
+    init(logger: PositionLogger) {
         self.logger = logger
         isEnabled = logger.isEnabled
     }
@@ -305,6 +297,20 @@ final class PositionLogBrowser {
     func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
         guard let id = selectedEntryId else { return nil }
         return visibleEntries.first { $0.id == id }
+    }
+
+    func clearAll() {
+        logger.clearAll()
+        reload()
+    }
+
+    func export(_ format: PositionLogger.ExportFormat, chooseDestination: (NSSavePanel) async -> URL?) async throws {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
+        panel.nameFieldStringValue = "position_log.\(format.rawValue)"
+        panel.canCreateDirectories = true
+        guard let destination = await chooseDestination(panel) else { return }
+        try logger.export(format, to: destination)
     }
 
     func reload() {
