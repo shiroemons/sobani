@@ -249,7 +249,6 @@ extension WindowSessionTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
         session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("ガイドが外観を変更した") }
-        session.imageManager = images
         let recorder = CarbonHotkeyManagerTests.Recorder()
         session.hotkeyManager = CarbonHotkeyManager(backend: recorder.backend)
         let shortcut = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: 122, modifiers: .option)

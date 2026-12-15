@@ -76,12 +76,12 @@ final class ManagementPanelViewModel {
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
-    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager = .shared) {
+    init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager? = nil) {
         self.appDelegate = appDelegate
         self.presetManager = presetManager ?? appDelegate.presetManager
         self.positionLogger = appDelegate.positionLogger
-        self.imageManager = imageManager
-        self.presetBrowser = LayoutPresetBrowser(images: imageManager)
+        self.imageManager = imageManager ?? appDelegate.imageManager
+        self.presetBrowser = LayoutPresetBrowser(images: self.imageManager)
         setupNotificationObservers()
     }
 

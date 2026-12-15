@@ -45,7 +45,7 @@ extension AppDelegate {
     /// 現在のウィンドウをすべて閉じ、プリセットのウィンドウで置き換える。
     ///
     /// ウィンドウのないプリセットでは何もしない（全ウィンドウが閉じてアプリが終了してしまうため）。
-    func applyLayout(_ preset: LayoutPreset, images: ImageManager = .shared) {
+    func applyLayout(_ preset: LayoutPreset, images: ImageManager? = nil) {
         guard !preset.states.isEmpty else {
             layoutPresetLogger.warning("applyLayout skipped: preset '\(preset.name, privacy: .public)' has no windows")
             return
@@ -63,9 +63,9 @@ extension AppDelegate {
     }
 
     func restoreWindows(
-        _ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current(), images: ImageManager = .shared
+        _ states: [WindowState], screens: [ScreenInfo] = ScreenInfo.current(), images: ImageManager? = nil
     ) {
-        let windows = createImageWindows(from: states, in: images)
+        let windows = createImageWindows(from: states, in: images ?? imageManager)
         // 復元後の再編集は窓ごとに独立させ、同じ元画像と切り出し範囲の描画結果だけを共有する。
         var rendered: [String: [CropRect: DraggableImageView]] = [:]
         let resolutions = zip(windows, states).map { window, state in
@@ -156,12 +156,12 @@ extension AppDelegate {
             okTitle: L("layout.create_button")
         ) else { return }
 
-        createNewLayout(name: input.name, overwriteConfirmed: input.overwrite, in: presetManager)
+        createNewLayout(name: input.name, overwriteConfirmed: input.overwrite, in: presetManager, images: imageManager)
     }
 
     func createNewLayout(
         name rawName: String, overwriteConfirmed: Bool = false,
-        in manager: LayoutPresetManager, images: ImageManager = .shared
+        in manager: LayoutPresetManager, images: ImageManager
     ) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
@@ -189,14 +189,14 @@ extension AppDelegate {
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {
         guard let selection = sender.representedObject as? LayoutPreset,
-              applySavedLayout(selection, in: presetManager) else {
+              applySavedLayout(selection, in: presetManager, images: imageManager) else {
             showLayoutError()
             return
         }
     }
 
     func applySavedLayout(
-        _ selection: LayoutPreset, in manager: LayoutPresetManager, images: ImageManager = .shared
+        _ selection: LayoutPreset, in manager: LayoutPresetManager, images: ImageManager
     ) -> Bool {
         guard let preset = manager.currentPreset(for: selection), !preset.states.isEmpty else { return false }
         applyLayout(preset, images: images)

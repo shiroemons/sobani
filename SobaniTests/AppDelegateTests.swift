@@ -239,7 +239,8 @@ final class WindowSessionTests {
             stateManager: WindowStateManager(baseDirectory: directory),
             screenRestorationManager: ScreenRestorationManager(baseDirectory: directory),
             positionLogger: logger,
-            presetManager: LayoutPresetManager(baseDirectory: directory)
+            presetManager: LayoutPresetManager(baseDirectory: directory),
+            imageManager: images
         )
         session.terminateApplication = { [weak self] in self?.terminationCount += 1 }
         session.presentAlert = { [weak self] alert in
@@ -402,7 +403,6 @@ extension WindowSessionTests {
         defaults.set(AppTheme.dark.rawValue, forKey: AppConstants.appThemeKey)
         var appearances: [NSAppearance.Name?] = []
         session.preferences = AppPreferences(languageManager: language) { appearances.append($0?.name) }
-        session.imageManager = images
         let updater = RecordingUpdater.make()
         var starts = 0
         updater.onStart = { starts += 1 }

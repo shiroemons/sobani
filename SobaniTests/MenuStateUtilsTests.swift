@@ -595,7 +595,7 @@ extension WindowSessionTests {
         let custom = try DraggableImageViewImageReplacementTests.makeImage(width: 180, height: 90)
         let name = try #require(manager.registerImage(custom, name: "custom"))
         let url = try #require(manager.registeredImageURL(named: name))
-        let delegate = AppDelegate()
+        let delegate = AppDelegate(imageManager: manager)
         let visible = ImageWindow(image: original)
         let hidden = ImageWindow(image: original)
         let registered = ImageWindow(image: custom)
@@ -604,7 +604,6 @@ extension WindowSessionTests {
         delegate.zOrderedWindows = [visible, hidden, registered]
         defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
 
-        delegate.imageManager = manager
         let menu = NSMenu()
         var alerts: [NSAlert] = []
         delegate.presentAlert = { alert in
@@ -655,8 +654,7 @@ extension WindowSessionTests {
         let url = try #require(manager.registeredImageURL(named: name))
         try #require(manager.setCustomDefault(from: url))
         let current = try #require(manager.defaultImage())
-        let delegate = AppDelegate()
-        delegate.imageManager = manager
+        let delegate = AppDelegate(imageManager: manager)
         let window = ImageWindow(image: current)
         delegate.zOrderedWindows = [window]
         defer { window.dismiss() }

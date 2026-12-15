@@ -112,7 +112,6 @@ struct AppDelegateServicesTests {
 
 extension WindowSessionTests {
     @Test func serviceAndNewWindowMenuUseTheSameImageLibrary() throws {
-        session.imageManager = images
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let source = directory.appendingPathComponent("service.png")
@@ -136,7 +135,6 @@ extension WindowSessionTests {
     }
 
     @Test func serviceDoesNotRegisterFilesBeyondTheLimitWhenEarlierImagesFail() throws {
-        session.imageManager = images
         let skipped = directory.appendingPathComponent("skipped.png")
         try createTestPNGData().write(to: skipped)
         let missing = (0..<AppConstants.maxServiceImageCount).map { directory.appendingPathComponent("missing-\($0).png") }
@@ -147,7 +145,6 @@ extension WindowSessionTests {
     }
 
     @Test func serviceReportsFailuresWithoutOpeningExtraWindows() throws {
-        session.imageManager = images
         let source = directory.appendingPathComponent("valid.png")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try createTestPNGData().write(to: source)

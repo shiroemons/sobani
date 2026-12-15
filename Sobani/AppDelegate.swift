@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quitRequest: QuitRequest?
     var presentAlert: AlertFactory.Presenter = AlertFactory.present
     var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
-    lazy var imageManager: ImageManager = .shared
+    let imageManager: ImageManager
     lazy var preferences = AppPreferences.shared
     lazy var updater = SparkleManager.shared
     lazy var hotkeyManager = CarbonHotkeyManager.shared
@@ -68,13 +68,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         screenRestorationManager: ScreenRestorationManager = ScreenRestorationManager(),
         positionLogger: PositionLogger = .shared,
         loginManager: LaunchAtLoginManager = .shared,
-        presetManager: LayoutPresetManager = .shared
+        presetManager: LayoutPresetManager = .shared,
+        imageManager: ImageManager = .shared
     ) {
         self.stateManager = stateManager
         self.screenRestorationManager = screenRestorationManager
         self.positionLogger = positionLogger
         self.loginManager = loginManager
         self.presetManager = presetManager
+        self.imageManager = imageManager
         super.init()
     }
 
@@ -123,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.show { [weak self] in self?.onboardingController = nil }
     }
 
-    func restoreWindowSession(images: ImageManager = .shared, screens: [ScreenInfo] = ScreenInfo.current()) {
+    func restoreWindowSession(images: ImageManager, screens: [ScreenInfo] = ScreenInfo.current()) {
         lastPersistedStates = stateManager.loadStates()
         statesAtLaunch = screenRestorationManager.loadPending(matching: lastPersistedStates, screens: screens)
         var states = statesAtLaunch
@@ -203,11 +205,11 @@ extension AppDelegate {
         toggleWindows(windowsOnCurrentScreen())
     }
 
-    @objc func addNewWindowFromMenu() { createNewWindow(in: imageManager) }
+    @objc func addNewWindowFromMenu() { createNewWindow() }
 
     @objc func addNewWindowWithImageFromMenu(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        createNewWindow(imageName: name, in: imageManager)
+        createNewWindow(imageName: name)
     }
 
     /// zOrderedWindowsの順序をNSWindowに反映する（最背面から順に重ねる）
@@ -306,7 +308,8 @@ extension AppDelegate {
 
     /// 登録画像の明示的な選択では、復元時の代替画像で別の窓を作らない。
     @discardableResult
-    func createNewWindow(imageName: String? = nil, in manager: ImageManager = .shared) -> Bool {
+    func createNewWindow(imageName: String? = nil, in manager: ImageManager? = nil) -> Bool {
+        let manager = manager ?? imageManager
         let resolved: (image: NSImage, displayName: String)
         if let imageName, imageName != AppConstants.defaultImageName {
             guard let registered = manager.registeredImage(named: imageName) else {
@@ -331,7 +334,7 @@ extension AppDelegate {
 
     /// 複数ファイルの登録・ウィンドウ追加をそれぞれ一度だけ通知し、失敗した元ファイル名を返す。
     func registerImages(
-        at urls: [URL], createWindows: Bool = true, in imageManager: ImageManager = .shared
+        at urls: [URL], createWindows: Bool = true, in imageManager: ImageManager
     ) -> [String] {
         var windows: [ImageWindow] = []
         var failedNames: [String] = []

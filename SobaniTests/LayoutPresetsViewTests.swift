@@ -5,6 +5,25 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test("管理パネルで登録した画像はレイアウトメニューからも復元でき、空の配置では消えない")
+    func panelAndPresetMenuUseTheSameImageLibrary() throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let name = try #require(model.imageManager.registerPNGData(createTestPNGData(), name: "sample"))
+        #expect(images.registeredImageNames() == [name])
+        var saved = state()
+        saved.imageName = name
+        try #require(session.presetManager.savePreset(name: "Photo", states: [saved]))
+        let menu = NSMenu()
+        session.updateLayoutMenu(menu, presets: session.presetManager.loadPresets())
+        let item = try #require(menu.item(withTitle: "Photo"))
+        menu.performActionForItem(at: menu.index(of: item))
+        let window = try #require(session.zOrderedWindows.first)
+        #expect(window.imageManager === images)
+        #expect(window.displayName == name)
+        session.applyLayout(LayoutPreset(name: "Empty", createdAt: Date(), states: []))
+        #expect(session.zOrderedWindows.first === window)
+    }
+
     @Test func presetActionsRejectNameConflictsAndReplacedRows() throws {
         typealias Sheet = LayoutPresetsView.NameSheet
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
@@ -111,6 +130,7 @@ extension WindowSessionTests {
         }
         try perform(.createLayout)
         let window = try #require(session.zOrderedWindows.first)
+        #expect(window.imageManager === images)
         let original = try #require(manager.loadPreset(named: "Work"))
         window.applyOpacity(0.4)
         try perform(.updateLayout)
