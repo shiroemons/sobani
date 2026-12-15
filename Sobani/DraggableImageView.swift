@@ -95,7 +95,6 @@ final class DraggableImageView: NSImageView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        cachedOtherWindowFrames = nil
         let moveAll = event.modifierFlags.contains(.option)
         if moveAll {
             imageWindowDelegate?.applyZOrderToWindows()
@@ -103,20 +102,23 @@ final class DraggableImageView: NSImageView {
             onMouseDown?()
         }
         if event.clickCount >= 2 {
-            isDraggingAll = false
-            dragStartOrigins = []
+            clearDrag()
             if event.clickCount == 2 { onDoubleClick?() }
             return
         }
-        isDraggingAll = moveAll
+        beginDrag(at: event.locationInWindow, moveAll: moveAll, snapEnabled: !moveAll && SnapSettings.isEnabled)
+    }
 
-        if isDraggingAll {
-            guard let currentWindow = window else { return }
-            dragStartScreenLocation = currentWindow.convertPoint(toScreen: event.locationInWindow)
+    func beginDrag(at point: NSPoint, moveAll: Bool, snapEnabled: Bool) {
+        clearDrag()
+        guard let currentWindow = window else { return }
+        isDraggingAll = moveAll
+        if moveAll {
+            dragStartScreenLocation = currentWindow.convertPoint(toScreen: point)
             dragStartOrigins = visibleImageWindows.map { DragTarget(imageView: $0.imageView, origin: $0.window.frame.origin) }
-        } else if let currentWindow = window {
-            initialMouseInWindow = event.locationInWindow
-            if SnapSettings.isEnabled {
+        } else {
+            initialMouseInWindow = point
+            if snapEnabled {
                 cachedOtherWindowFrames = visibleImageWindows.compactMap {
                     $0.window === currentWindow ? nil : $0.window.frame
                 }
@@ -166,15 +168,19 @@ final class DraggableImageView: NSImageView {
         }
     }
 
-    override func mouseUp(with event: NSEvent) {
+    private func clearDrag() {
         isDraggingAll = false
         cachedOtherWindowFrames = nil
+        dragStartOrigins = []
+    }
+
+    override func mouseUp(with event: NSEvent) {
         // クリックだけで動いていないウィンドウには位置変更を通知しない
         let movedViews = dragStartOrigins.filter { target in
             guard let currentOrigin = target.imageView?.window?.frame.origin else { return false }
             return Self.hasMoved(from: target.origin, to: currentOrigin)
         }
-        dragStartOrigins = []
+        clearDrag()
         for target in movedViews {
             target.imageView?.onPositionChanged?()
         }

@@ -7,6 +7,29 @@ enum SnapUtils {
         let deltaY: CGFloat
     }
 
+    private struct AxisSnap {
+        let lower: CGFloat
+        let upper: CGFloat
+        let center: CGFloat
+        var distance: CGFloat
+        var delta: CGFloat = 0
+
+        mutating func compare(lower targetLower: CGFloat, upper targetUpper: CGFloat, center targetCenter: CGFloat) {
+            consider(targetLower - lower)
+            consider(targetUpper - lower)
+            consider(targetLower - upper)
+            consider(targetUpper - upper)
+            consider(targetCenter - center)
+        }
+
+        private mutating func consider(_ candidate: CGFloat) {
+            let gap = abs(candidate)
+            guard gap < distance else { return }
+            distance = gap
+            delta = candidate
+        }
+    }
+
     /// ドラッグ中のウィンドウフレームに対して、他ウィンドウおよび画面端へのスナップ補正を計算
     nonisolated static func calculateSnap(
         draggingFrame: NSRect,
@@ -14,54 +37,15 @@ enum SnapUtils {
         screenVisibleFrame: NSRect,
         threshold: CGFloat = AppConstants.snapThreshold
     ) -> SnapResult {
-        // X軸・Y軸を独立に判定
-        // 各エッジを比較: minX, maxX, midX (X軸), minY, maxY, midY (Y軸)
-
-        var bestDeltaX: CGFloat?
-        var bestDistX: CGFloat = threshold
-        var bestDeltaY: CGFloat?
-        var bestDistY: CGFloat = threshold
-
-        // ターゲットフレーム = 他ウィンドウ + 画面端
-        var targetFrames = otherFrames
-        targetFrames.append(screenVisibleFrame)
-
-        for target in targetFrames {
-            // X軸の比較パターン
-            let xPairs: [(CGFloat, CGFloat)] = [
-                (draggingFrame.minX, target.minX),  // 左端同士
-                (draggingFrame.minX, target.maxX),  // 隣接（左端→右端）
-                (draggingFrame.maxX, target.minX),  // 隣接（右端→左端）
-                (draggingFrame.maxX, target.maxX),  // 右端同士
-                (draggingFrame.midX, target.midX),  // 中心揃え
-            ]
-
-            for (dragEdge, targetEdge) in xPairs {
-                let dist = abs(dragEdge - targetEdge)
-                if dist < bestDistX {
-                    bestDistX = dist
-                    bestDeltaX = targetEdge - dragEdge
-                }
-            }
-
-            // Y軸の比較パターン
-            let yPairs: [(CGFloat, CGFloat)] = [
-                (draggingFrame.minY, target.minY),
-                (draggingFrame.minY, target.maxY),
-                (draggingFrame.maxY, target.minY),
-                (draggingFrame.maxY, target.maxY),
-                (draggingFrame.midY, target.midY),
-            ]
-
-            for (dragEdge, targetEdge) in yPairs {
-                let dist = abs(dragEdge - targetEdge)
-                if dist < bestDistY {
-                    bestDistY = dist
-                    bestDeltaY = targetEdge - dragEdge
-                }
-            }
+        var x = AxisSnap(lower: draggingFrame.minX, upper: draggingFrame.maxX, center: draggingFrame.midX, distance: threshold)
+        var y = AxisSnap(lower: draggingFrame.minY, upper: draggingFrame.maxY, center: draggingFrame.midY, distance: threshold)
+        func compare(_ target: NSRect) {
+            x.compare(lower: target.minX, upper: target.maxX, center: target.midX)
+            y.compare(lower: target.minY, upper: target.maxY, center: target.midY)
         }
-
-        return SnapResult(deltaX: bestDeltaX ?? 0, deltaY: bestDeltaY ?? 0)
+        // 同距離なら先に見つけた窓を画面端より優先する。
+        for frame in otherFrames { compare(frame) }
+        compare(screenVisibleFrame)
+        return SnapResult(deltaX: x.delta, deltaY: y.delta)
     }
 }

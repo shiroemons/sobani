@@ -9,6 +9,17 @@ struct SnapUtilsTests {
     private let screenFrame = NSRect(x: 0, y: 0, width: 1920, height: 1080)
     private let threshold = AppConstants.snapThreshold
 
+    @Test func equalDistancesPreferFirstWindowBeforeScreenOnEachAxis() {
+        let dragging = CGRect(x: 4, y: 4, width: 100, height: 100)
+        let horizontal = CGRect(x: 108, y: 300, width: 100, height: 100)
+        let vertical = CGRect(x: 300, y: 108, width: 100, height: 100)
+        let other = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let result = SnapUtils.calculateSnap(
+            draggingFrame: dragging, otherFrames: [horizontal, vertical, other], screenVisibleFrame: screenFrame
+        )
+        #expect(result.deltaX == 4 && result.deltaY == 4)
+    }
+
     // MARK: - 基本: しきい値内でスナップ発生
 
     @Test("しきい値内でスナップ発生: X軸左端同士")

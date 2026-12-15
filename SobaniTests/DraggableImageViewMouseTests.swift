@@ -54,6 +54,27 @@ struct DraggableImageViewMouseTests {
         #expect(released == nil)
     }
 
+    @Test(arguments: [true, false])
+    func singleDragSnapsOnlyToVisibleNeighbors(snap: Bool) throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: CGSize(width: 100, height: 100))
+        let windows = (1...3).map { delegate.makeImageWindow(image: image, displayName: "test", windowId: $0) }
+        delegate.zOrderedWindows = windows
+        defer { windows.forEach { $0.dismiss() } }
+        let source = windows[0]
+        let target = CGRect(x: 205, y: 213, width: 100, height: 100)
+        source.window.setFrame(CGRect(x: 180, y: 210, width: 100, height: 100), display: false)
+        windows[1].window.setFrame(target, display: false)
+        windows[2].window.setFrame(CGRect(x: 200, y: 210, width: 100, height: 100), display: false)
+        windows[2].setHidden(true)
+        let view = source.imageView
+        view.beginDrag(at: CGPoint(x: 20, y: 20), moveAll: false, snapEnabled: snap)
+        view.mouseDragged(with: try mouse(.leftMouseDragged, in: source.window, x: 40))
+        view.mouseUp(with: try mouse(.leftMouseUp, in: source.window))
+        #expect(source.window.frame.origin == (snap ? target.origin : CGPoint(x: 200, y: 210)))
+        #expect(windows[1].window.frame == target)
+    }
+
     @Test("クリックだけでは位置変更を通知しない")
     func clickDoesNotReportPositionChange() throws {
         let window = window()
