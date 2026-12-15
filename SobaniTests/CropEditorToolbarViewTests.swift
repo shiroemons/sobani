@@ -346,14 +346,21 @@ struct CropEditorInteractionTests {
         let first = CropEditorPanelController(defaults: defaults)
         first.show(image: image, near: window)
         defer { first.close() }
-        first.aspectRatioModeTapped()
+        first.correctionModeTapped()
         let editor = CropEditorPanelController(defaults: defaults)
         let delegate = CropDelegate()
         editor.delegate = delegate
         editor.show(image: image, near: window)
         defer { editor.close() }
         let panel = try #require(editor.panel)
+        #expect(editor.toolbarView?.currentToolbarMode == .correction)
+        let buttons = try #require(editor.modeButtons)
+        #expect(buttons.correction.isAccessibilitySelected())
+        #expect(buttons.aspectRatio.accessibilityLabel() == L("crop_editor.aspect_ratio"))
+        buttons.aspectRatio.performClick(nil)
         #expect(editor.toolbarView?.currentToolbarMode == .aspectRatio)
+        #expect(!buttons.correction.isAccessibilitySelected())
+        #expect(buttons.aspectRatio.isAccessibilitySelected())
         editor.flipTapped()
         let flipped = editor.currentCropRect
         editor.resetTapped()

@@ -55,27 +55,11 @@ extension CropEditorPanelController {
         donePillContainer = donePill
         // donePillContainer は updateDoneButtonAppearance で色管理するため pillContainers に追加しない
 
-        // Center: grouped Undo/Redo pill
-        let groupWidth = pillSize * 2 + Self.separatorWidth
-        let undoRedoResult = makeGroupedPill(
-            symbols: [
-                ("arrow.uturn.backward", #selector(undoTapped)),
-                ("arrow.uturn.forward", #selector(redoTapped))
-            ],
-            width: groupWidth
+        (undoButton, redoButton) = addButtonPair(
+            to: bar, x: (width - Self.buttonPairWidth) / 2, y: rowY,
+            first: IconAction(symbol: "arrow.uturn.backward", label: L("layout.undo"), action: #selector(undoTapped)),
+            second: IconAction(symbol: "arrow.uturn.forward", label: L("crop_editor.redo"), action: #selector(redoTapped))
         )
-        let groupX = (width - groupWidth) / 2
-        undoRedoResult.container.frame = NSRect(
-            x: groupX, y: rowY, width: groupWidth, height: pillSize
-        )
-        bar.addSubview(undoRedoResult.container)
-        pillContainers.append(undoRedoResult.container)
-        separatorViews.append(contentsOf: undoRedoResult.separators)
-
-        if undoRedoResult.buttons.count >= 2 {
-            undoButton = undoRedoResult.buttons[0]
-            redoButton = undoRedoResult.buttons[1]
-        }
     }
 
     func addRow2(to bar: NSView, rowY: CGFloat) {
@@ -84,26 +68,14 @@ extension CropEditorPanelController {
         let width = AppConstants.cropEditorPanelWidth
         // ── Row 2: [Flip | Rotate]  [戻す] ──
 
-        // Left: grouped pill [Flip | Rotate90]
-        let groupWidth = pillSize * 2 + Self.separatorWidth
-        let flipRotateResult = makeGroupedPill(
-            symbols: [
-                (
-                    "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                    #selector(flipTapped)
-                ),
-                ("rotate.right", #selector(rotate90Tapped))
-            ],
-            width: groupWidth
+        _ = addButtonPair(
+            to: bar, x: sidePad, y: rowY,
+            first: IconAction(
+                symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                label: L("adjust.flip"), action: #selector(flipTapped)
+            ),
+            second: IconAction(symbol: "rotate.right", label: L("crop_editor.rotate_90"), action: #selector(rotate90Tapped))
         )
-        // 回転は時計回り（右回り）。出力処理・保存済みデータと同じ向き
-        flipRotateResult.buttons.last?.toolTip = L("crop_editor.rotate_90")
-        flipRotateResult.container.frame = NSRect(
-            x: sidePad, y: rowY, width: groupWidth, height: pillSize
-        )
-        bar.addSubview(flipRotateResult.container)
-        pillContainers.append(flipRotateResult.container)
-        separatorViews.append(contentsOf: flipRotateResult.separators)
 
         // Center: "戻す" revert button
         let revertX = (width - Self.revertPillWidth) / 2
@@ -124,22 +96,11 @@ extension CropEditorPanelController {
         revertButton = revertBtn
         pillContainers.append(revertContainer)
 
-        // Right: mode toggle pill [angle | aspectratio]
-        let modeGroupWidth = pillSize * 2 + Self.separatorWidth
-        let modeResult = makeGroupedPill(
-            symbols: [
-                ("angle", #selector(correctionModeTapped)),
-                ("aspectratio", #selector(aspectRatioModeTapped))
-            ],
-            width: modeGroupWidth
+        modeButtons = addButtonPair(
+            to: bar, x: width - sidePad - Self.buttonPairWidth, y: rowY,
+            first: IconAction(symbol: "angle", label: L("crop_editor.correction"), action: #selector(correctionModeTapped)),
+            second: IconAction(symbol: "aspectratio", label: L("crop_editor.aspect_ratio"), action: #selector(aspectRatioModeTapped))
         )
-        modeResult.container.frame = NSRect(
-            x: width - sidePad - modeGroupWidth, y: rowY, width: modeGroupWidth, height: pillSize
-        )
-        bar.addSubview(modeResult.container)
-        modeButtons = modeResult.buttons
-        pillContainers.append(modeResult.container)
-        separatorViews.append(contentsOf: modeResult.separators)
     }
 
     func makePillContainer(frame: NSRect) -> NSView {
@@ -174,51 +135,39 @@ extension CropEditorPanelController {
         return (container, button)
     }
 
-    struct GroupedPillResult {
-        let container: NSView
-        let buttons: [NSButton]
-        let separators: [NSView]
+    private static let buttonPairWidth = AppConstants.cropEditorPillButtonSize * 2 + separatorWidth
+
+    private struct IconAction {
+        let symbol: String
+        let label: String
+        let action: Selector
     }
 
-    /// Creates a grouped pill with multiple icon buttons separated by a 1px vertical line.
-    func makeGroupedPill(
-        symbols: [(String, Selector)], width: CGFloat
-    ) -> GroupedPillResult {
-        let height = AppConstants.cropEditorPillButtonSize
-        let container = makePillContainer(frame: NSRect(x: 0, y: 0, width: width, height: height))
-        guard !symbols.isEmpty else {
-            return GroupedPillResult(container: container, buttons: [], separators: [])
-        }
+    private func addButtonPair(
+        to bar: NSView, x: CGFloat, y: CGFloat, first: IconAction, second: IconAction
+    ) -> (NSButton, NSButton) {
+        let size = AppConstants.cropEditorPillButtonSize
+        let container = makePillContainer(frame: NSRect(x: x, y: y, width: Self.buttonPairWidth, height: size))
+        bar.addSubview(container)
+        pillContainers.append(container)
 
-        let buttonWidth =
-            (width - CGFloat(symbols.count - 1) * Self.separatorWidth) / CGFloat(symbols.count)
-        var buttons: [NSButton] = []
-        var separators: [NSView] = []
-
-        for (index, (symbolName, action)) in symbols.enumerated() {
-            let buttonX = CGFloat(index) * (buttonWidth + Self.separatorWidth)
-            let button = NSButton(frame: NSRect(
-                x: buttonX, y: 0, width: buttonWidth, height: height
-            ))
-            configureIconButton(button, symbolName: symbolName, action: action)
+        func addButton(_ item: IconAction, at offset: CGFloat) -> NSButton {
+            let button = NSButton(frame: NSRect(x: offset, y: 0, width: size, height: size))
+            configureIconButton(button, symbolName: item.symbol, action: item.action)
+            button.toolTip = item.label
+            button.setAccessibilityLabel(item.label)
             container.addSubview(button)
-            buttons.append(button)
-
-            // Add 1px separator between buttons
-            if index < symbols.count - 1 {
-                let sepX = buttonX + buttonWidth
-                let separator = NSView(frame: NSRect(
-                    x: sepX, y: Self.separatorInset,
-                    width: Self.separatorWidth, height: height - Self.separatorInset * 2
-                ))
-                separator.wantsLayer = true
-                separator.layer?.backgroundColor = Self.separatorCGColor()
-                container.addSubview(separator)
-                separators.append(separator)
-            }
+            return button
         }
 
-        return GroupedPillResult(container: container, buttons: buttons, separators: separators)
+        let separator = NSView(frame: NSRect(
+            x: size, y: Self.separatorInset, width: Self.separatorWidth, height: size - Self.separatorInset * 2
+        ))
+        separator.wantsLayer = true
+        separator.layer?.backgroundColor = Self.separatorCGColor()
+        container.addSubview(separator)
+        separatorViews.append(separator)
+        return (addButton(first, at: 0), addButton(second, at: size + Self.separatorWidth))
     }
 }
 

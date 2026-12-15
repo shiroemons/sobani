@@ -76,7 +76,7 @@ final class CropEditorPanelController: NSObject {
     private var history: CropEditHistory?
     var undoButton: NSButton?
     var redoButton: NSButton?
-    var modeButtons: [NSButton] = []
+    var modeButtons: (correction: NSButton, aspectRatio: NSButton)?
 
     /// 外観変更時にlayer背景色を再適用するためのピルコンテナ一覧（donePillContainerを除く）
     var pillContainers: [NSView] = []
@@ -217,7 +217,7 @@ final class CropEditorPanelController: NSObject {
         separatorViews = []
         undoButton = nil
         redoButton = nil
-        modeButtons = []
+        modeButtons = nil
         history = nil
         canvasView?.cancelPendingScroll()
         canvasView = nil
@@ -312,14 +312,11 @@ final class CropEditorPanelController: NSObject {
 
     func updateModeButtonsAppearance() {
         let currentMode = toolbarView?.currentToolbarMode ?? .correction
-        guard modeButtons.count >= 2 else { return }
-        let correctionBtn = modeButtons[0]
-        let aspectRatioBtn = modeButtons[1]
-
-        correctionBtn.contentTintColor =
-            currentMode == .correction ? .labelColor : .tertiaryLabelColor
-        aspectRatioBtn.contentTintColor =
-            currentMode == .aspectRatio ? .labelColor : .tertiaryLabelColor
+        guard let modeButtons else { return }
+        modeButtons.correction.setAccessibilitySelected(currentMode == .correction)
+        modeButtons.aspectRatio.setAccessibilitySelected(currentMode == .aspectRatio)
+        modeButtons.correction.contentTintColor = currentMode == .correction ? .labelColor : .tertiaryLabelColor
+        modeButtons.aspectRatio.contentTintColor = currentMode == .aspectRatio ? .labelColor : .tertiaryLabelColor
     }
 
     func restoreSavedToolbarMode() -> ToolbarMode {

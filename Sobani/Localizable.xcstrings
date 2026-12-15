@@ -2595,6 +2595,24 @@
         }
       }
     },
+    "crop_editor.redo": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "やり直す" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Redo" } }
+      }
+    },
+    "crop_editor.correction": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "傾きとパースの補正" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Straighten and adjust perspective" } }
+      }
+    },
+    "crop_editor.aspect_ratio": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "縦横比" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Aspect ratio" } }
+      }
+    },
     "crop_editor.reset": {
       "localizations": {
         "ja": {
