@@ -268,6 +268,11 @@ extension WindowSessionTests {
         session.hotkeyManager.unregisterAll()
         #expect(!shows("⌥F1"))
         #expect(shows(L("onboarding.hotkey.disabled")))
+        try guide.press("onboarding.button.prev")
+        #expect(!shows("⌥F1"))
+        #expect(shows(L("onboarding.hotkey.unavailable")))
+        #expect(shows(L("onboarding.hotkey.disabled")))
+        try guide.press("onboarding.button.next")
         try guide.press("onboarding.button.next")
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
