@@ -26,7 +26,7 @@ struct SettingsView: View {
         self.inputSourceNotifications = inputSourceNotifications
         self.preferences = preferences
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
-        _ghostAlpha = State(initialValue: GhostModeSettings.loadAlpha(from: preferences.defaults))
+        _ghostAlpha = State(initialValue: preferences.ghostAlpha)
         _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
             settings: HotkeySettings(defaults: preferences.defaults),
@@ -76,7 +76,7 @@ struct SettingsView: View {
 
     // スライダー操作などの設定保存では、OS のログイン項目を再照会しない。
     private func syncPreferences() {
-        let savedGhostAlpha = GhostModeSettings.loadAlpha(from: preferences.defaults)
+        let savedGhostAlpha = preferences.ghostAlpha
         if ghostAlpha != savedGhostAlpha {
             ghostAlpha = savedGhostAlpha
         }
@@ -120,7 +120,7 @@ struct SettingsView: View {
                 OpacitySliderRow(
                     value: Binding(get: { ghostAlpha }, set: { value in
                         ghostAlpha = value
-                        viewModel.appDelegate?.applyGlobalGhostAlpha(value, in: preferences.defaults)
+                        viewModel.appDelegate?.applyGlobalGhostAlpha(value)
                     }),
                     range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                     accessibilityTitle: L("management.ghost_alpha"),

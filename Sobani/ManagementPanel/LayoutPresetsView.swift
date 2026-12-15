@@ -312,6 +312,7 @@ extension LayoutPresetsView {
             // Minimap
             PresetMinimapView(
                 states: states,
+                globalGhostAlpha: viewModel.globalGhostAlpha,
                 imageAt: { previews[$0].image },
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: browser.selectedIndex.map { [$0] } ?? [],

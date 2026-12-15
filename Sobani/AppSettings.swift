@@ -8,6 +8,7 @@ struct AppPreferences {
     let languageManager: LanguageManager
     let applyAppearance: (NSAppearance?) -> Void
     var defaults: UserDefaults { languageManager.defaults }
+    var ghostAlpha: CGFloat { GhostModeSettings.loadAlpha(from: defaults) }
 
     var isSnapEnabled: Bool {
         get { defaults.bool(forKey: AppConstants.snapEnabledKey) }

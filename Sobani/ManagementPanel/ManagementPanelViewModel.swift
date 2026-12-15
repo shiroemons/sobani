@@ -32,6 +32,7 @@ final class ManagementPanelViewModel {
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
     private(set) var windows: [WindowInfo] = []
+    private(set) var globalGhostAlpha = AppConstants.ghostModeAlphaDefault
     private(set) var registeredImageNames: [String] = []
     private(set) var windowCountByImageName: [String: Int] = [:]
     var windowStates: [WindowState] { windows.map { $0.toWindowState() } }
@@ -128,7 +129,8 @@ final class ManagementPanelViewModel {
             windowCountByImageName = [:]
             return
         }
-        let globalGhostAlpha = GhostModeSettings.globalAlpha
+        let savedAlpha = preferences.ghostAlpha
+        if globalGhostAlpha != savedAlpha { globalGhostAlpha = savedAlpha }
         let newWindows = appDelegate.zOrderedWindows.map { imageWindow in
             // 位置・サイズは画像（imageView）基準。WindowState・プリセット・位置エディタと同じ座標系にそろえる
             let imageFrame = imageWindow.imageFrameInScreen
@@ -149,7 +151,7 @@ final class ManagementPanelViewModel {
                 originalImage: imageWindow.imageView.originalImage,
                 cropRect: imageWindow.imageView.cropRect,
                 customGhostAlpha: imageWindow.customGhostAlpha,
-                effectiveGhostAlpha: imageWindow.customGhostAlpha ?? globalGhostAlpha,
+                effectiveGhostAlpha: imageWindow.customGhostAlpha ?? savedAlpha,
                 isEditingCrop: imageWindow.isEditingCrop,
                 isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,

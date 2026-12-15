@@ -361,7 +361,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
 extension ImageWindow {
     var effectiveGhostAlpha: CGFloat {
-        customGhostAlpha ?? GhostModeSettings.globalAlpha
+        customGhostAlpha ?? inheritedGhostAlpha
+    }
+
+    private var inheritedGhostAlpha: CGFloat {
+        delegate?.preferences.ghostAlpha ?? GhostModeSettings.globalAlpha
     }
 
     func toggleGhostMode() {
@@ -403,13 +407,13 @@ extension ImageWindow {
 
     /// 不透明度とゴーストモードを合成した alpha を imageView に再適用する。
     ///
-    /// ゴーストの共通 alpha（`GhostModeSettings.globalAlpha`）を変えたときなど、
+    /// ゴーストの共通 alpha を変えたときなど、
     /// ウィンドウ側の状態が変わらないまま見た目だけ更新したい場合に呼ぶ。
     func refreshImageAlpha(globalGhostAlpha: CGFloat? = nil, animated: Bool = false) {
         let target = animated ? imageView.animator() : imageView
         target.alphaValue = GeometryUtils.effectiveOpacity(
             imageView.opacityLevel, isGhost: isGhostMode,
-            ghostAlpha: customGhostAlpha ?? globalGhostAlpha ?? GhostModeSettings.globalAlpha
+            ghostAlpha: customGhostAlpha ?? globalGhostAlpha ?? inheritedGhostAlpha
         )
     }
 }
@@ -576,6 +580,7 @@ extension ImageWindow: AdjustmentPanelDelegate {
 
 @MainActor
 protocol ImageWindowDelegate: AnyObject {
+    var preferences: AppPreferences { get }
     var allImageWindows: [ImageWindow] { get }
     var presetManager: LayoutPresetManager { get }
     var presentAlert: AlertFactory.Presenter { get }

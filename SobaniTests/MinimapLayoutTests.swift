@@ -464,6 +464,7 @@ extension WindowMinimapTests {
         private var minimap: PresetMinimapView {
             var minimap = PresetMinimapView(
                 states: model.states,
+                globalGhostAlpha: 0.5,
                 imageAt: model.image(at:),
                 onWindowTapped: model.select,
                 isDragEnabled: model.isDragEnabled,

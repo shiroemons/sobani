@@ -3,6 +3,7 @@ import SwiftUI
 struct PresetMinimapView: View {
     /// 一覧と同じ前面順。タップと選択は必ずこの配列の位置で対応づける。
     let states: [WindowState]
+    let globalGhostAlpha: CGFloat
     let imageAt: (Int) -> NSImage?
     /// 強調表示する `states` のインデックス。windowId は古いプリセットで重複（すべて 0）しうるため位置で指定する
     var selectedIndices: Set<Int> = []
@@ -165,7 +166,7 @@ struct PresetMinimapView: View {
     private func minimapWindow(state: WindowState, displayImage: NSImage?, isSelected: Bool) -> some View {
         let opacity = GeometryUtils.effectiveOpacity(
             state.opacityLevel, isGhost: state.isGhostMode,
-            ghostAlpha: state.customGhostAlpha ?? GhostModeSettings.globalAlpha
+            ghostAlpha: state.customGhostAlpha ?? globalGhostAlpha
         )
         RoundedRectangle(cornerRadius: 2)
             .fill(Color.secondary.opacity(0.1))

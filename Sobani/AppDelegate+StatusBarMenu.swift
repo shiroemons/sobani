@@ -418,7 +418,7 @@ extension AppDelegate {
     }
 
     @objc func ghostAlphaSliderChanged(_ sender: NSSlider) {
-        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender), in: preferences.defaults)
+        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func changeLanguage(_ sender: NSMenuItem) {

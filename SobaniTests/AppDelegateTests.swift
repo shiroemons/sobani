@@ -584,6 +584,8 @@ extension WindowSessionTests {
 extension WindowSessionTests {
     @Test func globalGhostAlphaOnlyChangesWindowsUsingTheDefaultWithoutSavingPositions() throws {
         let defaults = try #require(UserDefaults(suiteName: suite))
+        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
+        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
         var ghost = state()
         ghost.isGhostMode = true
         ghost.opacityLevel = 0.5
@@ -595,12 +597,15 @@ extension WindowSessionTests {
         let inherited = try #require(session.imageWindow(forWindowId: 1))
         let overridden = try #require(session.imageWindow(forWindowId: 2))
         let ordinary = try #require(session.imageWindow(forWindowId: 3))
-        session.applyGlobalGhostAlpha(0.8, in: defaults)
+        session.applyGlobalGhostAlpha(0.8)
+        #expect(inherited.effectiveGhostAlpha == 0.8)
+        #expect(GeometryUtils.isApproximatelyEqual(inherited.imageView.alphaValue, 0.4))
+        inherited.refreshImageAlpha()
         #expect(GeometryUtils.isApproximatelyEqual(inherited.imageView.alphaValue, 0.4))
         #expect(GeometryUtils.isApproximatelyEqual(overridden.imageView.alphaValue, 0.2))
         #expect(ordinary.imageView.alphaValue == 1)
         #expect(GhostModeSettings.saveAlpha(0.8, to: defaults) == nil)
-        session.applyGlobalGhostAlpha(.nan, in: defaults)
+        session.applyGlobalGhostAlpha(.nan)
         #expect(!session.persistDebouncer.isPending)
         #expect(!session.snapshotDebouncer.isPending)
         overridden.setCustomGhostAlpha(0.6)

@@ -489,8 +489,8 @@ extension AppDelegate {
         }
     }
 
-    func applyGlobalGhostAlpha(_ alpha: CGFloat, in defaults: UserDefaults = .standard) {
-        guard let saved = GhostModeSettings.saveAlpha(alpha, to: defaults) else { return }
+    func applyGlobalGhostAlpha(_ alpha: CGFloat) {
+        guard let saved = GhostModeSettings.saveAlpha(alpha, to: preferences.defaults) else { return }
         for imageWindow in zOrderedWindows where imageWindow.isGhostMode && imageWindow.customGhostAlpha == nil {
             imageWindow.refreshImageAlpha(globalGhostAlpha: saved)
         }

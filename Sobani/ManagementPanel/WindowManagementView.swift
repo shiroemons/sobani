@@ -42,6 +42,7 @@ struct WindowManagementView: View {
         let selection = viewModel.selectedWindowIds
         return PresetMinimapView(
             states: viewModel.windowStates,
+            globalGhostAlpha: viewModel.globalGhostAlpha,
             imageAt: { windows[$0].thumbnail },
             selectedIndices: Set(windows.indices.lazy.filter { selection.contains(windows[$0].windowId) }),
             onWindowTapped: { index in
