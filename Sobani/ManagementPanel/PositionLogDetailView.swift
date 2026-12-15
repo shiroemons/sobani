@@ -10,9 +10,10 @@ struct PositionLogDetailView: View {
     private static let minWindowMarkerSize: CGFloat = 2
 
     var body: some View {
+        let context = entry.orderedContext
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                detailHeader
+                detailHeader(summary: entry.summary(orderedContext: context))
                 minimapView
 
                 if let screens = entry.screens, !screens.isEmpty {
@@ -33,9 +34,9 @@ struct PositionLogDetailView: View {
                     }
                 }
 
-                if let ctx = entry.context, !ctx.isEmpty {
+                if !context.isEmpty {
                     GroupBox {
-                        ContextGrid(context: ctx)
+                        ContextGrid(context: context)
                     } label: {
                         Label(L("log.detail.context"), systemImage: "list.bullet.rectangle")
                             .font(.subheadline.bold())
@@ -51,7 +52,7 @@ struct PositionLogDetailView: View {
     // MARK: - Private
 
     @ViewBuilder
-    private var detailHeader: some View {
+    private func detailHeader(summary: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(entry.event)
@@ -61,7 +62,7 @@ struct PositionLogDetailView: View {
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
-            Text(entry.summary)
+            Text(summary)
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
@@ -200,11 +201,11 @@ struct WindowsTable: View {
 // MARK: - ContextGrid
 
 struct ContextGrid: View {
-    let context: [String: String]
+    let context: [(key: String, value: String)]
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
-            ForEach(context.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
+            ForEach(context, id: \.key) { key, value in
                 GridRow {
                     Text(key)
                         .font(.system(.caption, design: .monospaced))

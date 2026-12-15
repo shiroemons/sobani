@@ -214,6 +214,22 @@ import Testing
 // MARK: - ログの閲覧
 
 extension PositionLoggerTests {
+    @Test func screenChangeDetailsSupportMultipleContextValuesWithoutWindows() {
+        let screen = PositionLogger.ScreenSnapshot(displayID: 1, originX: 0, originY: 0, width: 800, height: 600, isMain: true)
+        let entry = PositionLogger.LogEntry(
+            id: UUID(), timestamp: Date(), event: "screen.change", screens: [screen],
+            windows: nil, context: ["source": "wake", "count": "1"]
+        )
+        let host = NSHostingController(rootView: PositionLogDetailView(entry: entry))
+        let size = CGSize(width: 480, height: 640)
+        host.view.frame = CGRect(origin: .zero, size: size)
+        host.view.layoutSubtreeIfNeeded()
+        let measured = host.sizeThatFits(in: size)
+        #expect(measured.width > 0 && measured.height > 0)
+        #expect(entry.orderedContext.map(\.key) == ["count", "source"])
+        #expect(entry.summary == "count=1 source=wake screens=1")
+    }
+
     @Test("管理パネルはデリゲート解放後も同じ記録先を使う")
     func logStoreSurvivesDelegateRelease() throws {
         var delegate: AppDelegate? = AppDelegate(positionLogger: positionLogger)

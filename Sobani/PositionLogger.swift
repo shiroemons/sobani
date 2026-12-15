@@ -294,12 +294,14 @@ extension PositionLogger.LogEntry {
         } == true
     }
 
-    var summary: String {
-        var parts: [String] = []
-        if let ctx = context {
-            // Dictionary の列挙順は不定のため、キー順に並べて表示を安定させる
-            parts.append(contentsOf: ctx.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })
-        }
+    var orderedContext: [(key: String, value: String)] {
+        context?.sorted { $0.key < $1.key } ?? []
+    }
+
+    var summary: String { summary(orderedContext: orderedContext) }
+
+    func summary(orderedContext: [(key: String, value: String)]) -> String {
+        var parts = orderedContext.map { "\($0.key)=\($0.value)" }
         if let screens {
             parts.append("screens=\(screens.count)")
         }

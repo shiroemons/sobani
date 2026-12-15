@@ -156,14 +156,9 @@ struct PositionLogView: View {
                 browser.isEnabled = true
             }
         } else if visibleEntries.isEmpty {
-            Group {
-                if !browser.filterText.isEmpty {
-                    ContentUnavailableView.search(text: browser.filterText)
-                } else {
-                    ContentUnavailableView.search
-                }
-            }
-            .frame(maxHeight: .infinity)
+            // イベント候補は記録にあるものだけなので、該当なしは検索語で絞り込んだときに起こる。
+            ContentUnavailableView.search(text: browser.filterText)
+                .frame(maxHeight: .infinity)
         } else {
             logTable(visibleEntries)
         }
