@@ -95,6 +95,30 @@ import Testing
         #expect(appearances == (changeLanguage ? [] : [.darkAqua]))
     }
 
+    @Test func toolbarTogglesSidebarWithoutChangingTab() async throws {
+        configurePreferences()
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(ManagementPanelView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { !host.view.descendants(of: NSSplitView.self).isEmpty }
+        let split = try #require(host.view.descendants(of: NSSplitView.self).first)
+        let sidebar = try #require(split.arrangedSubviews.first)
+        let toolbar = try #require(host.panel.toolbar)
+        let controls = toolbar.items.compactMap(\.view)
+        let button = try #require(controls.first)
+        try await host.waitForLayout {
+            button.window === host.panel && !button.bounds.isEmpty && !split.isSubviewCollapsed(sidebar)
+        }
+        try host.click(button)
+        try await host.waitForLayout { split.isSubviewCollapsed(sidebar) }
+        try host.click(button)
+        try await host.waitForLayout { !split.isSubviewCollapsed(sidebar) }
+        #expect(model.activeTab == .images)
+    }
+
     @Test func sidebarOpensLogsAndSettings() async throws {
         configurePreferences()
         session.hotkeyManager = editor.manager

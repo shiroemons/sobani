@@ -2,9 +2,10 @@ import SwiftUI
 
 struct ManagementPanelView: View {
     @Bindable var viewModel: ManagementPanelViewModel
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
                 .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(200)
@@ -17,9 +18,7 @@ struct ManagementPanelView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    NSApp.sendAction(
-                        #selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil
-                    )
+                    columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
                 } label: {
                     Image(systemName: "sidebar.left")
                         .accessibilityLabel(L("management.toggle_sidebar"))
