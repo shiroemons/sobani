@@ -154,6 +154,39 @@ import Testing
 
     // MARK: - Lifecycle Tests
 
+    @Test func changesRefreshTheCurrentPageAndStartClosesBeforeCallingFinish() async throws {
+        let suite = "onboarding-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = OnboardingManager(defaults: defaults)
+        let controller = OnboardingWindowController(onboardingManager: manager)
+        var events: [String] = []
+        controller.onFinish = { events.append("finish") }
+        controller.show { events.append("complete") }
+        defer { controller.contentContainer?.window?.close() }
+        let container = try #require(controller.contentContainer)
+        let window = try #require(container.window)
+        window.title = ""
+        NotificationCenter.default.post(name: .languageDidChange, object: nil)
+        #expect(window.title == L("onboarding.title"))
+        try controller.press("onboarding.button.next")
+        try controller.press("onboarding.button.next")
+        let title = L("onboarding.step3.title")
+        let label = try #require(container.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == title })
+        label.stringValue = ""
+        NotificationCenter.default.post(name: CarbonHotkeyManager.registrationDidChange, object: CarbonHotkeyManager.shared)
+        #expect(container.subviews.contains { ($0 as? NSTextField)?.stringValue == title })
+        try controller.press("onboarding.button.next")
+        try controller.press("onboarding.button.start")
+        #expect(!manager.shouldShowOnboarding)
+        #expect(!controller.isVisible)
+        #expect(events == ["complete"])
+        for _ in 0..<100 where events.count == 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(events == ["complete", "finish"])
+    }
+
     @Test func reopeningKeepsProgressAndAddingImageCompletesGuideFirst() throws {
         let suite = "onboarding-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -166,12 +199,7 @@ import Testing
         controller.show { events.append("complete") }
         defer { controller.contentContainer?.window?.close() }
         let container = try #require(controller.contentContainer)
-        func press(_ key: String) throws {
-            let current = try #require(controller.contentContainer)
-            let buttons = current.subviews.compactMap { $0 as? NSButton }
-            let button = try #require(buttons.first { $0.title == L(key) })
-            try #require(button.sendAction(button.action, to: button.target))
-        }
+        let press = controller.press
         func hasTitle(_ key: String) -> Bool {
             container.subviews.contains { ($0 as? NSTextField)?.stringValue == L(key) }
         }
@@ -205,5 +233,14 @@ import Testing
         #expect(controller.isVisible == false)
         controller.bringToFront()
         #expect(controller.isVisible == false)
+    }
+}
+
+private extension OnboardingWindowController {
+    func press(_ key: String) throws {
+        let current = try #require(contentContainer)
+        let buttons = current.subviews.compactMap { $0 as? NSButton }
+        let button = try #require(buttons.first { $0.title == L(key) })
+        try #require(button.sendAction(button.action, to: button.target))
     }
 }

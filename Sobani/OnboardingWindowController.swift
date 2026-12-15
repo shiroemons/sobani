@@ -97,16 +97,16 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
                 self?.rebuildForLanguageChange()
             }
         })
-        observers.append(center.addObserver(
-            forName: CarbonHotkeyManager.registrationDidChange, object: CarbonHotkeyManager.shared, queue: .main
-        ) { @Sendable [weak self] _ in
-            MainActor.assumeIsolated { self?.rebuildHotkeyStep() }
-        })
-        inputSourceObserver = DistributedNotificationCenter.default().addObserver(
-            forName: KeyCodeMapper.inputSourceDidChange, object: nil, queue: .main
-        ) { @Sendable [weak self] _ in
+        let refreshHotkeys: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuildHotkeyStep() }
         }
+        observers.append(center.addObserver(
+            forName: CarbonHotkeyManager.registrationDidChange, object: CarbonHotkeyManager.shared, queue: .main,
+            using: refreshHotkeys
+        ))
+        inputSourceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: KeyCodeMapper.inputSourceDidChange, object: nil, queue: .main, using: refreshHotkeys
+        )
     }
 
     private func removeObservers() {
@@ -299,11 +299,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // panel.close() が同期で complete() → onComplete を呼ぶため、onFinish を先に退避する
         let finishHandler = onFinish
         panel?.close()
+        guard let finishHandler else { return }
         DispatchQueue.main.asyncAfter(
             deadline: .now() + Self.finishDelay
         ) { @Sendable in
             MainActor.assumeIsolated {
-                finishHandler?()
+                finishHandler()
             }
         }
     }
