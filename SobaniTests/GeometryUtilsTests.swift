@@ -4,6 +4,19 @@ import Testing
 
 /// 回転バウンディングボックス計算と角度正規化の正確性を検証するテスト
 @Suite @MainActor struct GeometryUtilsTests {
+    @Test func aspectRatioRejectsInvalidAndOverflowingDimensions() {
+        #expect(GeometryUtils.aspectRatio(of: CGSize(width: 3, height: 2)) == 1.5)
+        for size in [
+            CGSize.zero, CGSize(width: -1, height: -2), CGSize(width: CGFloat.nan, height: 1),
+            CGSize(width: 1, height: CGFloat.infinity),
+            CGSize(width: CGFloat.greatestFiniteMagnitude, height: 0.5),
+            CGSize(width: CGFloat.leastNonzeroMagnitude, height: 2)
+        ] {
+            #expect(GeometryUtils.aspectRatio(of: size) == nil)
+            #expect(AspectRatioPreset.original.ratio(forImageSize: size) == nil)
+        }
+    }
+
     @Test func normalizeAngleCanonicalZero() {
         for angle in [CGFloat.nan, .infinity, -360, -.leastNonzeroMagnitude] {
             let normalized = GeometryUtils.normalizeAngle(angle)

@@ -249,8 +249,8 @@ final class DraggableImageView: NSImageView {
         }
         guard !applyCrop(crop) else { return }
         unrenderedCrop = crop
-        if let size = image?.size, size.width > 0, size.height > 0 {
-            aspectRatio = size.width / size.height
+        if let image, let ratio = GeometryUtils.aspectRatio(of: image.size) {
+            aspectRatio = ratio
         }
     }
 
@@ -258,12 +258,8 @@ final class DraggableImageView: NSImageView {
     func applyCrop(_ crop: CropRect, source: NSImage? = nil) -> Bool {
         guard let original = source ?? sourceImage else { return false }
         if crop.isEffectivelyEqual(to: .full) {
-            if source != nil {
-                replaceImage(original)
-                aspectRatio = original.size.height > 0 ? original.size.width / original.size.height : 1
-            } else {
-                resetCrop()
-            }
+            if source != nil { return replaceImage(original) }
+            resetCrop()
             return true
         }
         guard let cgImage = Self.extractCGImage(from: original) else {
@@ -287,8 +283,8 @@ final class DraggableImageView: NSImageView {
         unrenderedCrop = nil
         cropRect = crop
         image = rendered
-        if rendered.size.height > 0 {
-            aspectRatio = rendered.size.width / rendered.size.height
+        if let ratio = GeometryUtils.aspectRatio(of: rendered.size) {
+            aspectRatio = ratio
         }
         needsDisplay = true
     }
@@ -296,27 +292,27 @@ final class DraggableImageView: NSImageView {
     /// 表示する画像そのものを差し替える（画像変更・ドロップ・デフォルトに戻す等）。
     ///
     /// 旧画像に対するクロップ範囲と元画像は新しい画像とは無関係なので破棄する。
-    func replaceImage(_ newImage: NSImage) {
+    @discardableResult
+    func replaceImage(_ newImage: NSImage) -> Bool {
+        guard let ratio = GeometryUtils.aspectRatio(of: newImage.size) else { return false }
         unrenderedCrop = nil
         originalImage = nil
         cropRect = nil
+        aspectRatio = ratio
         image = newImage
+        return true
     }
 
     @discardableResult
     func setOriginalImage(_ newImage: NSImage) -> Bool {
         if let savedCrop { return applyCrop(savedCrop, source: newImage) }
-        replaceImage(newImage)
-        return true
+        return replaceImage(newImage)
     }
 
     func resetCrop() {
         unrenderedCrop = nil
         guard let originalImage else { return }
         replaceImage(originalImage)
-        if originalImage.size.height > 0 {
-            aspectRatio = originalImage.size.width / originalImage.size.height
-        }
     }
 
     // MARK: - Testable Static Methods

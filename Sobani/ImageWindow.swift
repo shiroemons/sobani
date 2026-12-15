@@ -50,7 +50,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var cropEditorController: CropEditorPanelController?
 
     init(image: NSImage) {
-        let aspectRatio = Self.aspectRatio(of: image.size) ?? 1
+        let aspectRatio = GeometryUtils.aspectRatio(of: image.size) ?? 1
         let imageFrame = NSRect(origin: .zero, size: Self.clampedImageSize(height: AppConstants.defaultWindowHeight, aspectRatio: aspectRatio))
         window = UnconstrainedWindow(
             contentRect: imageFrame,
@@ -133,16 +133,14 @@ final class ImageWindow: NSObject, NSMenuDelegate {
 
     /// 表示画像を別の画像に差し替える。旧画像のクロップは破棄し、高さを保ったまま新しい縦横比にする。
     func applyImage(_ image: NSImage) {
-        guard let aspectRatio = Self.aspectRatio(of: image.size) else { return }
+        guard imageView.replaceImage(image) else { return }
         // 進行中の背景除去があればキャンセル扱いにしてスピナーを外す
         cancelPendingBackgroundRemoval()
         // 開いているクロップエディタは旧画像を編集しているため閉じる
         closeCropEditor()
         let baseHeight = imageView.frame.height > 0 ? imageView.frame.height : AppConstants.defaultWindowHeight
-        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: aspectRatio)
+        let clampedSize = Self.clampedImageSize(height: baseHeight, aspectRatio: imageView.aspectRatio)
         let previousSize = imageView.frame.size
-        imageView.replaceImage(image)
-        imageView.aspectRatio = aspectRatio
         adjustWindowForRotation(imageSize: clampedSize)
         if previousSize != clampedSize { notifyStateDidChange(.size) }
         notifyStateDidChange(.image)

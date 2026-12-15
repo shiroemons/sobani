@@ -31,8 +31,7 @@ enum AspectRatioPreset: String, CaseIterable, Sendable {
     func ratio(forImageSize imageSize: CGSize) -> CGFloat? {
         switch self {
         case .original:
-            guard imageSize.width > 0, imageSize.height > 0 else { return nil }
-            return imageSize.width / imageSize.height
+            return GeometryUtils.aspectRatio(of: imageSize)
         default:
             return ratio
         }

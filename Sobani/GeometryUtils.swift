@@ -34,6 +34,12 @@ struct ScreenInfo: Sendable {
 }
 
 enum GeometryUtils {
+    nonisolated static func aspectRatio(of size: CGSize) -> CGFloat? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let ratio = size.width / size.height
+        return ratio > 0 && ratio.isFinite ? ratio : nil
+    }
+
     static func clampedOpacity(_ value: CGFloat) -> CGFloat {
         min(max(value, AppConstants.opacityMin), AppConstants.opacityMax)
     }

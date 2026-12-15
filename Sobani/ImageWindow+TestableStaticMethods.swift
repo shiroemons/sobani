@@ -35,13 +35,7 @@ extension ImageWindow {
     /// 画像サイズからウィンドウサイズを計算（高さを maxHeight に揃え、極端な横長は幅も上限内に収める）
     nonisolated static func calculateWindowSize(imageSize: NSSize, maxHeight: CGFloat) -> NSSize {
         let height = maxHeight > 0 && maxHeight.isFinite ? maxHeight : AppConstants.defaultWindowHeight
-        return clampedImageSize(height: height, aspectRatio: aspectRatio(of: imageSize) ?? 1, minHeight: 1)
-    }
-
-    nonisolated static func aspectRatio(of size: CGSize) -> CGFloat? {
-        guard size.width > 0, size.height > 0 else { return nil }
-        let ratio = size.width / size.height
-        return ratio > 0 && ratio.isFinite ? ratio : nil
+        return clampedImageSize(height: height, aspectRatio: GeometryUtils.aspectRatio(of: imageSize) ?? 1, minHeight: 1)
     }
 
     /// 幅指定と高さ指定で同じ表示上限を使う。

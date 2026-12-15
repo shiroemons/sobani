@@ -467,7 +467,8 @@ extension ImageWindow {
         defer { isApplyingState = false }
         let resolution = state.forDisplayedImage(named: displayName).resolvedForRestore(on: screens)
         let adjusted = resolution.state
-        guard adjusted.width > 0, adjusted.height > 0 else { return nil }
+        let frame = adjusted.frame
+        guard let ratio = GeometryUtils.aspectRatio(of: frame.size) else { return nil }
         if positionLogger.isEnabled {
             positionLogger.log(
                 event: "restore",
@@ -481,15 +482,8 @@ extension ImageWindow {
                 ]
             )
         }
-        imageView.aspectRatio = adjusted.width / adjusted.height
-        imageView.frame = NSRect(x: 0, y: 0, width: adjusted.width, height: adjusted.height)
-
-        let frame = NSRect(
-            x: adjusted.originX,
-            y: adjusted.originY,
-            width: adjusted.width,
-            height: adjusted.height
-        )
+        imageView.aspectRatio = ratio
+        imageView.frame = NSRect(origin: .zero, size: frame.size)
         window.setFrame(frame, display: true)
 
         imageView.isFlippedHorizontally = adjusted.isFlippedHorizontally

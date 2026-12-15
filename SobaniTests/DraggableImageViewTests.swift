@@ -688,16 +688,18 @@ struct DraggableImageViewImageReplacementTests {
     func replaceImageClearsCrop() throws {
         let view = DraggableImageView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         let oldImage = try Self.makeImage(width: 40, height: 20)
-        let newImage = try Self.makeImage(width: 30, height: 30)
+        let newImage = try Self.makeImage(width: 30, height: 60)
         view.image = oldImage
         view.applyCrop(CropRect(x: 0, y: 0, width: 0.5, height: 1))
+
+        #expect(!view.replaceImage(NSImage(size: .zero)))
         #expect(view.originalImage === oldImage)
+        #expect(view.cropRect != nil)
 
-        view.replaceImage(newImage)
-
+        #expect(view.replaceImage(newImage))
+        #expect(view.aspectRatio == 0.5)
         #expect(view.cropRect == nil)
         #expect(view.originalImage == nil)
-        #expect(view.image === newImage)
 
         // 切り取りリセットしても旧画像には戻らない
         view.resetCrop()
