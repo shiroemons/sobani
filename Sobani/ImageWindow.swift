@@ -249,23 +249,17 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func changeImage() {
-        NSApp.activate()
-        let panel = ImageFileDialog.makeOpenPanel()
-        if panel.runModal() == .OK, let url = panel.url {
-            loadAndApplyImage(from: url)
-        }
+        let select = delegate?.selectImageFile ?? ImageFileDialog.selectFile
+        if let url = select(ImageFileDialog.makeOpenPanel()) { loadAndApplyImage(from: url) }
     }
 
     /// 外部の画像ファイルを登録してから表示する。
     ///
     /// 登録できなかった画像を表示すると、`displayName` が保存先に存在しない名前になり
     /// 再起動後にデフォルト画像へ戻ってしまうため、登録・読み込みに失敗したら画像は変えずにアラートで知らせる。
-    func loadAndApplyImage(
-        from url: URL,
-        showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
-    ) {
+    func loadAndApplyImage(from url: URL) {
         guard let loaded = imageManager.registerAndLoadImage(from: url) else {
-            showFailure([url.lastPathComponent])
+            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent], using: delegate?.presentAlert)
             return
         }
         applyRegisteredImage(loaded)
@@ -275,12 +269,9 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     ///
     /// - Returns: 画像を読み込めて切り替えた場合 true。
     @discardableResult
-    func selectRegisteredImage(
-        named name: String,
-        showFailure: @MainActor ([String]) -> Void = ImageFileDialog.showLoadFailedAlert(fileNames:)
-    ) -> Bool {
+    func selectRegisteredImage(named name: String) -> Bool {
         guard let resolved = imageManager.registeredImage(named: name) else {
-            showFailure([name])
+            ImageFileDialog.showLoadFailedAlert(fileNames: [name], using: delegate?.presentAlert)
             return false
         }
         applyRegisteredImage(resolved)
@@ -317,10 +308,10 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     @objc func addNewWindowWithNewImage(_ sender: NSMenuItem) {
-        NSApp.activate()
+        guard let delegate else { return }
         let panel = ImageFileDialog.makeOpenPanel(message: L("dialog.select_add_image_message"))
-        if panel.runModal() == .OK, let url = panel.url {
-            delegate?.imageWindowRequestedNewWindowWithFileURL(self, fileURL: url)
+        if let url = delegate.selectImageFile(panel) {
+            delegate.imageWindowRequestedNewWindowWithFileURL(self, fileURL: url)
         }
     }
 
@@ -592,6 +583,7 @@ protocol ImageWindowDelegate: AnyObject {
     var allImageWindows: [ImageWindow] { get }
     var presetManager: LayoutPresetManager { get }
     var presentAlert: AlertFactory.Presenter { get }
+    var selectImageFile: ImageFileDialog.Picker { get }
     func applyZOrderToWindows()
     func imageWindowRequestedNewWindow(_ sender: ImageWindow, imageName: String?)
     func imageWindowRequestedNewWindowWithFileURL(_ sender: ImageWindow, fileURL: URL)

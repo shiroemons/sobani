@@ -182,10 +182,10 @@ extension ImageManagerRegressionTests {
         let original = createTestImage()
         let window = delegate.makeImageWindow(image: original, displayName: "kept.png", windowId: 1, in: imageManager)
         defer { window.dismiss() }
-        var failures: [String] = []
-        let changed = window.selectRegisteredImage(named: name) { failures += $0 }
+        let changed = window.selectRegisteredImage(named: name)
         #expect(!changed)
-        #expect(failures == [name])
+        #expect(alerts.count == 2)
+        #expect(alerts.last?.hasPrefix(name + "\n\n") == true)
         #expect(window.displayName == "kept.png")
         #expect(window.imageView.sourceImage === original)
     }

@@ -3,6 +3,13 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum ImageFileDialog {
+    typealias Picker = (NSOpenPanel) -> URL?
+
+    static let selectFile: Picker = { panel in
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     static func makeOpenPanel(
         title: String = L("dialog.select_image"),
         message: String = L("dialog.select_image_message")
@@ -20,19 +27,15 @@ enum ImageFileDialog {
 
     /// ユーザーが選んだ画像を読み込めなかったことを、対応形式とサイズ上限とともに知らせる。
     /// `fileNames` が空なら何もしない。
-    static func showLoadFailedAlert(fileNames: [String]) {
+    static func showLoadFailedAlert(fileNames: [String], using presenter: AlertFactory.Presenter?) {
         guard !fileNames.isEmpty else { return }
-        NSApp.activate()
-        loadFailedAlert(fileNames: fileNames).runModal()
-    }
-
-    static func loadFailedAlert(fileNames: [String]) -> NSAlert {
         let hint = String(format: L("image.error.load_failed_hint"), "\(AppConstants.maxImagePixelDimension)")
-        return AlertFactory.make(
+        let alert = AlertFactory.make(
             style: .warning,
             messageText: L("image.error.load_failed"),
             informativeText: fileNames.joined(separator: "\n") + "\n\n" + hint
         )
+        _ = (presenter ?? AlertFactory.present)(alert)
     }
 }
 

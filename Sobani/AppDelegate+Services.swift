@@ -59,9 +59,7 @@ extension AppDelegate {
         NSApp.activate()
         let failedNames = registerImages(at: imageURLs, in: manager)
         if failedNames.count == imageURLs.count { return L("service.error.registration_failed") }
-        if !failedNames.isEmpty {
-            _ = presentAlert(ImageFileDialog.loadFailedAlert(fileNames: failedNames))
-        }
+        ImageFileDialog.showLoadFailedAlert(fileNames: failedNames, using: presentAlert)
         return nil
     }
 }

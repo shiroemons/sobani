@@ -452,21 +452,19 @@ extension AppDelegate {
     }
 
     @objc func changeDefaultImageFromMenu() {
-        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(
             title: L("dialog.select_default_image"),
             message: L("dialog.select_default_image_message")
         )
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = selectImageFile(panel) else { return }
         if !updateDefaultImage(from: url) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent])
+            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent], using: presentAlert)
         }
     }
 
     @objc func resetDefaultImage() {
         if !updateDefaultImage(from: nil) {
-            NSApp.activate()
-            AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")).runModal()
+            _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")))
         }
     }
 

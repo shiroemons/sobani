@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum QuitRequest { case save, discard }
     private var quitRequest: QuitRequest?
     var presentAlert: AlertFactory.Presenter = AlertFactory.present
+    var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
@@ -314,7 +315,7 @@ extension AppDelegate {
         let resolved: (image: NSImage, displayName: String)
         if let imageName, imageName != AppConstants.defaultImageName {
             guard let registered = manager.registeredImage(named: imageName) else {
-                _ = presentAlert(ImageFileDialog.loadFailedAlert(fileNames: [imageName]))
+                ImageFileDialog.showLoadFailedAlert(fileNames: [imageName], using: presentAlert)
                 return false
             }
             resolved = registered
@@ -330,7 +331,7 @@ extension AppDelegate {
 
     private func createNewWindow(registeringImageAt url: URL, in manager: ImageManager = .shared) {
         let failed = registerImages(at: [url], in: manager)
-        if !failed.isEmpty { _ = presentAlert(ImageFileDialog.loadFailedAlert(fileNames: failed)) }
+        ImageFileDialog.showLoadFailedAlert(fileNames: failed, using: presentAlert)
     }
 
     /// 複数ファイルの登録・ウィンドウ追加をそれぞれ一度だけ通知し、失敗した元ファイル名を返す。
@@ -359,9 +360,8 @@ extension AppDelegate {
     }
 
     @objc func addNewWindowWithNewImageFromMenu() {
-        NSApp.activate()
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
-        if panel.runModal() == .OK, let url = panel.url { createNewWindow(registeringImageAt: url) }
+        if let url = selectImageFile(panel) { createNewWindow(registeringImageAt: url) }
     }
 }
 

@@ -359,6 +359,45 @@ final class WindowSessionTests {
 }
 
 extension WindowSessionTests {
+    @Test func imagePickersRespectCancellationAndOpenOnlyTheSelectedFile() throws {
+        session.restoreWindowSession(images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let original = try #require(window.imageView.sourceImage)
+        var prompts: [String] = []
+        session.selectImageFile = { panel in
+            prompts.append(panel.message)
+            #expect(!panel.allowsMultipleSelection && !panel.canChooseDirectories)
+            #expect(panel.level == SobaniWindowLevel.dialog)
+            #expect(panel.prompt == L("dialog.select"))
+            #expect(panel.allowedContentTypes.contains(.png))
+            return nil
+        }
+        session.addNewWindowWithNewImageFromMenu()
+        session.changeDefaultImageFromMenu()
+        let item = NSMenuItem()
+        item.tag = window.windowId
+        session.changeImageByWindowId(item)
+        window.addNewWindowWithNewImage(item)
+        #expect(prompts == [
+            L("file.select_new_image_message"), L("dialog.select_default_image_message"),
+            L("dialog.select_image_message"), L("dialog.select_add_image_message")
+        ])
+        #expect(session.zOrderedWindows.count == 1)
+        #expect(window.imageView.sourceImage === original)
+        #expect(images.registeredImageNames().isEmpty)
+        let url = directory.appendingPathComponent("new.png")
+        try createTestPNGData().write(to: url)
+        session.selectImageFile = { _ in url }
+        window.addNewWindowWithNewImage(item)
+        #expect(session.zOrderedWindows.count == 2)
+        #expect(window.imageView.sourceImage === original)
+        item.representedObject = "new.png"
+        session.selectRegisteredImageByWindowId(item)
+        #expect(window.displayName == "new.png")
+        session.resetToDefaultByWindowId(item)
+        #expect(window.imageView.sourceImage === original)
+    }
+
     @Test func cancelledQuitKeepsMonitoringUntilLastWindowCloses() throws {
         try #require(session.stateManager.saveStates([state(), state(id: 2)]))
         session.restoreWindowSession(images: images)

@@ -329,20 +329,27 @@ extension WindowSessionTests {
     @Test func replaceImageOnlyAfterSuccessfulRegistration() throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
         let window = ImageWindow(image: source, imageManager: images)
+        window.delegate = session
         defer { window.dismiss() }
         window.enterCropMode()
         let name = window.displayName
         let url = directory.appendingPathComponent("replacement.png")
         var failures: [String] = []
-        window.loadAndApplyImage(from: url) { failures += $0 }
-        #expect(failures == ["replacement.png"])
+        session.presentAlert = {
+            failures.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        session.selectImageFile = { _ in url }
+        window.changeImage()
+        #expect(failures.count == 1)
+        #expect(failures.first?.hasPrefix("replacement.png\n\n") == true)
         #expect(window.isEditingCrop)
         #expect(window.imageView.sourceImage === source)
         #expect(window.displayName == name)
 
         try createTestPNGData().write(to: url)
-        window.loadAndApplyImage(from: url) { failures += $0 }
-        #expect(failures == ["replacement.png"])
+        window.changeImage()
+        #expect(failures.count == 1)
         #expect(!window.isEditingCrop)
         #expect(window.displayName == url.lastPathComponent)
         let saved = try #require(images.registeredImage(named: window.displayName))

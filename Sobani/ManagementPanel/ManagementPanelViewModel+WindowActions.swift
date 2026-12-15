@@ -67,7 +67,7 @@ extension ManagementPanelViewModel {
         Task {
             guard await runDialog(panel) == .OK, let appDelegate else { return }
             let failedNames = appDelegate.registerImages(at: panel.urls, createWindows: createWindow, in: imageManager)
-            ImageFileDialog.showLoadFailedAlert(fileNames: failedNames)
+            ImageFileDialog.showLoadFailedAlert(fileNames: failedNames, using: appDelegate.presentAlert)
         }
     }
 
