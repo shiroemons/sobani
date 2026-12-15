@@ -23,10 +23,9 @@ extension CropEditorCanvasView {
 
         // ハンドル操作はズーム 1 の cropRect を基準に計算するため、パン・ズームを先に取り込む
         // （取り込まないとズームが二重に掛かったり、パン前の位置からリサイズが始まったりする）
-        commitViewTransformToCropRect()
+        dragStartCropFrame = commitViewTransformToCropRect()
         dragState = target
         dragStartCropRect = cropRect
-        dragStartCropFrame = calculateCropFrameRect()
         if case .resizingHandle = target {
             dragStartImageDrawRect = calculateImageDrawRect(cropFrame: dragStartCropFrame)
         }

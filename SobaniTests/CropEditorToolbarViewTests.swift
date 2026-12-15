@@ -412,6 +412,30 @@ struct CropEditorInteractionTests {
 }
 
 extension CropEditorInteractionTests {
+    @Test("履歴の復元でリサイズ中のプレビューと残りのドラッグを破棄する")
+    func restoringCropCancelsResize() throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let canvas = CropEditorCanvasView(frame: frame)
+        window.contentView = canvas
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100))
+        let restored = CropRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+        canvas.initializeFromCropRect(restored)
+        let original = try #require(render(canvas).tiffRepresentation)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, x: 180, y: 100, in: window))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 140, y: 100, in: window))
+        #expect(canvas.isInteracting)
+        #expect(canvas.computeFinalCropRect() != restored)
+        canvas.initializeFromCropRect(restored)
+        #expect(!canvas.isInteracting)
+        #expect(try render(canvas).tiffRepresentation == original)
+        var commits = 0
+        canvas.onDragEnded = { commits += 1 }
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, x: 120, y: 100, in: window))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, x: 120, y: 100, in: window))
+        #expect(commits == 0)
+        #expect(canvas.computeFinalCropRect() == restored)
+    }
+
     @Test("角丸とサイズ変更のハンドルが重なる場合は枠の内外で操作を分ける", arguments: [true, false])
     func overlappingCornerHandles(inside: Bool) throws {
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)

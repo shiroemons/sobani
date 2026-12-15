@@ -214,6 +214,9 @@ final class CropEditorCanvasView: NSView {
     /// コントローラから CropRect を反映するときは必ずこれを使う（ズームが残ったまま cropRect だけ差し替えると二重に効く）
     func initializeFromCropRect(_ rect: CropRect) {
         scrollEndDebouncer.cancel()
+        // 履歴の復元後に以前のドラッグイベントが届いても、復元した枠を上書きしない。
+        dragState = .idle
+        activeDragCropFrame = nil
         cropRect = rect
         imageZoom = Self.minZoom
         recalculateImageOffset()
@@ -221,25 +224,28 @@ final class CropEditorCanvasView: NSView {
     }
 
     /// パン・ズームの表示状態を cropRect に取り込み、ズーム 1 と対応するオフセットに戻す（見た目は変わらない）
-    func commitViewTransformToCropRect() {
+    @discardableResult
+    func commitViewTransformToCropRect() -> NSRect {
         cropRect = computeFinalCropRect()
         imageZoom = Self.minZoom
-        recalculateImageOffset()
+        return recalculateImageOffset()
     }
 
     /// cropRect に対応する imageOffset を再計算する（ズーム 1 を前提とする）
-    func recalculateImageOffset() {
+    @discardableResult
+    func recalculateImageOffset() -> NSRect {
         let cropFrame = calculateCropFrameRect()
         guard cropFrame.width > 0, cropFrame.height > 0,
               cropRect.width > 0, cropRect.height > 0 else {
             imageOffset = .zero
-            return
+            return .zero
         }
         let baseWidth = cropFrame.width / cropRect.width
         let baseHeight = cropFrame.height / cropRect.height
         let offsetX = baseWidth * (0.5 - cropRect.x) - cropFrame.width / 2
         let offsetY = baseHeight * (0.5 - cropRect.y) - cropFrame.height / 2
         imageOffset = CGPoint(x: offsetX, y: offsetY)
+        return cropFrame
     }
 }
 
