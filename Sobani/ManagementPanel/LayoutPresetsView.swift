@@ -37,7 +37,7 @@ struct LayoutPresetsView: View {
         )
     }
 
-    private enum NameSheet: Identifiable {
+    enum NameSheet: Identifiable {
         case save
         case create
         case rename(LayoutPreset)
@@ -58,15 +58,27 @@ struct LayoutPresetsView: View {
             }
         }
 
-        var initialName: String {
-            if case .rename(let preset) = self { return preset.name }
-            return ""
-        }
-
         /// 重複判定から除外する名前（リネーム時の自分自身。大文字小文字だけの変更を重複扱いしない）
         var excludedName: String? {
             if case .rename(let preset) = self { return preset.name }
             return nil
+        }
+
+        @MainActor
+        func apply(name: String, to model: ManagementPanelViewModel) {
+            switch self {
+            case .save:
+                guard let states = model.captureCurrentWindowStates(), model.savePreset(name: name, states: states) else {
+                    model.appDelegate?.showLayoutError()
+                    return
+                }
+            case .create:
+                model.createNewLayout(name: name)
+            case .rename(let preset):
+                if name != preset.name, !model.renamePreset(preset, to: name) {
+                    model.appDelegate?.showLayoutError()
+                }
+            }
         }
     }
 
@@ -88,7 +100,7 @@ struct LayoutPresetsView: View {
                         Text(String(format: L("layout.deleted_message"), preset.name))
                             .lineLimit(1)
                         Button(L("layout.undo")) {
-                            if !viewModel.restoreDeletedPreset(preset) { AlertFactory.showLayoutError() }
+                            if !viewModel.restoreDeletedPreset(preset) { viewModel.appDelegate?.showLayoutError() }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -114,7 +126,7 @@ struct LayoutPresetsView: View {
             presenting: presetToDelete
         ) { preset in
             Button(L("layout.delete_button"), role: .destructive) {
-                if !viewModel.deletePreset(preset) { AlertFactory.showLayoutError() }
+                if !viewModel.deletePreset(preset) { viewModel.appDelegate?.showLayoutError() }
             }
             Button(L("management.cancel"), role: .cancel) {}
         } message: { preset in
@@ -123,9 +135,9 @@ struct LayoutPresetsView: View {
         .sheet(item: $activeNameSheet) { sheet in
             PresetNameSheetView(
                 title: sheet.title,
-                initialName: sheet.initialName,
+                initialName: sheet.excludedName ?? "",
                 isNameTaken: { viewModel.presetManager.presetExists(named: $0, excluding: sheet.excludedName) },
-                onApply: { name in performNameSheetAction(sheet, name: name) }
+                onApply: { name in sheet.apply(name: name, to: viewModel) }
             )
         }
         .onAppear { refreshPresets() }
@@ -240,11 +252,13 @@ struct LayoutPresetsView: View {
             Button { applyPreset(preset) } label: {
                 Label(L("layout.apply"), systemImage: "play")
             }
-            Button { updatePreset(preset) } label: {
+            .disabled(preset.states.isEmpty)
+            Button { viewModel.updateLayout(preset) } label: {
                 Label(L("layout.update"), systemImage: "arrow.triangle.2.circlepath")
             }
+            .disabled(viewModel.windows.isEmpty)
             Button {
-                startRename(preset)
+                activeNameSheet = .rename(preset)
             } label: {
                 Label(L("layout.rename"), systemImage: "pencil")
             }
@@ -260,9 +274,11 @@ struct LayoutPresetsView: View {
     @ViewBuilder
     private func makePresetActionButtons(for preset: LayoutPreset) -> some View {
         PresetActionButtonsView(
+            canApply: !preset.states.isEmpty,
+            canUpdate: !viewModel.windows.isEmpty,
             onApply: { applyPreset(preset) },
-            onUpdate: { updatePreset(preset) },
-            onRename: { startRename(preset) },
+            onUpdate: { viewModel.updateLayout(preset) },
+            onRename: { activeNameSheet = .rename(preset) },
             onDelete: { confirmDeletePreset(preset) }
         )
     }
@@ -356,50 +372,14 @@ extension LayoutPresetsView {
 // MARK: - Actions
 
 extension LayoutPresetsView {
-    private func startRename(_ preset: LayoutPreset) {
-        activeNameSheet = .rename(preset)
-    }
-
-    /// 名前入力シートの確定処理。`name` は正規化済みで、既存プリセットと重複しない。
-    private func performNameSheetAction(_ sheet: NameSheet, name: String) {
-        switch sheet {
-        case .save: savePreset(name: name)
-        case .create: viewModel.createNewLayout(name: name)
-        case .rename(let preset): renamePreset(preset, to: name)
-        }
-    }
-
     private func refreshPresets() {
         guard viewModel.isPanelVisible else { return }
         browser.reload(viewModel.presetManager.loadPresets())
     }
 
-    private func savePreset(name: String) {
-        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        if !viewModel.savePreset(name: name, states: states) {
-            AlertFactory.showLayoutError()
-        }
-    }
-
     private func applyPreset(_ preset: LayoutPreset) {
         guard !preset.states.isEmpty else { return }
-        guard viewModel.applyLayout(preset) else {
-            AlertFactory.showLayoutError()
-            return
-        }
-        browser.showToast(.success(String(format: L("layout.applied_message"), preset.name)))
-    }
-
-    private func updatePreset(_ preset: LayoutPreset) {
-        guard viewModel.appDelegate?.updateLayout(preset, in: viewModel.presetManager) == true else { return }
-        browser.showToast(.success(String(format: L("layout.updated_message"), preset.name)))
-    }
-
-    private func renamePreset(_ preset: LayoutPreset, to newName: String) {
-        guard newName != preset.name else { return }
-        if !viewModel.renamePreset(preset, to: newName) {
-            AlertFactory.showLayoutError()
-        }
+        if !viewModel.applyLayout(preset) { viewModel.appDelegate?.showLayoutError() }
     }
 
     private func confirmDeletePreset(_ preset: LayoutPreset) {
@@ -513,6 +493,8 @@ enum PresetNameValidation: Equatable {
 // MARK: - PresetActionButtonsView
 
 struct PresetActionButtonsView: View {
+    let canApply: Bool
+    let canUpdate: Bool
     let onApply: () -> Void
     let onUpdate: () -> Void
     let onRename: () -> Void
@@ -527,6 +509,7 @@ struct PresetActionButtonsView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.green)
+                .disabled(!canApply)
                 .accessibilityLabel(L("layout.apply"))
                 .help(L("layout.apply"))
 
@@ -535,6 +518,7 @@ struct PresetActionButtonsView: View {
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
+                .disabled(!canUpdate)
                 .accessibilityLabel(L("layout.update"))
                 .help(L("layout.update"))
             }

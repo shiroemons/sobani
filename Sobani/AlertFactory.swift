@@ -49,11 +49,6 @@ enum AlertFactory {
         make(style: .warning, messageText: L("registered_images.delete_failed")).runModal()
     }
 
-    static func showLayoutError() {
-        NSApp.activate()
-        make(style: .warning, messageText: L("layout.operation_failed")).runModal()
-    }
-
     /// 情報/警告アラートを生成
     static func make(
         style: NSAlert.Style = .informational,

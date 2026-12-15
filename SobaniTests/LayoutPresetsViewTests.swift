@@ -4,6 +4,42 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func sheetActionsUseTheMenuStoreAndCaptureOnlyConfirmedUpdates() throws {
+        typealias Sheet = LayoutPresetsView.NameSheet
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        let manager = session.presetManager
+        #expect(model.presetManager === manager)
+        let browser = model.presetBrowser
+        #expect(Sheet.create.title == L("layout.create_title"))
+        Sheet.create.apply(name: "Work", to: model)
+        let window = try #require(session.zOrderedWindows.first)
+        window.applyOpacity(0.5)
+        #expect(Sheet.save.title == L("layout.save_title"))
+        Sheet.save.apply(name: "Copy", to: model)
+        let saved = try #require(manager.loadPreset(named: "Copy"))
+        #expect(saved.states.first?.opacityLevel == 0.5)
+        let rename = Sheet.rename(saved)
+        #expect(rename.excludedName == saved.name)
+        #expect(rename.title == L("layout.rename_title"))
+        #expect(Set([Sheet.save.id, Sheet.create.id, rename.id]).count == 3)
+        rename.apply(name: "Home", to: model)
+        let home = try #require(manager.loadPreset(named: "Home"))
+        #expect(home.id == saved.id)
+        session.presentAlert = { _ in .alertSecondButtonReturn }
+        model.updateLayout(home)
+        #expect(browser.toast == nil)
+        session.presentAlert = { _ in
+            window.applyOpacity(0.7)
+            return .alertFirstButtonReturn
+        }
+        model.updateLayout(home)
+        #expect(manager.loadPreset(named: "Home")?.states.first?.opacityLevel == 0.7)
+        #expect(browser.toast == .success(String(format: L("layout.updated_message"), "Home")))
+        try #require(model.applyLayout(home))
+        #expect(session.zOrderedWindows.first?.imageView.opacityLevel == 0.7)
+        #expect(browser.toast == .success(String(format: L("layout.applied_message"), "Home")))
+    }
+
     @Test func layoutMenuSavesRenamesUpdatesAppliesAndDeletes() throws {
         let manager = session.presetManager
         let menu = NSMenu()

@@ -295,6 +295,11 @@ import Testing
         checkLayout(LayoutPresetsView(viewModel: model))
         #expect(model.presetBrowser.states.map(\.opacityLevel) == [1, 0.5])
         #expect(model.presetBrowser.selectedIndex == 1)
+        model.presetBrowser.showToast(.success("保存"))
+        checkLayout(LayoutPresetsView(viewModel: model))
+        model.presetBrowser.showToast(.deleted(saved))
+        checkLayout(LayoutPresetsView(viewModel: model))
+        model.presetBrowser.dismissToast()
         for name in ["", "Work", "New"] {
             checkLayout(PresetNameSheetView(
                 title: L("layout.save_title"), initialName: name, isNameTaken: { manager.presetExists(named: $0) },

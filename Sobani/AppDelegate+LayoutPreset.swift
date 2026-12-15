@@ -231,7 +231,7 @@ extension AppDelegate {
         return true
     }
 
-    private func showLayoutError() {
+    func showLayoutError() {
         _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("layout.operation_failed")))
     }
 
