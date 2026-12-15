@@ -23,6 +23,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private static let logger = Logger(category: "ImageWindow")
     let window: NSWindow
     let imageView: DraggableImageView
+    lazy var contextMenuCleanup = Debouncer(delay: 0, mode: .default)
     weak var delegate: ImageWindowDelegate? {
         didSet { imageView.imageWindowDelegate = delegate }
     }

@@ -427,6 +427,18 @@ struct MenuStateUtilsTests {
         #expect(list.items.compactMap { $0.representedObject as? Int } == [2])
         #expect(root.item(withMenuTag: .settingsSubmenu)?.submenu?.items.isEmpty == true)
         #expect(root.item(withMenuTag: .layoutSubmenu)?.submenu?.items.isEmpty == true)
+        delegate.menuDidClose(list)
+        #expect(!delegate.statusMenuCleanup.isPending)
+        delegate.menuDidClose(root)
+        #expect(!root.items.isEmpty)
+        delegate.updateStatusMenu(root)
+        delegate.statusMenuCleanup.flush()
+        #expect(root.item(withMenuTag: .showCount) != nil)
+        delegate.menuDidClose(root)
+        delegate.statusMenuCleanup.flush()
+        #expect(root.items.isEmpty)
+        delegate.updateStatusMenu(root)
+        #expect(root.item(withMenuTag: .showCount) != nil)
     }
 
     @Test func layoutMenuRefreshesTargetsAndEnabledState() throws {

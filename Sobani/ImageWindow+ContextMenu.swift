@@ -84,6 +84,7 @@ extension ImageWindow {
             updateContextSubmenu(menu)
             return
         }
+        contextMenuCleanup.cancel()
         // 復元時にすべての窓でスライダーの描画用ビューを確保しない。
         if menu.numberOfItems == 0 {
             populateContextMenu(menu)
@@ -178,6 +179,14 @@ extension ImageWindow {
 
     func menuDidClose(_ menu: NSMenu) {
         ImagePreviewPanel.shared.hide()
+        guard menu === imageView.menu else { return }
+        // AppKit の終了通知中は項目を変更できない。追跡終了後、窓ごとに残る登録画像一覧だけを手放す。
+        contextMenuCleanup.schedule { [weak menu] in
+            guard let menu else { return }
+            for item in menu.items {
+                item.submenu?.removeAllItems()
+            }
+        }
     }
 }
 

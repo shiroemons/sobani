@@ -71,6 +71,7 @@ extension AppDelegate {
     }
 
     func updateStatusMenu(_ menu: NSMenu) {
+        statusMenuCleanup.cancel()
         menu.removeAllItems()
 
         let aboutItem = NSMenuItem(

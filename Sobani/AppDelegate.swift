@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Z順（前面→背面）でウィンドウを管理する単一配列。
     var zOrderedWindows: [ImageWindow] = []
     var statusItem: NSStatusItem?
+    let statusMenuCleanup = Debouncer(delay: 0, mode: .default)
     private enum QuitRequest { case save, discard }
     private var quitRequest: QuitRequest?
     var presentQuitAlert: (NSAlert) -> NSApplication.ModalResponse = { alert in

@@ -248,6 +248,24 @@ struct ImageWindowTests {
 @Suite("ImageWindow Notification Tests")
 @MainActor
 struct ImageWindowNotificationTests {
+    @Test func contextMenuReusesOpacitySliderAndRefreshesItsLanguage() throws {
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
+        defer { window.dismiss() }
+        let menu = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(menu)
+        let container = try #require(menu.item(withMenuTag: .opacitySliderContext)?.view)
+        let slider = try #require(SliderMenuItemFactory.slider(in: container))
+        slider.doubleValue = 0.5
+        let action = try #require(slider.action)
+        try #require(NSApp.sendAction(action, to: slider.target, from: slider))
+        #expect(window.imageView.opacityLevel == 0.5)
+        SliderMenuItemFactory.update(container, value: 1, title: "旧言語")
+        window.menuNeedsUpdate(menu)
+        #expect(slider.accessibilityLabel() == L("adjust.opacity"))
+        #expect(container.subviews.contains { ($0 as? NSTextField)?.stringValue == L("adjust.opacity") })
+        #expect(slider.doubleValue == 0.5)
+    }
+
     @Test func contextSubmenusLoadOnlyOnDemandAndReflectEdits() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)
@@ -287,14 +305,6 @@ struct ImageWindowNotificationTests {
         window.applyRotation(45)
         window.applyOpacity(0.5)
         window.menuNeedsUpdate(menu)
-        let container = try #require(menu.item(withMenuTag: .opacitySliderContext)?.view)
-        let slider = try #require(SliderMenuItemFactory.slider(in: container))
-        #expect(slider.doubleValue == 0.5)
-        SliderMenuItemFactory.update(container, value: 1, title: "旧言語")
-        window.menuNeedsUpdate(menu)
-        #expect(slider.accessibilityLabel() == L("adjust.opacity"))
-        #expect(container.subviews.contains { ($0 as? NSTextField)?.stringValue == L("adjust.opacity") })
-        #expect(slider.doubleValue == 0.5)
         #expect(menu.item(withMenuTag: .otherSubmenu)?.submenu === other)
         try #require(window.imageView.applyCrop(.full.with(shape: .circle)))
         window.updateContextSubmenu(other, in: manager)
@@ -316,6 +326,16 @@ struct ImageWindowNotificationTests {
         window.updateContextSubmenu(change, in: manager)
         #expect(!change.items.contains { $0.representedObject as? String == name })
         window.menuDidClose(menu)
+        #expect(!add.items.isEmpty)
+        window.menuNeedsUpdate(menu)
+        window.contextMenuCleanup.flush()
+        #expect(!add.items.isEmpty)
+        window.menuDidClose(menu)
+        window.contextMenuCleanup.flush()
+        #expect([change, add, other].allSatisfy { $0.items.isEmpty })
+        window.updateContextSubmenu(add, in: manager)
+        #expect(!add.items.isEmpty)
+        #expect(!add.items.contains { $0.representedObject as? String == name })
     }
 
     private final class NotificationCapture: @unchecked Sendable {

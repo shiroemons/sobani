@@ -29,6 +29,10 @@ extension AppDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         ImagePreviewPanel.shared.hide()
+        // 次回は先頭から作り直すため、追跡終了後にスライダーやプリセットを解放する。
+        if menu.supermenu == nil {
+            statusMenuCleanup.schedule { [weak menu] in menu?.removeAllItems() }
+        }
         guard managesWindowHighlights(menu) else { return }
         lastHighlightedWindow?.hideHighlightBorder()
         lastHighlightedWindow = nil
