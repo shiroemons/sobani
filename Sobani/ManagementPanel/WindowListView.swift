@@ -30,7 +30,7 @@ struct WindowListView: View {
             Button(L("management.context.close"), role: .destructive) {
                 viewModel.deleteWindows(windowIds: deletion.windowIds)
             }
-            Button(L("management.cancel"), role: .cancel) {}
+            Button(L("management.cancel"), role: .cancel) { pendingDeletion = nil }
         } message: { _ in
             Text(L("quit.confirm_message"))
         }

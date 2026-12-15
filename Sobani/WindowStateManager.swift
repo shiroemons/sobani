@@ -397,7 +397,7 @@ final class WindowStateManager {
             notFoundMessage: "No saved states found",
             errorMessage: "Failed to decode window states",
             backupOnDecodeFailure: true,
-            onUnrecoverableRead: { isSaveBlocked = true }
+            onUnrecoverableRead: { self.isSaveBlocked = true }
         ) else { return [] }
         if decoded.skippedCount > 0 {
             logger.error("Skipped \(decoded.skippedCount, privacy: .public) undecodable window states")

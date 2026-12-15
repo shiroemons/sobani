@@ -40,7 +40,7 @@ enum JSONPersistence {
         errorMessage: String = "Failed to decode data",
         backupOnDecodeFailure: Bool = false,
         configure: ((JSONDecoder) -> Void)? = nil,
-        onUnrecoverableRead: () -> Void = {}
+        onUnrecoverableRead: (() -> Void)? = nil
     ) -> T? {
         let data: Data
         do {
@@ -55,7 +55,7 @@ enum JSONPersistence {
                 }
             } else {
                 logger.error("Failed to read file \(url.path): \(error.localizedDescription)")
-                onUnrecoverableRead()
+                onUnrecoverableRead?()
             }
             return nil
         }
@@ -66,7 +66,7 @@ enum JSONPersistence {
         } catch {
             logger.error("\(errorMessage): \(error.localizedDescription)")
             if !backupOnDecodeFailure || backupUnreadableFile(at: url, logger: logger) == nil {
-                onUnrecoverableRead()
+                onUnrecoverableRead?()
             }
             return nil
         }

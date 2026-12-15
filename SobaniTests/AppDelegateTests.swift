@@ -651,7 +651,9 @@ struct SliderMenuItemFactoryTests {
     }
 
     private final class Target: NSObject {
-        @objc func changed(_ sender: NSSlider) {}
+        @objc func changed(_ sender: NSSlider) {
+            Issue.record("表示の同期だけでスライダーの変更が通知された")
+        }
     }
 
     @Test("2 行のスライダー項目でスライダーと % 表示を取得・更新できる（スライダーの tag はウィンドウ番号のまま）")

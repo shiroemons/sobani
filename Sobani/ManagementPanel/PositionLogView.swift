@@ -42,6 +42,7 @@ struct PositionLogView: View {
             ),
             presenting: exportErrorMessage
         ) { _ in
+            Button(L("common.ok")) { exportErrorMessage = nil }
         } message: { message in
             Text(message)
         }

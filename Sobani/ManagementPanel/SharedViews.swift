@@ -65,7 +65,6 @@ struct OpacitySliderRow: View {
     var accessibilityTitle: String = L("management.opacity")
     var leadingSystemImage: String?
     var valueFont: Font = .caption.monospaced()
-    var onEditingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         HStack {
@@ -74,7 +73,7 @@ struct OpacitySliderRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            Slider(value: $value, in: range, onEditingChanged: onEditingChanged)
+            Slider(value: $value, in: range)
                 .accessibilityLabel(accessibilityTitle)
             Text(FormatUtils.formatOpacity(value))
                 .font(valueFont)

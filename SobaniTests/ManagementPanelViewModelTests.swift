@@ -310,7 +310,9 @@ import Testing
             delegate.teardownStatePersistenceObservers()
             delegate.zOrderedWindows.forEach { $0.dismiss() }
         }
-        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { true }, set: { _ in }))
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { true }, set: { _ in
+            Issue.record("表示だけで画像選択の表示状態が変更された")
+        }))
         checkLayout(picker)
         checkLayout(RegisteredImagesView(viewModel: model))
         let data = try createTestPNGData()

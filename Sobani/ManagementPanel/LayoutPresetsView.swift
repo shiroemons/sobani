@@ -129,7 +129,7 @@ struct LayoutPresetsView: View {
             Button(L("layout.delete_button"), role: .destructive) {
                 if !viewModel.deletePreset(preset) { viewModel.appDelegate?.showLayoutError() }
             }
-            Button(L("management.cancel"), role: .cancel) {}
+            Button(L("management.cancel"), role: .cancel) { presetToDelete = nil }
         } message: { preset in
             Text(String(format: L("layout.delete_confirm_message"), preset.name))
         }
