@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var preferences = AppPreferences.shared
     lazy var updater = SparkleManager.shared
     lazy var hotkeyManager = CarbonHotkeyManager.shared
+    lazy var onboardingManager = OnboardingManager(defaults: preferences.defaults)
     var hotkeySettings: HotkeySettings { HotkeySettings(defaults: preferences.defaults) }
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
@@ -91,15 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("state.save_blocked")))
         }
 
-        presentOnboarding(atLaunch: true, manager: OnboardingManager(defaults: preferences.defaults))
+        presentOnboarding(atLaunch: true, manager: onboardingManager)
         startWindowMonitoring()
     }
 
     @objc func showOnboarding() {
-        presentOnboarding(atLaunch: false)
+        presentOnboarding(atLaunch: false, manager: onboardingManager)
     }
 
-    func presentOnboarding(atLaunch: Bool, manager: OnboardingManager = .shared) {
+    func presentOnboarding(atLaunch: Bool, manager: OnboardingManager) {
         if atLaunch {
             guard manager.shouldShowOnboarding, !stateManager.isSaveBlocked else { return }
             guard statesAtLaunch.isEmpty else {
@@ -111,7 +112,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboardingController.bringToFront()
             return
         }
-        let controller = OnboardingWindowController(onboardingManager: manager)
+        let controller = OnboardingWindowController(
+            onboardingManager: manager, hotkeySettings: hotkeySettings, hotkeyManager: hotkeyManager
+        )
         controller.onAddImage = { [weak self] in self?.changeDefaultImageFromMenu() }
         if atLaunch {
             controller.onFinish = { [weak self] in self?.statusItem?.button?.performClick(nil) }

@@ -236,6 +236,71 @@ import Testing
     }
 }
 
+extension WindowSessionTests {
+    @MainActor private final class StatusButtonTarget: NSObject {
+        var clicks = 0
+        @objc func clicked(_ sender: NSButton) { clicks += 1 }
+    }
+
+    @Test("初回ガイドは登録済みのキーに追従し、閉じた後に選んだ操作だけを実行する", arguments: [true, false])
+    func guideFollowsRegisteredShortcutsAndCompletesBeforeAction(addImage: Bool) async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
+        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("ガイドが外観を変更した") }
+        session.imageManager = images
+        let recorder = CarbonHotkeyManagerTests.Recorder()
+        session.hotkeyManager = CarbonHotkeyManager(backend: recorder.backend)
+        let shortcut = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: 122, modifiers: .option)
+        session.hotkeyManager.registerAll(config: .init(bindings: [shortcut]))
+        session.presentOnboarding(atLaunch: true, manager: session.onboardingManager)
+        let guide = try #require(session.onboardingController)
+        let container = try #require(guide.contentContainer)
+        func shows(_ text: String) -> Bool {
+            container.descendants(of: NSTextField.self).contains { $0.stringValue == text }
+        }
+        try guide.press("onboarding.button.next")
+        #expect(shows("⌥F1"))
+        try guide.press("onboarding.button.next")
+        #expect(shows("⌥F1"))
+        #expect(shows(L("onboarding.hotkey.unavailable")))
+        session.hotkeySettings.isEnabled = false
+        session.hotkeyManager.unregisterAll()
+        #expect(!shows("⌥F1"))
+        #expect(shows(L("onboarding.hotkey.disabled")))
+        try guide.press("onboarding.button.next")
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let target = StatusButtonTarget()
+        item.button?.target = target
+        item.button?.action = #selector(StatusButtonTarget.clicked(_:))
+        session.statusItem = item
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        var selections = 0
+        let file = directory.appendingPathComponent("guide.png")
+        try createTestPNGData().write(to: file)
+        session.selectImageFile = { [weak session] panel in
+            #expect(session?.onboardingController == nil)
+            #expect(panel.title == L("dialog.select_default_image"))
+            selections += 1
+            return file
+        }
+        try guide.press(addImage ? "onboarding.step4.cta" : "onboarding.button.start")
+        #expect(session.onboardingController == nil)
+        #expect(!session.onboardingManager.shouldShowOnboarding)
+        if !addImage {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while target.clicks == 0, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        #expect(target.clicks == (addImage ? 0 : 1))
+        #expect(selections == (addImage ? 1 : 0))
+        #expect(images.hasCustomDefault == addImage)
+    }
+}
+
 private extension OnboardingWindowController {
     func press(_ key: String) throws {
         let current = try #require(contentContainer)

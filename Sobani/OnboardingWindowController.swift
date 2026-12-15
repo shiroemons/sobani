@@ -8,6 +8,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var currentStep = 0
     private let totalSteps = 4
     private let onboardingManager: OnboardingManager
+    let hotkeySettings: HotkeySettings
+    let hotkeyManager: CarbonHotkeyManager
     private var onComplete: (() -> Void)?
     var onAddImage: (() -> Void)?
     var onFinish: (() -> Void)?
@@ -26,8 +28,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private static let navigationButtonY: CGFloat = 35
     private static let finishDelay: TimeInterval = 0.3
 
-    init(onboardingManager: OnboardingManager = .shared) {
+    init(
+        onboardingManager: OnboardingManager = .shared,
+        hotkeySettings: HotkeySettings = .shared,
+        hotkeyManager: CarbonHotkeyManager = .shared
+    ) {
         self.onboardingManager = onboardingManager
+        self.hotkeySettings = hotkeySettings
+        self.hotkeyManager = hotkeyManager
         super.init()
     }
 
@@ -101,7 +109,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { self?.rebuildHotkeyStep() }
         }
         observers.append(center.addObserver(
-            forName: CarbonHotkeyManager.registrationDidChange, object: CarbonHotkeyManager.shared, queue: .main,
+            forName: CarbonHotkeyManager.registrationDidChange, object: hotkeyManager, queue: .main,
             using: refreshHotkeys
         ))
         inputSourceObserver = DistributedNotificationCenter.default().addObserver(
@@ -440,7 +448,7 @@ extension OnboardingWindowController {
 
         let symbols = [
             "hand.draw", "scroll", "contextualmenu.and.cursorarrow", "eye", "face.dashed"]
-        let hotkey = Self.step3HotkeyRows(actions: [.toggleVisibility]).first
+        let hotkey = hotkeyRows(actions: [.toggleVisibility]).first
         let labels = [
             L("onboarding.step2.dragLabel"), L("onboarding.step2.scrollLabel"),
             L("onboarding.step2.rightClickLabel"), hotkey?.key ?? L("onboarding.hotkey.unavailable"),

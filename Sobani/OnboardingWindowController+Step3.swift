@@ -9,13 +9,16 @@ extension OnboardingWindowController {
         let description: String
     }
 
-    /// 現在のホットキー設定から Step 3 の行を作る（設定で変更したショートカットを正しく案内するため）。
+    func hotkeyRows(actions: [AppDelegate.KeyboardAction]) -> [HotkeyRow] {
+        Self.step3HotkeyRows(actions: actions, enabled: hotkeySettings.isEnabled) { action in
+            hotkeyManager.registeredBinding(for: action).map { ($0.keyCode, $0.modifiers) }
+        }
+    }
+
     static func step3HotkeyRows(
         actions: [AppDelegate.KeyboardAction] = AppDelegate.KeyboardAction.allCases,
-        enabled: Bool = HotkeySettings.shared.isEnabled,
-        shortcut: @MainActor (AppDelegate.KeyboardAction) -> (keyCode: UInt16, modifiers: NSEvent.ModifierFlags)? = { action in
-            CarbonHotkeyManager.shared.registeredBinding(for: action).map { ($0.keyCode, $0.modifiers) }
-        },
+        enabled: Bool,
+        shortcut: @MainActor (AppDelegate.KeyboardAction) -> (keyCode: UInt16, modifiers: NSEvent.ModifierFlags)?,
         displayKey: @MainActor (UInt16, NSEvent.ModifierFlags) -> String = { keyCode, modifiers in
             KeyCodeMapper.shortcutDisplayString(keyCode: keyCode, modifiers: modifiers)
         }
@@ -42,15 +45,16 @@ extension OnboardingWindowController {
         )
         container.addSubview(titleLabel)
 
-        buildStep3HotkeyList(in: container, width: width)
-        buildStep3HotkeyHint(in: container, width: width)
+        let rows = hotkeyRows(actions: AppDelegate.KeyboardAction.allCases)
+        buildStep3HotkeyList(rows, in: container, width: width)
+        buildStep3HotkeyHint(in: container, width: width, enabled: !rows.isEmpty)
     }
 
     // MARK: - Private helpers
 
-    private func buildStep3HotkeyList(in container: NSView, width: CGFloat) {
+    private func buildStep3HotkeyList(_ rows: [HotkeyRow], in container: NSView, width: CGFloat) {
         let descX = Self.step3HotkeyX + Self.step3HotkeyKeyWidth
-        for (index, row) in Self.step3HotkeyRows().enumerated() {
+        for (index, row) in rows.enumerated() {
             let rowY = Self.step3HotkeyStartY - CGFloat(index) * Self.step3HotkeyRowHeight
 
             let keyLabel = NSTextField(labelWithString: row.key)
@@ -75,8 +79,8 @@ extension OnboardingWindowController {
         }
     }
 
-    private func buildStep3HotkeyHint(in container: NSView, width: CGFloat) {
-        let hint = HotkeySettings.shared.isEnabled ? "💡 " + L("onboarding.step3.hotkeyCustomizeHint") : L("onboarding.hotkey.disabled")
+    private func buildStep3HotkeyHint(in container: NSView, width: CGFloat, enabled: Bool) {
+        let hint = enabled ? "💡 " + L("onboarding.step3.hotkeyCustomizeHint") : L("onboarding.hotkey.disabled")
         let hintLabel = makeDescriptionLabel(hint)
         hintLabel.frame = NSRect(
             x: Self.step3HotkeyX, y: Self.step3HintY,
