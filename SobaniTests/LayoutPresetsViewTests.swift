@@ -459,6 +459,22 @@ extension LayoutPresetManagerTests {
         #expect(browser.selected == nil)
     }
 
+    @Test func undoExpiresEvenWhenPreviewsHaveBeenReleased() {
+        let expiry = Debouncer(delay: AppConstants.layoutUndoTimeoutSeconds)
+        let browser = LayoutPresetBrowser(images: ImageManager(baseDirectory: tempDirectory), toastDebouncer: expiry)
+        let deleted = LayoutPreset(name: "Work", createdAt: Date(), states: [makeState()])
+        browser.showToast(.success("更新"))
+        browser.showToast(.deleted(deleted))
+        browser.releasePreviews()
+        #expect(browser.toast == .deleted(deleted))
+        expiry.flush()
+        #expect(browser.toast == nil)
+        browser.showToast(.success("保存"))
+        browser.dismissToast()
+        #expect(!expiry.isPending)
+        #expect(browser.toast == nil)
+    }
+
     @Test func deletionRemainsUndoableWhenPanelReopensWithoutKeepingPreviews() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)

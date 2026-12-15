@@ -9,7 +9,7 @@ final class LayoutPresetBrowser {
     }
 
     private(set) var toast: Toast?
-    private let toastDebouncer = Debouncer(delay: AppConstants.layoutUndoTimeoutSeconds)
+    private let toastDebouncer: Debouncer
     private(set) var presets: [LayoutPreset] = []
     private(set) var selected: LayoutPreset?
     private(set) var selectedIndex: Int?
@@ -18,8 +18,9 @@ final class LayoutPresetBrowser {
     private var screens: [ScreenInfo] = []
     private let images: ImageManager
 
-    init(images: ImageManager = .shared) {
+    init(images: ImageManager = .shared, toastDebouncer: Debouncer = Debouncer(delay: AppConstants.layoutUndoTimeoutSeconds)) {
         self.images = images
+        self.toastDebouncer = toastDebouncer
     }
 
     isolated deinit {
