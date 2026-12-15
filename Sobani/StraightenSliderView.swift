@@ -88,6 +88,8 @@ final class StraightenSliderView: NSView {
         let minAngle = Int(AppConstants.straightenMinAngle)
         let maxAngle = Int(AppConstants.straightenMaxAngle)
         let now = CACurrentMediaTime()
+        // システム色は外観に追従させ、色空間の変換は目盛りごとに繰り返さない。
+        let colors = fadingTicks.isEmpty ? nil : TickColors()
 
         for tickDeg in minAngle...maxAngle {
             let tickX = centerX + CGFloat(tickDeg) * tickSpacing + rulerOffset
@@ -103,13 +105,13 @@ final class StraightenSliderView: NSView {
             var tickHeight = isMajor ? Self.majorTickHeight : isMinor ? Self.minorTickHeight : Self.normalTickHeight
             var lineWidth = isMajor ? Self.majorTickWidth : isMinor ? Self.minorTickWidth : Self.normalTickWidth
             var tickColor = NSColor.secondaryLabelColor
-            if let fadeStart = fadingTicks[tickDeg] {
+            if let colors, let fadeStart = fadingTicks[tickDeg] {
                 let progress = min(CGFloat(now - fadeStart) / AppConstants.straightenFadeDuration, 1)
                 tickHeight = AppConstants.straightenFadeHighlightHeight
                     - (AppConstants.straightenFadeHighlightHeight - tickHeight) * progress
                 lineWidth = AppConstants.straightenFadeHighlightWidth
                     - (AppConstants.straightenFadeHighlightWidth - lineWidth) * progress
-                tickColor = Self.blendedTickColor(progress: progress)
+                tickColor = colors.blended(progress: progress)
             }
 
             context.setStrokeColor(tickColor.cgColor)
@@ -183,6 +185,8 @@ final class StraightenSliderView: NSView {
             lastDragTime = currentTime
             lastDragAngle = angle
         } else if timeDelta < 0 {
+            // 新しい時刻基準で速度を測り直すまで、以前の速度で慣性を開始しない。
+            inertiaVelocity = 0
             lastDragTime = currentTime
             lastDragAngle = angle
         }
@@ -193,7 +197,7 @@ final class StraightenSliderView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard isDragging else { return }
         isDragging = false
-        if event.timestamp - lastDragTime > Self.inertiaReleaseTimeout {
+        if !(0...Self.inertiaReleaseTimeout).contains(event.timestamp - lastDragTime) {
             inertiaVelocity = 0
         }
         if !startInertiaIfNeeded() {
@@ -337,10 +341,13 @@ extension StraightenSliderView {
         startFadeTimerIfNeeded()
     }
 
-    private static func blendedTickColor(progress: CGFloat) -> NSColor {
+    private struct TickColors {
         let primary = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
         let secondary = NSColor.secondaryLabelColor.usingColorSpace(.sRGB) ?? NSColor.secondaryLabelColor
-        return primary.blended(withFraction: progress, of: secondary) ?? secondary
+
+        func blended(progress: CGFloat) -> NSColor {
+            primary.blended(withFraction: progress, of: secondary) ?? secondary
+        }
     }
 
     private func startFadeTimerIfNeeded() {

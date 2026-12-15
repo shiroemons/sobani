@@ -327,6 +327,51 @@ struct CropEditorInteractionTests {
         #expect(commits == [limit ? AppConstants.straightenMaxAngle : 0])
     }
 
+    @Test("時刻が巻き戻った直後に離すと、直前のドラッグ速度を引き継がない", arguments: [true, false])
+    func straightenDragDiscardsStaleVelocity(duringDrag: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window, timestamp: 3))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: 70, y: 100, in: window, timestamp: 3.01))
+        if duringDrag {
+            ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: 65, y: 100, in: window, timestamp: 2))
+        }
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: duringDrag ? 65 : 70, y: 100, in: window, timestamp: 2))
+        #expect(!ruler.isInteracting)
+        #expect(ruler.angle == (duringDrag ? 35 : 30) / AppConstants.cropEditorRulerTickSpacing)
+    }
+
+    @Test("限界と原点から離れたドラッグは慣性が減衰して止まり、通過した目盛りは元の表示に戻る")
+    func straightenInertiaDecaysAndTicksFade() async throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        defer { ruler.stopTimers() }
+        ruler.setAngleSilently(10)
+        let end = 100 - AppConstants.cropEditorRulerTickSpacing
+        var commits = 0
+        ruler.onDragEnded = { commits += 1 }
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window, timestamp: 1))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: end, y: 100, in: window, timestamp: 1.1))
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: end, y: 100, in: window, timestamp: 1.1))
+        try #require(ruler.isInteracting)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while ruler.isInteracting, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(commits == 1)
+        #expect(ruler.angle > 11)
+        #expect(ruler.angle < AppConstants.straightenMaxAngle)
+        let reference = StraightenSliderView(frame: frame)
+        reference.setAngleSilently(ruler.angle)
+        let expected = try #require(render(reference).tiffRepresentation)
+        while try render(ruler).tiffRepresentation != expected, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try render(ruler).tiffRepresentation == expected)
+    }
+
     @Test("回転ダイヤルの針は角度の更新で時計回りに移動する")
     func dialIndicator() throws {
         let dial = RotationDialView(frame: frame)
