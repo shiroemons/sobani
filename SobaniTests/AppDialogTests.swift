@@ -58,9 +58,12 @@ import Testing
 
     @Test func failedLoginRegistrationShowsTheErrorAndKeepsThePreviousState() async throws {
         let service = MockLoginItemService(mockStatus: .notRegistered, shouldThrow: true)
-        let manager = LaunchAtLoginManager(service: service) { Issue.record("設定画面を開いた") }
+        let manager = LaunchAtLoginManager(service: service)
         let status = try await presentAlert(message: MockLoginItemService.MockError.testError.localizedDescription) {
-            manager.applySelection(true)
+            let opened = MockLoginItemService.settingsOpenCount
+            let result = manager.applySelection(true)
+            #expect(MockLoginItemService.settingsOpenCount == opened)
+            return result
         }
         #expect(status == .notRegistered)
         #expect(!manager.isRegistered)

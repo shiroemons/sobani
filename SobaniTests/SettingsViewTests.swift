@@ -10,10 +10,7 @@ import Testing
     private let recorder = CarbonHotkeyManagerTests.Recorder()
     private let settings: HotkeySettings
     private let editor: HotkeyEditor
-    private var opens = 0
-    private lazy var session = AppDelegate(loginManager: LaunchAtLoginManager(service: service) { [weak self] in
-        self?.opens += 1
-    })
+    private lazy var session = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
     private lazy var model = ManagementPanelViewModel(appDelegate: session)
 
     init() throws {
@@ -227,8 +224,9 @@ import Testing
             let frame = $0.convert($0.bounds, to: host.view)
             return !frame.isEmpty && frame.minY > loginFrame.maxY && frame.maxY < snapFrame.minY && frame.maxX < loginFrame.minX
         })
+        let opened = MockLoginItemService.settingsOpenCount
         try host.click(approval)
-        try await host.waitForLayout { opens == 1 }
+        try await host.waitForLayout { MockLoginItemService.settingsOpenCount == opened + 1 }
         #expect(!service.registerCalled && !service.unregisterCalled)
         switches[0].state = .off
         try #require(switches[0].sendAction(switches[0].action, to: switches[0].target))

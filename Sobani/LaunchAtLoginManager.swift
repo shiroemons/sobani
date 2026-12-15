@@ -4,6 +4,7 @@ import os.log
 
 /// SMAppService の操作を抽象化するプロトコル（テストDI用）
 @MainActor protocol LoginItemService {
+    static func openSystemSettingsLoginItems()
     var status: SMAppService.Status { get }
     func register() throws
     func unregister() throws
@@ -26,15 +27,13 @@ final class LaunchAtLoginManager {
     static let shared = LaunchAtLoginManager()
     private let service: LoginItemService
     private let logger = Logger(category: "LaunchAtLoginManager")
-    private let openSettings: () -> Void
 
-    /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(
-        service: LoginItemService = SMAppService.mainApp,
-        openSettings: @escaping () -> Void = SMAppService.openSystemSettingsLoginItems
-    ) {
+    init(service: LoginItemService = SMAppService.mainApp) {
         self.service = service
-        self.openSettings = openSettings
+    }
+
+    private func openSettings() {
+        type(of: service).openSystemSettingsLoginItems()
     }
 
     var isEnabled: Bool {

@@ -25,10 +25,10 @@ import Testing
 
     @Test func pendingApprovalOpensSettingsAndCanBeCancelledFromMenu() throws {
         let service = MockLoginItemService(mockStatus: .requiresApproval)
-        var opened = 0
-        let manager = LaunchAtLoginManager(service: service, openSettings: { opened += 1 })
+        let opened = MockLoginItemService.settingsOpenCount
+        let manager = LaunchAtLoginManager(service: service)
         #expect(manager.applySelection(true) == .requiresApproval)
-        #expect(opened == 1)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
         let delegate = AppDelegate(loginManager: manager)
         let menu = NSMenu()
         delegate.updateSettingsMenu(menu, language: .english)
@@ -37,7 +37,7 @@ import Testing
         delegate.toggleLaunchAtLogin(item)
         #expect(service.unregisterCalled)
         #expect(item.state == .off)
-        #expect(opened == 1)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
     }
 
     @Test func failedSelectionKeepsSystemStatusAndReportsError() {
@@ -51,11 +51,11 @@ import Testing
 
     @Test func failedCancellationWhileApprovalIsPendingReopensSettings() {
         let service = MockLoginItemService(mockStatus: .requiresApproval, shouldThrow: true)
-        var opened = 0
-        let manager = LaunchAtLoginManager(service: service) { opened += 1 }
+        let opened = MockLoginItemService.settingsOpenCount
+        let manager = LaunchAtLoginManager(service: service)
         let status = manager.applySelection(false) { _ in Issue.record("承認待ちの状態で警告を表示した") }
         #expect(status == .requiresApproval)
-        #expect(opened == 1)
+        #expect(MockLoginItemService.settingsOpenCount == opened + 1)
     }
 
     @Test func pendingApprovalCanBeCancelled() throws {
@@ -155,6 +155,12 @@ import Testing
 
 /// テスト用のモックログインアイテムサービス
 @MainActor final class MockLoginItemService: LoginItemService {
+    private(set) static var settingsOpenCount = 0
+
+    static func openSystemSettingsLoginItems() {
+        settingsOpenCount += 1
+    }
+
     var mockStatus: SMAppService.Status
     private let shouldThrow: Bool
     var registerCalled = false
