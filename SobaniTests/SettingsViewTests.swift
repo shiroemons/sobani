@@ -70,6 +70,26 @@ import Testing
         #expect(panelModel.currentLocale == .autoupdatingCurrent)
     }
 
+    @Test("設定画面でのホットキー切り替えは現在のセッションだけに反映する")
+    func toggleUsesSessionHotkeys() async throws {
+        configurePreferences()
+        session.hotkeyManager = editor.manager
+        settings.isEnabled = false
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(SettingsView(viewModel: model), size: CGSize(width: 640, height: 1000))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+            session.hotkeyManager.teardown()
+        }
+        let toggle = try #require(host.view.descendants(of: NSSwitch.self).last)
+        try #require(toggle.state == .off)
+        toggle.state = .on
+        try #require(toggle.sendAction(toggle.action, to: toggle.target))
+        try await host.waitForLayout { self.settings.isEnabled }
+        #expect(recorder.ids.count == settings.buildConfig().bindings.count)
+    }
+
     @Test func resetButtonsRestoreOneShortcutOrAllShortcuts() async throws {
         let defaults = settings.buildConfig()
         settings.setKeyCode(1, for: .toggleVisibility)

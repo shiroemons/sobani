@@ -16,7 +16,7 @@ struct SettingsView: View {
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
 
-    init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor = HotkeyEditor()) {
+    init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor? = nil) {
         let preferences = viewModel.preferences
         self.viewModel = viewModel
         self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
@@ -24,7 +24,10 @@ struct SettingsView: View {
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
         _ghostAlpha = State(initialValue: GhostModeSettings.loadAlpha(from: preferences.defaults))
         _currentTheme = State(initialValue: preferences.theme)
-        _hotkeys = State(initialValue: hotkeys)
+        _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
+            settings: HotkeySettings(defaults: preferences.defaults),
+            manager: viewModel.appDelegate?.hotkeyManager ?? .shared
+        ))
         _currentLanguage = State(initialValue: preferences.language)
     }
 
@@ -165,7 +168,7 @@ struct SettingsView: View {
             ))
 
             if hotkeys.isEnabled {
-                ForEach(hotkeys.display.rows, id: \.binding.action) { row in
+                ForEach(hotkeys.display.rows) { row in
                     hotkeyRow(row)
                 }
 
@@ -234,7 +237,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            UpdateCheckButton(manager: .shared)
+            UpdateCheckButton(manager: viewModel.appDelegate?.updater ?? .shared)
         }
     }
 }
@@ -331,7 +334,13 @@ final class HotkeyEditor {
 }
 
 extension HotkeyEditor {
-    struct HotkeyRow {
+    // 同じ Form に並ぶ登録失敗の警告はアクションそのものを ID に使う。
+    struct HotkeyRowID: Hashable {
+        let action: AppDelegate.KeyboardAction
+    }
+
+    struct HotkeyRow: Identifiable {
+        var id: HotkeyRowID { HotkeyRowID(action: binding.action) }
         let binding: AppDelegate.HotkeyBinding
         let label: String
         let isDefault: Bool
