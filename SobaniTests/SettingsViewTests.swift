@@ -75,8 +75,13 @@ import Testing
         host.panel.displayIfNeeded()
         let switches = host.view.descendants(of: NSSwitch.self).map { $0.convert($0.bounds, to: host.view) }
         try #require(switches.count == 3)
-        let pickers = host.view.descendants(of: NSView.self).map { $0.convert($0.bounds, to: host.view) }.filter {
-            $0.minY > switches[1].maxY && $0.maxY < switches[2].minY && $0.minX > host.view.bounds.midX && !$0.isEmpty
+        // Picker が AppKit のポップアップを使わない場合は、不透明度スライダーより下の操作領域を探す。
+        let popups = host.view.descendants(of: NSPopUpButton.self)
+        let controls: [NSView] = popups.isEmpty ? host.view.descendants(of: NSView.self) : popups
+        let slider = try opacitySlider(in: host, below: switches[1])
+        let sliderFrame = slider.convert(slider.bounds, to: host.view)
+        let pickers = controls.map { $0.convert($0.bounds, to: host.view) }.filter {
+            $0.minY > sliderFrame.maxY && $0.maxY < switches[2].minY && $0.midX > host.view.bounds.midX && !$0.isEmpty
         }
         let languagePicker = try #require(pickers.min { $0.midY < $1.midY })
         let themePicker = try #require(pickers.max { $0.midY < $1.midY })
@@ -194,17 +199,31 @@ import Testing
             model.setPanelVisible(false)
             host.panel.close()
         }
-        try await host.waitForLayout { host.view.descendants(of: NSButton.self).count == 3 }
-        let first = try #require(host.view.descendants(of: NSButton.self).first)
+        let toggle = try #require(host.view.descendants(of: NSSwitch.self).last)
+        func resetButtons() -> [NSButton] {
+            let top = toggle.convert(toggle.bounds, to: host.view).maxY
+            return host.view.descendants(of: NSButton.self).filter {
+                !$0.bounds.isEmpty && $0.convert($0.bounds, to: host.view).minY > top
+            }.sorted { $0.convert($0.bounds, to: host.view).midY < $1.convert($1.bounds, to: host.view).midY }
+        }
+        try await host.waitForLayout { resetButtons().count == 3 }
+        let first = try #require(resetButtons().first)
         first.performClick(nil)
-        try await host.waitForLayout { host.view.descendants(of: NSButton.self).count == 2 }
+        try await host.waitForLayout { resetButtons().count == 2 }
         #expect(settings.binding(for: .toggleVisibility) == defaults.bindings.first { $0.action == .toggleVisibility })
         #expect(settings.binding(for: .toggleGhostMode).keyCode == 2)
-        let resetAll = try #require(host.view.descendants(of: NSButton.self).last)
+        let resetAll = try #require(resetButtons().last)
         resetAll.performClick(nil)
         try await host.waitForLayout { !editor.display.hasNonDefaults }
         #expect(settings.buildConfig().bindings == defaults.bindings)
         #expect(recorder.ids.count == defaults.bindings.count * 2)
+    }
+
+    private func opacitySlider(in host: ManagementPanelTestHost, below snapFrame: CGRect) throws -> NSView {
+        try #require(host.view.descendants(of: NSView.self).first {
+            let frame = $0.convert($0.bounds, to: host.view)
+            return !frame.isEmpty && frame.minY > snapFrame.maxY && frame.width > host.view.bounds.width / 3 && frame.width < host.view.bounds.midX
+        })
     }
 
     @Test func settingsPanelUpdatesLoginSnapAndOpacityIndependently() async throws {
@@ -234,10 +253,7 @@ import Testing
         switches[1].state = .on
         try #require(switches[1].sendAction(switches[1].action, to: switches[1].target))
         try await host.waitForLayout { defaults.bool(forKey: AppConstants.snapEnabledKey) }
-        let slider = try #require(host.view.descendants(of: NSView.self).first {
-            let frame = $0.convert($0.bounds, to: host.view)
-            return !frame.isEmpty && frame.minY > snapFrame.maxY && frame.width > host.view.bounds.width / 3 && frame.width < host.view.bounds.midX
-        })
+        let slider = try opacitySlider(in: host, below: snapFrame)
         try host.click(slider)
         try await host.waitForLayout { GhostModeSettings.loadAlpha(from: defaults) != 0.25 }
         let reads = service.statusReadCount
