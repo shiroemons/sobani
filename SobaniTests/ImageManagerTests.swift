@@ -65,6 +65,10 @@ extension ImageManagerTests {
         defer { subscription.cancel() }
 
         imageManager.batchingChanges {
+            #expect(!imageManager.removeRegisteredImage(named: "missing.png"))
+        }
+        #expect(changes.isEmpty)
+        imageManager.batchingChanges {
             imageManager.registerImage(from: first)
             imageManager.batchingChanges {
                 imageManager.registerImage(from: second)

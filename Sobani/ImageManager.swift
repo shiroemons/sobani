@@ -422,9 +422,9 @@ extension ImageManager {
         }
         pendingChanges = []
         body()
-        let names = pendingChanges ?? []
+        let names = pendingChanges
         pendingChanges = nil
-        if !names.isEmpty { postChanges(names) }
+        if let names, !names.isEmpty { postChanges(names) }
     }
 
     private func imageChanged(_ name: String) {
