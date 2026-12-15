@@ -29,6 +29,29 @@ enum CroppedImageHelper {
         let image: NSImage?
     }
 
+    @MainActor
+    struct ImageChanges {
+        private let names: Set<String>
+        private let manager: ImageManager
+        private var affectedFallbacks: [String: Bool] = [:]
+
+        init(_ names: Set<String>, in manager: ImageManager) {
+            self.names = names
+            self.manager = manager
+        }
+
+        mutating func affects(_ preview: Preview, savedName: String) -> Bool {
+            if names.contains(savedName) || names.contains(preview.displayName) { return true }
+            // 代替表示中に表記違いで再登録されたかは、保存先の大文字・小文字の扱いに従う。
+            guard preview.displayName == AppConstants.defaultImageName, savedName != preview.displayName else { return false }
+            if let cached = affectedFallbacks[savedName] { return cached }
+            let actual = manager.registeredImageURL(named: savedName)?.lastPathComponent
+            let changed = actual.map(names.contains) ?? false
+            affectedFallbacks[savedName] = changed
+            return changed
+        }
+    }
+
     static func previewPixelSize(forCount count: Int) -> CGFloat {
         // 未選択の画像は RGBA で合計約 12 MiB を目安にし、一覧用の解像度は下回らない。
         let pixelsPerImage = CGFloat(12 * 1024 * 1024 / 4) / CGFloat(max(count, 1))
@@ -51,8 +74,9 @@ enum CroppedImageHelper {
         let indices: [Int]
         switch change {
         case .images(let names):
+            var changes = ImageChanges(names, in: manager)
             indices = previews.indices.filter {
-                names.contains(preset.state(atFrontIndex: $0).imageName) || names.contains(previews[$0].displayName)
+                changes.affects(previews[$0], savedName: preset.state(atFrontIndex: $0).imageName)
             }
         case .selection(let previousIndex):
             guard size < thumbnailMaxPixelSize else { return [] }

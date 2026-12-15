@@ -11,7 +11,8 @@ private struct PresetThumbnail: View {
             .onChange(of: state) { refresh() }
             .onDisappear { preview = nil }
             .onReceive(imageManager.changedImageNames) { names in
-                guard let preview, names.contains(state.imageName) || names.contains(preview.displayName) else { return }
+                var changes = CroppedImageHelper.ImageChanges(names, in: imageManager)
+                guard let preview, changes.affects(preview, savedName: state.imageName) else { return }
                 refresh()
             }
     }

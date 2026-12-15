@@ -237,6 +237,31 @@ extension LayoutPresetManagerTests {
         #expect(browser.selectedIndex == 0)
     }
 
+    @Test func missingImageReappearsWithDifferentCaseOnlyWhenTheVolumeResolvesIt() throws {
+        let manager = ImageManager(baseDirectory: tempDirectory)
+        let browser = LayoutPresetBrowser(images: manager)
+        let data = try createTestPNGData()
+        let saved = try #require(manager.registerPNGData(data, name: "Photo.png"))
+        let original = makeState(imageName: saved, rotationAngle: 90)
+        browser.select(LayoutPreset(name: "Work", createdAt: Date(), states: [original, original, makeState()]))
+        browser.selectWindow(1)
+        let unrelated = try #require(browser.previews.first?.image)
+        try #require(manager.removeRegisteredImage(named: saved))
+        browser.refresh(.images([saved]))
+        try #require(browser.states.count == 3)
+        #expect(browser.states[1].rotationAngle == 0)
+
+        let replacement = try #require(manager.registerPNGData(data, name: "photo.png"))
+        let resolves = manager.registeredFile(named: saved) != nil
+        browser.refresh(.images([replacement]))
+        for state in browser.states.dropFirst() {
+            #expect(state.imageName == (resolves ? replacement : AppConstants.defaultImageName))
+            #expect(state.rotationAngle == (resolves ? 90 : 0))
+        }
+        #expect(browser.selectedIndex == 1)
+        #expect(browser.previews.first?.image === unrelated)
+    }
+
     @Test func selectedWindowFollowsPresetReorderingOnlyWhileIdentifiable() {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(
