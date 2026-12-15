@@ -235,6 +235,8 @@ final class StraightenSliderView: NSView {
         isDragging || inertiaTimer != nil || scrollEndDebouncer.isPending
     }
 
+    var isFading: Bool { fadeTimer != nil }
+
     /// プログラムからの角度設定（フェードトレイルを起動しない）
     func setAngleSilently(_ newAngle: CGFloat) {
         suppressesFadeTrail = true
@@ -358,7 +360,7 @@ extension StraightenSliderView {
     }
 
     private func startFadeTimerIfNeeded() {
-        guard fadeTimer == nil, !fadingTicks.isEmpty else { return }
+        guard !isFading, !fadingTicks.isEmpty else { return }
         let timer = Timer(
             timeInterval: AppConstants.straightenInertiaFrameInterval,
             repeats: true
@@ -376,10 +378,7 @@ extension StraightenSliderView {
         for (tick, start) in fadingTicks where now - start >= Double(AppConstants.straightenFadeDuration) {
             fadingTicks.removeValue(forKey: tick)
         }
-        if fadingTicks.isEmpty {
-            fadeTimer?.invalidate()
-            fadeTimer = nil
-        }
+        if fadingTicks.isEmpty { stopFadeTrail() }
         needsDisplay = true
     }
 

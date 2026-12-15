@@ -439,19 +439,18 @@ struct CropEditorInteractionTests {
         ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: end, y: 100, in: window, timestamp: 1.1))
         ruler.mouseUp(with: try mouse(.leftMouseUp, x: end, y: 100, in: window, timestamp: 1.1))
         try #require(ruler.isInteracting)
+        try #require(ruler.isFading)
         let deadline = ContinuousClock.now + .seconds(3)
-        while ruler.isInteracting, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
+        while ruler.isInteracting || ruler.isFading, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
         }
+        #expect(!ruler.isInteracting && !ruler.isFading)
         #expect(commits == 1)
         #expect(ruler.angle > 11)
         #expect(ruler.angle < AppConstants.straightenMaxAngle)
         let reference = StraightenSliderView(frame: frame)
         reference.setAngleSilently(ruler.angle)
         let expected = try #require(render(reference).tiffRepresentation)
-        while try render(ruler).tiffRepresentation != expected, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
         #expect(try render(ruler).tiffRepresentation == expected)
     }
 
