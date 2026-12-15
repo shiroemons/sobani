@@ -341,12 +341,19 @@ extension StraightenSliderView {
         startFadeTimerIfNeeded()
     }
 
-    private struct TickColors {
-        let primary = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
-        let secondary = NSColor.secondaryLabelColor.usingColorSpace(.sRGB) ?? NSColor.secondaryLabelColor
+    struct TickColors {
+        private let primary: NSColor?
+        private let secondary: NSColor
+
+        init(primary: NSColor = .labelColor, secondary: NSColor = .secondaryLabelColor) {
+            // パターン色などは補間できないため、通常の目盛り色を維持する。
+            let converted = secondary.usingColorSpace(.sRGB)
+            self.secondary = converted ?? secondary
+            self.primary = converted == nil ? nil : primary.usingColorSpace(.sRGB)
+        }
 
         func blended(progress: CGFloat) -> NSColor {
-            primary.blended(withFraction: progress, of: secondary) ?? secondary
+            primary?.blended(withFraction: progress, of: secondary) ?? secondary
         }
     }
 

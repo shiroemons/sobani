@@ -5,6 +5,21 @@ import Testing
 @Suite("CropEditorToolbarView Tests")
 struct CropEditorToolbarViewTests {
 
+    @MainActor @Test func fadingTicksUseNormalColorWhenEitherColorCannotBeBlended() throws {
+        let tile = try DraggableImageViewImageReplacementTests.makeImage(width: 2, height: 2)
+        let pattern = NSColor(patternImage: tile)
+        let normal = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let patternHighlight = StraightenSliderView.TickColors(primary: pattern, secondary: normal)
+        #expect(patternHighlight.blended(progress: 0.5) == normal)
+        let patternBase = StraightenSliderView.TickColors(primary: normal, secondary: pattern)
+        #expect(patternBase.blended(progress: 0.5) === pattern)
+        let colors = StraightenSliderView.TickColors(primary: .white, secondary: normal)
+        let early = try #require(colors.blended(progress: 0.25).usingColorSpace(.sRGB))
+        let late = try #require(colors.blended(progress: 0.75).usingColorSpace(.sRGB))
+        #expect(early.redComponent < 1 && early.redComponent > late.redComponent && late.redComponent > 0)
+        #expect(abs(early.blueComponent - late.blueComponent) < 0.01)
+    }
+
     @MainActor @Test func decodedSelectorsSendOneActionPerClick() throws {
         func restored<View: NSView>(_ original: View) throws -> View {
             let data = try NSKeyedArchiver.archivedData(withRootObject: original, requiringSecureCoding: false)
