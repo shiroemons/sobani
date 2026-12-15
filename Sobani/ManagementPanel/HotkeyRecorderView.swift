@@ -29,7 +29,7 @@ enum HotkeyInputValidator {
     /// 同じキーと修飾キーの組み合わせが複数の操作に割り当てられているか。
     ///
     /// 修飾キーは `HotkeySettings` から読んだ値（Carbon が扱うものに正規化済み）を渡すこと。
-    static func containsDuplicates(_ shortcuts: [(keyCode: UInt16, modifiers: NSEvent.ModifierFlags)]) -> Bool {
+    static func containsDuplicates(_ shortcuts: [AppDelegate.HotkeyBinding]) -> Bool {
         var seen = Set<UInt64>()
         for shortcut in shortcuts {
             let key = UInt64(shortcut.keyCode) << 32 | UInt64(shortcut.modifiers.rawValue)

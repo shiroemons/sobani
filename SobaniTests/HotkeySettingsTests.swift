@@ -77,15 +77,23 @@ import Testing
 
         let keyCode = settings.binding(for: .toggleGhostMode).keyCode
         settings.setKeyCode(keyCode, for: .toggleVisibility)
-        let updated = try #require(initial.updated(bindings: settings.buildConfig().bindings) { "Key \($0.keyCode)" })
-        #expect(updated.labels[.toggleVisibility] == "Key \(keyCode)")
+        let bindings = settings.buildConfig().bindings
+        var refreshed: [AppDelegate.KeyboardAction] = []
+        let updated = try #require(initial.updated(bindings: bindings) { binding in
+            refreshed.append(binding.action)
+            return "Key \(binding.keyCode)"
+        })
+        #expect(refreshed == [.toggleVisibility])
+        #expect(updated.rows.first { $0.binding.action == .toggleVisibility }?.label == "Key \(keyCode)")
+        #expect(updated.rows.first { $0.binding.action == .toggleGhostMode }?.label == "Initial layout")
         #expect(updated.hasDuplicates)
         #expect(updated.hasNonDefaults)
 
-        let newLayout = try #require(updated.updated(bindings: updated.bindings, refreshLabels: true) { _ in "New layout" })
-        #expect(newLayout.labels[.toggleVisibility] == "New layout")
+        let newLayout = try #require(updated.updated(bindings: bindings, refreshLabels: true) { _ in "New layout" })
+        #expect(newLayout.rows.map(\.binding) == bindings)
+        #expect(newLayout.rows.allSatisfy { $0.label == "New layout" })
         let disabled = try #require(newLayout.updated(bindings: []) { _ in "" })
-        #expect(disabled.labels.isEmpty)
+        #expect(disabled.rows.isEmpty)
         #expect(!disabled.hasDuplicates && !disabled.hasNonDefaults)
     }
 

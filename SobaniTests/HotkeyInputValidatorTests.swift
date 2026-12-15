@@ -94,14 +94,16 @@ import Testing
     /// （保存値に Carbon が扱わない修飾キーが混ざっていても読み出し時に除かれ、同じホットキーとして扱われる）
     @Test func duplicatesCompareModifiersReadFromSettings() {
         let pollutedOption = NSEvent.ModifierFlags([.option, .capsLock]).rawValue
-        let duplicated: [(keyCode: UInt16, modifiers: NSEvent.ModifierFlags)] = [
-            (keyCode: keyH, modifiers: .option),
-            (keyCode: keyH, modifiers: HotkeySettings.modifiers(fromStored: Int(pollutedOption), default: [])),
+        let normalized = HotkeySettings.modifiers(fromStored: Int(pollutedOption), default: [])
+        let visibility = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: keyH, modifiers: .option)
+        let duplicated = [
+            visibility,
+            AppDelegate.HotkeyBinding(action: .toggleGhostMode, keyCode: keyH, modifiers: normalized),
         ]
-        let distinct: [(keyCode: UInt16, modifiers: NSEvent.ModifierFlags)] = [
-            (keyCode: keyH, modifiers: .option),
-            (keyCode: keyH, modifiers: [.option, .shift]),
-            (keyCode: UInt16(kVK_ANSI_G), modifiers: .option),
+        let distinct = [
+            visibility,
+            AppDelegate.HotkeyBinding(action: .toggleScreenVisibility, keyCode: keyH, modifiers: [.option, .shift]),
+            AppDelegate.HotkeyBinding(action: .toggleGhostMode, keyCode: UInt16(kVK_ANSI_G), modifiers: .option),
         ]
         #expect(HotkeyInputValidator.containsDuplicates(duplicated))
         #expect(!HotkeyInputValidator.containsDuplicates(distinct))

@@ -175,8 +175,8 @@ struct SettingsView: View {
             Toggle(L("management.hotkey_enabled"), isOn: hotkeyEnabledBinding())
 
             if areHotkeysEnabled {
-                ForEach(hotkeyDisplay.bindings, id: \.action) { binding in
-                    hotkeyRow(binding: binding)
+                ForEach(hotkeyDisplay.rows, id: \.binding.action) { row in
+                    hotkeyRow(row)
                 }
 
                 if hotkeyDisplay.hasDuplicates {
@@ -213,12 +213,12 @@ struct SettingsView: View {
         }
     }
 
-    private func hotkeyRow(binding: AppDelegate.HotkeyBinding) -> some View {
-        let action = binding.action
+    private func hotkeyRow(_ row: HotkeyRow) -> some View {
+        let action = row.binding.action
         return HStack {
             Text(action.label)
             Spacer()
-            if !HotkeySettings.isDefault(binding) {
+            if !row.isDefault {
                 Button {
                     recordingAction = nil
                     HotkeySettings.shared.resetToDefault(for: action)
@@ -232,7 +232,7 @@ struct SettingsView: View {
                 .accessibilityLabel(L("management.hotkey_reset_default"))
             }
             HotkeyRecorderButton(
-                shortcutLabel: hotkeyDisplay.labels[action, default: ""],
+                shortcutLabel: row.label,
                 actionLabel: action.label,
                 isRecording: recordingBinding(for: action),
                 onCapture: { code, mods in
@@ -314,9 +314,14 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
+    struct HotkeyRow {
+        let binding: AppDelegate.HotkeyBinding
+        let label: String
+        let isDefault: Bool
+    }
+
     struct HotkeyDisplay {
-        private(set) var bindings: [AppDelegate.HotkeyBinding] = []
-        private(set) var labels: [AppDelegate.KeyboardAction: String] = [:]
+        private(set) var rows: [HotkeyRow] = []
         private(set) var hasDuplicates = false
         private(set) var hasNonDefaults = false
 
@@ -325,13 +330,18 @@ extension SettingsView {
             refreshLabels: Bool = false,
             label: (AppDelegate.HotkeyBinding) -> String
         ) -> Self? {
-            guard refreshLabels || bindings != self.bindings else { return nil }
-            let shortcuts = bindings.map { (keyCode: $0.keyCode, modifiers: $0.modifiers) }
+            guard refreshLabels || !rows.elementsEqual(bindings, by: { $0.binding == $1 }) else { return nil }
+            let updated = bindings.enumerated().map { index, binding in
+                // 入力ソースが変わったときだけ、未変更の行もキーボード配列から引き直す。
+                if !refreshLabels, rows.indices.contains(index), rows[index].binding == binding {
+                    return rows[index]
+                }
+                return HotkeyRow(binding: binding, label: label(binding), isDefault: HotkeySettings.isDefault(binding))
+            }
             return Self(
-                bindings: bindings,
-                labels: Dictionary(uniqueKeysWithValues: bindings.map { ($0.action, label($0)) }),
-                hasDuplicates: HotkeyInputValidator.containsDuplicates(shortcuts),
-                hasNonDefaults: bindings.contains { !HotkeySettings.isDefault($0) }
+                rows: updated,
+                hasDuplicates: HotkeyInputValidator.containsDuplicates(bindings),
+                hasNonDefaults: updated.contains { !$0.isDefault }
             )
         }
     }
