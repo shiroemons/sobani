@@ -34,6 +34,13 @@ struct WindowListView: View {
         } message: { _ in
             Text(L("quit.confirm_message"))
         }
+        .onChange(of: viewModel.isPanelVisible) { _, visible in
+            // 管理パネルは再利用されるため、閉じた時点の選択や確認を次回に持ち越さない。
+            if !visible {
+                showingImagePicker = false
+                pendingDeletion = nil
+            }
+        }
     }
 
     // MARK: - Toolbar
