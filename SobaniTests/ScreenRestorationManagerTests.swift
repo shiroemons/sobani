@@ -347,6 +347,92 @@ import Testing
 
 }
 
+extension WindowSessionTests {
+    @Test func wakeCompletionFinishesExpiredLaunchRestoration() throws {
+        let screen = ScreenInfo(
+            frame: NSRect(x: 0, y: 0, width: 1200, height: 900),
+            displayID: 1, isMain: true, displayUUID: "main"
+        )
+        var tracked = state()
+        tracked.displayAnchor = DisplayAnchor(screen: screen)
+        session.restoreWindows([tracked, state(id: 2, x: 250)], screens: [screen], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        let timer = try #require(session.launchRestoreTimer)
+        session.prepareForSleep(screens: [screen])
+        session.processScreenChange(screens: [screen])
+        window.setImageOrigin(CGPoint(x: 400, y: 100))
+        timer.fire()
+        try #require(!timer.isValid)
+        try #require(session.launchContext.isActive)
+        try #require(session.wakeContext.states[2] != nil)
+
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            session.attemptWakeRestoration(screens: [screen])
+        }
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.launchContext.isActive)
+        #expect(session.launchRestoreTimer == nil)
+        #expect(window.imageFrameInScreen.origin == tracked.frame.origin)
+        #expect(session.screenSnapshot.states[1]?.frame.origin == tracked.frame.origin)
+    }
+
+    @Test func removingLastSleepingWindowFinishesExpiredLaunchRestoration() throws {
+        let screens = ScreenInfo.current()
+        let screen = try #require(screens.first { $0.displayUUID != nil })
+        let tracked = state().withPosition(
+            originX: screen.frame.minX + 100, originY: screen.frame.minY + 100, displayAnchor: DisplayAnchor(screen: screen)
+        )
+        let manual = state(id: 2).withPosition(
+            originX: tracked.originX + 150, originY: tracked.originY, displayAnchor: nil
+        )
+        session.restoreWindows([tracked, manual], screens: screens, images: images)
+        let movedWindow = try #require(session.imageWindow(forWindowId: 2))
+        let timer = try #require(session.launchRestoreTimer)
+        session.startWindowMonitoring()
+        session.prepareForSleep(screens: screens)
+        timer.fire()
+        try #require(!timer.isValid)
+        try #require(session.launchContext.isActive)
+        try #require(session.wakeContext.states[2] != nil)
+
+        let newOrigin = CGPoint(x: manual.originX + 150, y: manual.originY)
+        movedWindow.setPositionAndSize(origin: newOrigin, size: movedWindow.imageFrameInScreen.size)
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(!session.launchContext.isActive)
+        #expect(session.launchRestoreTimer == nil)
+        #expect(movedWindow.imageFrameInScreen.origin == newOrigin)
+        #expect(session.screenSnapshot.states[2]?.frame.origin == newOrigin)
+    }
+
+    @Test func snapshotUpdateDuringWakeKeepsLastStableSnapshot() throws {
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.imageWindow(forWindowId: 1))
+        session.startWindowMonitoring()
+        session.updateScreenSnapshot()
+        let stable = try #require(session.screenSnapshot.states[1])
+        session.handleWillSleep()
+        session.handleDidWake()
+        window.toggleFlip()
+        try #require(session.snapshotDebouncer.isPending)
+        try #require(!session.pendingSnapshotTriggers.isEmpty)
+
+        session.snapshotDebouncer.flush()
+
+        #expect(session.wakeContext.isRestoring)
+        #expect(session.pendingSnapshotTriggers.isEmpty)
+        #expect(session.screenSnapshot.states[1] == stable)
+
+        for _ in 0...AppConstants.wakeRetryCountThreshold {
+            session.screenChangeDebouncer.flush()
+        }
+
+        #expect(!session.wakeContext.isRestoring)
+        #expect(session.screenSnapshot.states[1]?.isFlippedHorizontally == true)
+    }
+}
+
 extension ScreenRestorationManagerTests {
     /// 空キューの保存で既存の保留情報が空配列に置き換わることを検証
     @Test func saveEmptyQueueProducesEmptyFile() throws {
