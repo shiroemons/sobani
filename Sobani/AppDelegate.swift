@@ -306,6 +306,14 @@ extension AppDelegate {
         terminateApplication()
     }
 
+    func defaultImageForNewWindow(in manager: ImageManager) -> NSImage? {
+        guard let image = manager.defaultImage() else {
+            ImageFileDialog.showLoadFailedAlert(fileNames: [L("image.default")], using: presentAlert)
+            return nil
+        }
+        return image
+    }
+
     /// 登録画像の明示的な選択では、復元時の代替画像で別の窓を作らない。
     @discardableResult
     func createNewWindow(imageName: String? = nil, in manager: ImageManager? = nil) -> Bool {
@@ -318,7 +326,8 @@ extension AppDelegate {
             }
             resolved = registered
         } else {
-            resolved = Self.resolvedImage(named: AppConstants.defaultImageName, in: manager)
+            guard let image = defaultImageForNewWindow(in: manager) else { return false }
+            resolved = (image, AppConstants.defaultImageName)
         }
         let imageWindow = makeImageWindow(
             image: resolved.image, displayName: resolved.displayName, windowId: issueWindowId(), in: manager

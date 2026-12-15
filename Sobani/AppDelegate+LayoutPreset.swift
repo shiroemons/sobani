@@ -164,11 +164,10 @@ extension AppDelegate {
         in manager: LayoutPresetManager, images: ImageManager
     ) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
+        guard let image = defaultImageForNewWindow(in: images) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
-        let defaultImageSize = images.defaultImage()?.size
-            ?? NSSize(width: AppConstants.defaultWindowHeight, height: AppConstants.defaultWindowHeight)
         let windowSize = ImageWindow.calculateWindowSize(
-            imageSize: defaultImageSize, maxHeight: AppConstants.defaultWindowHeight
+            imageSize: image.size, maxHeight: AppConstants.defaultWindowHeight
         )
         let origin = GeometryUtils.centeredOrigin(size: windowSize, in: mainFrame)
         let defaultState = WindowState(
@@ -184,7 +183,8 @@ extension AppDelegate {
             showLayoutError()
             return
         }
-        applyLayout(preset, images: images)
+        // 画像キャッシュは弱参照なので、配置の適用まで保持し、寸法を測った画像を再利用する。
+        withExtendedLifetime(image) { applyLayout(preset, images: images) }
     }
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {

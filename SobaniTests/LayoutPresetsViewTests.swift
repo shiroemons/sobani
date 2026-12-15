@@ -5,6 +5,63 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func missingDefaultImageDoesNotReplaceAnExistingLayoutOrCreateABlankWindow() throws {
+        let unavailable = ImageManager(baseDirectory: directory) { nil }
+        session.restoreWindowSession(images: unavailable)
+        #expect(session.zOrderedWindows.isEmpty)
+        let restored = AppDelegate.resolvedImage(named: "missing.png", in: unavailable)
+        #expect(restored.displayName == AppConstants.defaultImageName)
+        #expect(restored.image.size == .zero)
+        let manager = session.presetManager
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        try #require(manager.savePreset(name: "Work", states: [state(id: 2)]))
+        let previous = try #require(manager.loadPreset(named: "Work"))
+        var alerts = 0
+        session.presentAlert = { alert in
+            #expect(alert.messageText == L("image.error.load_failed"))
+            #expect(alert.informativeText.contains(L("image.default")))
+            alerts += 1
+            return .alertFirstButtonReturn
+        }
+        #expect(!session.createNewWindow(in: unavailable))
+        session.createNewLayout(name: "Work", overwriteConfirmed: true, in: manager, images: unavailable)
+        #expect(alerts == 2)
+        #expect(manager.loadPresets() == [previous])
+        #expect(session.zOrderedWindows.count == 1 && session.zOrderedWindows.first === window)
+    }
+
+    @Test func creatingALayoutLoadsTheDefaultOnceAndReusesItsDimensions() throws {
+        var loads = 0
+        let manager = ImageManager(baseDirectory: directory) {
+            loads += 1
+            return NSImage(size: CGSize(width: 120, height: 80))
+        }
+        session.createNewLayout(name: "Work", in: session.presetManager, images: manager)
+        let window = try #require(session.zOrderedWindows.first)
+        #expect(loads == 1)
+        #expect(window.imageView.aspectRatio == 1.5)
+        let saved = try #require(session.presetManager.loadPreset(named: "Work")?.states.first)
+        #expect(saved.width == saved.height * 1.5)
+    }
+
+    @Test func confirmingOverwriteSavesTheCurrentArrangementWithoutReplacingWindows() throws {
+        let manager = session.presetManager
+        try #require(manager.savePreset(name: "Work", states: [state(id: 2)]))
+        session.restoreWindows([state(id: 3), state(id: 4)], images: images)
+        let original = session.zOrderedWindows
+        var titles: [String] = []
+        session.presentAlert = { alert in
+            titles.append(alert.messageText)
+            (alert.accessoryView as? NSTextField)?.stringValue = "Work"
+            return .alertFirstButtonReturn
+        }
+        session.saveLayoutFromMenu()
+        #expect(titles == [L("layout.save_title"), L("layout.overwrite_title")])
+        #expect(manager.loadPreset(named: "Work")?.states.map(\.windowId) == [3, 4])
+        #expect(session.zOrderedWindows.elementsEqual(original, by: { $0 === $1 }))
+    }
+
     @Test("レイアウト一覧の保存と新規作成は確定後にだけ配置を変更する", arguments: [true, false])
     func saveOrCreateLayoutFromToolbar(create: Bool) async throws {
         session.restoreWindows([state(id: 10), state(id: 11)], images: images)

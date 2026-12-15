@@ -21,6 +21,7 @@ final class ImageManager {
     }
 
     private let baseDirectory: URL?
+    private let loadBundledImage: () -> NSImage?
     private var cachedImageNames: (directory: ImageFile, names: [String])?
     // 最後の表示先が閉じた時点でフル解像度の画像を解放する。
     private struct SharedImage {
@@ -36,8 +37,9 @@ final class ImageManager {
     private let imagesDirectoryURL: URL?
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
-    init(baseDirectory: URL? = nil) {
+    init(baseDirectory: URL? = nil, loadBundledImage: @escaping () -> NSImage? = { NSImage(named: "default_image") }) {
         self.baseDirectory = baseDirectory
+        self.loadBundledImage = loadBundledImage
         thumbnailCache.countLimit = 120
         thumbnailCache.totalCostLimit = 12 * 1024 * 1024
         let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
@@ -354,7 +356,7 @@ extension ImageManager {
         if let cached = cachedDefaultImage {
             return cached
         }
-        let image = existingCustomDefaultURL.flatMap(Self.loadNormalizedImage(at:)) ?? NSImage(named: "default_image")
+        let image = existingCustomDefaultURL.flatMap(Self.loadNormalizedImage(at:)) ?? loadBundledImage()
         cachedDefaultImage = image
         return image
     }
