@@ -36,6 +36,7 @@
 		5B0B1A000000000000000008 /* LayoutPresetsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */; };
 		1CC951E366F94BD0BC5EF9E2 /* ManagementPanelTestHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */; };
 		5BA05B39A7D247908A051BAC /* WindowListViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */; };
+		D18026FBF9A343E0A33EF896 /* SettingsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */; };
 		5B0B1A00000000000000000A /* ManagementPanelViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */; };
 		A1B2C3D401000033 /* HotkeySettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000032 /* HotkeySettingsTests.swift */; };
 		A1B2C3D401000035 /* ManagementPanelViewModel+WindowInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D401000034 /* ManagementPanelViewModel+WindowInfo.swift */; };
@@ -205,6 +206,7 @@
 		5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPresetsViewTests.swift; sourceTree = "<group>"; };
 		C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementPanelTestHost.swift; sourceTree = "<group>"; };
 		70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowListViewTests.swift; sourceTree = "<group>"; };
+		08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewTests.swift; sourceTree = "<group>"; };
 		5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementPanelViewModelTests.swift; sourceTree = "<group>"; };
 		A1B2C3D401000032 /* HotkeySettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeySettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D401000034 /* ManagementPanelViewModel+WindowInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ManagementPanelViewModel+WindowInfo.swift"; sourceTree = "<group>"; };
@@ -549,6 +551,7 @@
 				5B0B1A000000000000000007 /* LayoutPresetsViewTests.swift */,
 				C201780EA27C4FA4B15CC40B /* ManagementPanelTestHost.swift */,
 				70B89ADF5EED47BDADA81CD5 /* WindowListViewTests.swift */,
+				08B470C8580B48F0B1F0E147 /* SettingsViewTests.swift */,
 				5B0B1A000000000000000009 /* ManagementPanelViewModelTests.swift */,
 				A1B2C3D401000032 /* HotkeySettingsTests.swift */,
 				CHMT00001000000000001 /* CarbonHotkeyManagerTests.swift */,
@@ -833,6 +836,7 @@
 				5B0B1A000000000000000008 /* LayoutPresetsViewTests.swift in Sources */,
 				1CC951E366F94BD0BC5EF9E2 /* ManagementPanelTestHost.swift in Sources */,
 				5BA05B39A7D247908A051BAC /* WindowListViewTests.swift in Sources */,
+				D18026FBF9A343E0A33EF896 /* SettingsViewTests.swift in Sources */,
 				5B0B1A00000000000000000A /* ManagementPanelViewModelTests.swift in Sources */,
 				A1B2C3D401000033 /* HotkeySettingsTests.swift in Sources */,
 				CHMT00002000000000001 /* CarbonHotkeyManagerTests.swift in Sources */,

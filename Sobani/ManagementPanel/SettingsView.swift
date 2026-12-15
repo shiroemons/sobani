@@ -7,26 +7,26 @@ struct SettingsView: View {
     let viewModel: ManagementPanelViewModel
     private let appVersion = AppConstants.appVersion
     private let loginManager: LaunchAtLoginManager
-    private let languageManager: LanguageManager
+    private let preferences: AppPreferences
     // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
     @State private var loginStatus: SMAppService.Status = .notRegistered
-    @State private var isSnapEnabled = SnapSettings.isEnabled
-    @State private var ghostAlpha = GhostModeSettings.globalAlpha
-    @State private var currentTheme = AppThemeSettings.currentTheme
+    @AppStorage private var isSnapEnabled: Bool
+    @State private var ghostAlpha: CGFloat
+    @State private var currentTheme: AppTheme
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
     @State private var canCheckForUpdates = false
 
-    init(
-        viewModel: ManagementPanelViewModel,
-        languageManager: LanguageManager = .shared,
-        hotkeys: HotkeyEditor = HotkeyEditor()
-    ) {
+    init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor = HotkeyEditor()) {
+        let preferences = viewModel.appDelegate?.preferences ?? .shared
         self.viewModel = viewModel
         self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
-        self.languageManager = languageManager
+        self.preferences = preferences
+        _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
+        _ghostAlpha = State(initialValue: GhostModeSettings.loadAlpha(from: preferences.defaults))
+        _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys)
-        _currentLanguage = State(initialValue: languageManager.currentLanguage)
+        _currentLanguage = State(initialValue: preferences.language)
     }
 
     var body: some View {
@@ -50,7 +50,7 @@ struct SettingsView: View {
             syncSettingsFromStorage()
         }
         // 全件リセットなどで連続する保存通知は、最後にまとめて反映する。
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: preferences.defaults)
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)) { _ in
             guard viewModel.isPanelVisible else { return }
             syncPreferences()
@@ -70,15 +70,13 @@ struct SettingsView: View {
 
     // スライダー操作などの設定保存では、OS のログイン項目を再照会しない。
     private func syncPreferences() {
-        let snapEnabled = SnapSettings.isEnabled
-        if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
-        let savedGhostAlpha = GhostModeSettings.globalAlpha
+        let savedGhostAlpha = GhostModeSettings.loadAlpha(from: preferences.defaults)
         if ghostAlpha != savedGhostAlpha {
             ghostAlpha = savedGhostAlpha
         }
-        let savedTheme = AppThemeSettings.currentTheme
+        let savedTheme = preferences.theme
         if currentTheme != savedTheme { currentTheme = savedTheme }
-        let savedLanguage = languageManager.currentLanguage
+        let savedLanguage = preferences.language
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
         hotkeys.sync()
     }
@@ -103,10 +101,6 @@ struct SettingsView: View {
             }
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
-                .onChange(of: isSnapEnabled) {
-                    guard isSnapEnabled != SnapSettings.isEnabled else { return }
-                    SnapSettings.isEnabled = isSnapEnabled
-                }
         }
     }
 
@@ -120,7 +114,7 @@ struct SettingsView: View {
                 OpacitySliderRow(
                     value: Binding(get: { ghostAlpha }, set: { value in
                         ghostAlpha = value
-                        viewModel.appDelegate?.applyGlobalGhostAlpha(value)
+                        viewModel.appDelegate?.applyGlobalGhostAlpha(value, in: preferences.defaults)
                     }),
                     range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                     accessibilityTitle: L("management.ghost_alpha"),
@@ -135,18 +129,20 @@ struct SettingsView: View {
     @ViewBuilder
     private var appearanceSection: some View {
         Section(L("management.appearance")) {
-            Picker(L("management.language"), selection: $currentLanguage) {
+            Picker(L("management.language"), selection: Binding(get: { currentLanguage }, set: { language in
+                currentLanguage = language
+                preferences.language = language
+            })) {
                 ForEach(Language.allCases, id: \.rawValue) { language in
                     Text(language.displayName).tag(language)
                 }
             }
             .pickerStyle(.menu)
-            .onChange(of: currentLanguage) {
-                guard currentLanguage != languageManager.currentLanguage else { return }
-                languageManager.currentLanguage = currentLanguage
-            }
 
-            Picker(L("management.theme"), selection: $currentTheme) {
+            Picker(L("management.theme"), selection: Binding(get: { currentTheme }, set: { theme in
+                currentTheme = theme
+                preferences.theme = theme
+            })) {
                 ForEach(AppTheme.allCases, id: \.rawValue) { theme in
                     Label {
                         Text(theme.displayName)
@@ -157,10 +153,6 @@ struct SettingsView: View {
                 }
             }
             .pickerStyle(.menu)
-            .onChange(of: currentTheme) {
-                guard currentTheme != AppThemeSettings.currentTheme else { return }
-                AppThemeSettings.currentTheme = currentTheme
-            }
         }
     }
 

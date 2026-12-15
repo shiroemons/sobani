@@ -1,9 +1,35 @@
 import Cocoa
 
-enum SnapSettings {
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: AppConstants.snapEnabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: AppConstants.snapEnabledKey) }
+/// メニューと管理パネルで保存先と、設定変更時の再描画・通知の条件をそろえる。
+@MainActor
+struct AppPreferences {
+    static let shared = Self(languageManager: .shared) { NSApp.appearance = $0 }
+
+    let languageManager: LanguageManager
+    let applyAppearance: (NSAppearance?) -> Void
+    var defaults: UserDefaults { languageManager.defaults }
+
+    var isSnapEnabled: Bool {
+        get { defaults.bool(forKey: AppConstants.snapEnabledKey) }
+        nonmutating set {
+            if newValue != isSnapEnabled { defaults.set(newValue, forKey: AppConstants.snapEnabledKey) }
+        }
+    }
+
+    var language: Language {
+        get { languageManager.currentLanguage }
+        nonmutating set {
+            if newValue != language { languageManager.currentLanguage = newValue }
+        }
+    }
+
+    var theme: AppTheme {
+        get { AppThemeSettings.loadTheme(from: defaults) }
+        nonmutating set {
+            if newValue != theme {
+                AppThemeSettings.setTheme(newValue, in: defaults, applyAppearance: applyAppearance)
+            }
+        }
     }
 }
 
@@ -67,13 +93,6 @@ enum AppTheme: String, CaseIterable, Sendable {
 
 @MainActor
 enum AppThemeSettings {
-    static var currentTheme: AppTheme {
-        get { loadTheme(from: .standard) }
-        set {
-            setTheme(newValue, in: .standard) { NSApp.appearance = $0 }
-        }
-    }
-
     static func loadTheme(from defaults: UserDefaults) -> AppTheme {
         guard let rawValue = defaults.string(forKey: AppConstants.appThemeKey),
               let theme = AppTheme(rawValue: rawValue) else { return .system }

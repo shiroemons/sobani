@@ -60,7 +60,7 @@ extension AppDelegate {
         case .layoutSubmenu:
             updateLayoutMenu(menu, presets: presetManager.loadPresets())
         case .settingsSubmenu:
-            updateSettingsMenu(menu, language: LanguageManager.shared.currentLanguage)
+            updateSettingsMenu(menu, language: preferences.language)
         case .updateLayout:
             updateLayoutActionMenu(menu, action: #selector(updateLayoutFromMenu(_:)))
         case .renameLayout:
@@ -328,7 +328,7 @@ extension AppDelegate {
         let themeItem = NSMenuItem(title: L("theme.title"), action: nil, keyEquivalent: "")
         themeItem.image = menuIcon(AppConstants.themeParentSymbol)
         let themeSubmenu = NSMenu()
-        let currentTheme = AppThemeSettings.currentTheme
+        let currentTheme = preferences.theme
         for theme in AppTheme.allCases {
             let item = NSMenuItem(
                 title: theme.displayName,
@@ -364,7 +364,7 @@ extension AppDelegate {
             keyEquivalent: ""
         )
         snapItem.target = self
-        snapItem.state = SnapSettings.isEnabled ? .on : .off
+        snapItem.state = preferences.isSnapEnabled ? .on : .off
         snapItem.image = menuIcon("rectangle.arrowtriangle.2.inward")
         submenu.addItem(snapItem)
 
@@ -418,25 +418,20 @@ extension AppDelegate {
     }
 
     @objc func ghostAlphaSliderChanged(_ sender: NSSlider) {
-        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
+        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender), in: preferences.defaults)
     }
 
     @objc func changeLanguage(_ sender: NSMenuItem) {
         guard let languageRaw = sender.representedObject as? String,
               let language = Language(rawValue: languageRaw) else { return }
 
-        let currentLanguage = LanguageManager.shared.currentLanguage
-        guard language != currentLanguage else { return }
-
-        LanguageManager.shared.currentLanguage = language
+        preferences.language = language
     }
 
     @objc func changeTheme(_ sender: NSMenuItem) {
         guard let themeRaw = sender.representedObject as? String,
               let theme = AppTheme(rawValue: themeRaw) else { return }
-        let currentTheme = AppThemeSettings.currentTheme
-        guard theme != currentTheme else { return }
-        AppThemeSettings.currentTheme = theme
+        preferences.theme = theme
     }
 
     @objc func showAbout() {

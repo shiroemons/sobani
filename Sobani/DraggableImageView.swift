@@ -106,7 +106,7 @@ final class DraggableImageView: NSImageView {
             if event.clickCount == 2 { onDoubleClick?() }
             return
         }
-        beginDrag(at: event.locationInWindow, moveAll: moveAll, snapEnabled: !moveAll && SnapSettings.isEnabled)
+        beginDrag(at: event.locationInWindow, moveAll: moveAll, snapEnabled: !moveAll && AppPreferences.shared.isSnapEnabled)
     }
 
     func beginDrag(at point: NSPoint, moveAll: Bool, snapEnabled: Bool) {

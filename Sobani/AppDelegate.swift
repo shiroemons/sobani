@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var presentAlert: AlertFactory.Presenter = AlertFactory.present
     var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
     lazy var imageManager: ImageManager = .shared
+    lazy var preferences = AppPreferences.shared
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
@@ -88,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             logger.notice("Running as unit test host; skipping launch sequence")
             return
         }
-        NSApp.appearance = AppThemeSettings.currentTheme.nsAppearance
+        NSApp.appearance = preferences.theme.nsAppearance
         setupStatusBar()
         SparkleManager.shared.startUpdater()
         if HotkeySettings.shared.isEnabled {
@@ -451,7 +452,7 @@ extension AppDelegate {
 
     @objc func toggleWindowSnap(_ sender: NSMenuItem) {
         let enabled = sender.state == .off
-        if SnapSettings.isEnabled != enabled { SnapSettings.isEnabled = enabled }
+        preferences.isSnapEnabled = enabled
         sender.state = enabled ? .on : .off
     }
 

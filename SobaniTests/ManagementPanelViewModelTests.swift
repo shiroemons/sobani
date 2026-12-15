@@ -279,7 +279,8 @@ import Testing
         }
         let manager = CarbonHotkeyManager(backend: backend)
         let editor = HotkeyEditor(settings: settings, manager: manager)
-        let view = SettingsView(viewModel: model, languageManager: language, hotkeys: editor)
+        delegate.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        let view = SettingsView(viewModel: model, hotkeys: editor)
         #expect(service.statusReadCount == 0)
         let host = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: host)

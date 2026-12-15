@@ -547,7 +547,7 @@ extension WindowSessionTests {
         settings.delegate?.menuNeedsUpdate?(settings)
         let choices = settings.items.flatMap { $0.submenu?.items ?? [] }.filter { $0.state == .on }
         let language = LanguageManager.shared.currentLanguage
-        let theme = AppThemeSettings.currentTheme
+        let theme = delegate.preferences.theme
         let selectedLanguage = try #require(choices.first { $0.action == #selector(AppDelegate.changeLanguage(_:)) })
         let selectedTheme = try #require(choices.first { $0.action == #selector(AppDelegate.changeTheme(_:)) })
         try #require(selectedLanguage.representedObject as? String == language.rawValue)
@@ -555,14 +555,14 @@ extension WindowSessionTests {
         delegate.changeLanguage(selectedLanguage)
         delegate.changeTheme(selectedTheme)
         #expect(LanguageManager.shared.currentLanguage == language)
-        #expect(AppThemeSettings.currentTheme == theme)
+        #expect(delegate.preferences.theme == theme)
     }
 
     @Test func settingsMenuRefreshesLanguageWithoutDuplicatingSliders() throws {
         let loginManager = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
         let delegate = AppDelegate(loginManager: loginManager)
         let menu = NSMenu()
-        let theme = AppThemeSettings.currentTheme
+        let theme = delegate.preferences.theme
         for language in Language.allCases {
             delegate.updateSettingsMenu(menu, language: language)
             let sliders = menu.items.filter { $0.tag == MenuItemTag.ghostModeAlphaSlider.rawValue }
@@ -580,11 +580,11 @@ extension WindowSessionTests {
             #expect(selectedThemes == [theme.rawValue])
         }
         let snap = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleWindowSnap(_:)) })
-        let current = SnapSettings.isEnabled
+        let current = delegate.preferences.isSnapEnabled
         snap.state = current ? .off : .on
         menu.performActionForItem(at: menu.index(of: snap))
         #expect(snap.state == (current ? .on : .off))
-        #expect(SnapSettings.isEnabled == current)
+        #expect(delegate.preferences.isSnapEnabled == current)
     }
 
     @Test func defaultImageChangesOnlyUpdateWindowsShowingTheDefault() throws {

@@ -233,7 +233,7 @@ extension AppDelegate {
             iconSymbol: AppConstants.ghostModeSymbol,
             text: L("ghost.alpha_setting"),
             slider: SliderMenuItemFactory.SliderSpec(
-                value: GhostModeSettings.globalAlpha,
+                value: GhostModeSettings.loadAlpha(from: preferences.defaults),
                 range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                 target: self,
                 action: #selector(ghostAlphaSliderChanged(_:))

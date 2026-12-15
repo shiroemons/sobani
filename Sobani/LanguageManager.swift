@@ -44,7 +44,7 @@ enum Language: String, CaseIterable, Sendable {
 final class LanguageManager {
     static let shared = LanguageManager()
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let updatesSharedBundle: Bool
     private(set) var currentBundle: Bundle?
 
