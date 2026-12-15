@@ -22,14 +22,14 @@ extension ImageWindow {
         let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(applyFlipFromMenu(_:)), keyEquivalent: "")
         flipItem.tag = MenuItemTag.flipContext.rawValue
         flipItem.target = self
-        flipItem.image = SFSymbolUtils.icon("arrow.left.and.right.righttriangle.left.righttriangle.right")
+        flipItem.image = SFSymbolUtils.icon(WindowCommand.flip.symbol)
         menu.addItem(flipItem)
         menu.addItem(buildOpacitySliderMenuItem())
 
         let adjustPanelItem = NSMenuItem(title: L("adjust.open"), action: #selector(showAdjustmentPanel), keyEquivalent: "")
         adjustPanelItem.tag = MenuItemTag.adjustPanelContext.rawValue
         adjustPanelItem.target = self
-        adjustPanelItem.image = SFSymbolUtils.icon("slider.horizontal.3")
+        adjustPanelItem.image = SFSymbolUtils.icon(WindowCommand.adjust.symbol)
         menu.addItem(adjustPanelItem)
         menu.addItem(NSMenuItem.separator())
 
@@ -153,7 +153,7 @@ extension ImageWindow {
         removeBackgroundItem.target = self
         removeBackgroundItem.tag = MenuItemTag.removeBackground.rawValue
         removeBackgroundItem.isEnabled = isRemoveBackgroundAvailable
-        removeBackgroundItem.image = SFSymbolUtils.icon("eraser.fill")
+        removeBackgroundItem.image = SFSymbolUtils.icon(WindowCommand.removeBackground.symbol)
         submenu.addItem(removeBackgroundItem)
     }
 

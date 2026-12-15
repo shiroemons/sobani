@@ -2,6 +2,47 @@ import Cocoa
 import Testing
 @testable import Sobani
 
+extension WindowDetailTests {
+    @Test func detailActionsRequireTheSameSingleSelectionInTheVisibleTab() throws {
+        let delegate = AppDelegate()
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 60, height: 40)
+        let windows = (1...2).map { delegate.makeImageWindow(image: image, displayName: "test.png", windowId: $0) }
+        delegate.zOrderedWindows = windows
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        defer {
+            model.setPanelVisible(false)
+            windows.forEach { $0.dismiss() }
+        }
+        model.selectedWindowIds = [1]
+        let detail = WindowDetailView(viewModel: model)
+        let flip = detail.selectionAction(id: 1, action: model.flipWindow)
+        flip()
+        #expect(windows[0].imageView.isFlippedHorizontally)
+        let reset = detail.selectionAction(id: 1, action: model.resetDisplay)
+        for selection: Set<Int> in [[], [2], [1, 2]] {
+            model.selectedWindowIds = selection
+            reset()
+            #expect(windows[0].imageView.isFlippedHorizontally)
+        }
+        model.selectedWindowIds = [1]
+        let opacity = detail.opacityBinding(detail.selectedWindows.opacity)
+        model.selectedTab = .settings
+        opacity.wrappedValue = 0.25
+        #expect(windows[0].imageView.opacityLevel == 1)
+        reset()
+        #expect(windows[0].imageView.isFlippedHorizontally)
+        model.selectedTab = nil
+        #expect(model.activeTab == .images)
+        reset()
+        #expect(!windows[0].imageView.isFlippedHorizontally)
+        model.setPanelVisible(false)
+        flip()
+        #expect(!windows[0].imageView.isFlippedHorizontally)
+        #expect(!windows[1].imageView.isFlippedHorizontally)
+    }
+}
+
 @Suite("ImageWindow Static Methods Tests")
 struct ImageWindowTests {
 

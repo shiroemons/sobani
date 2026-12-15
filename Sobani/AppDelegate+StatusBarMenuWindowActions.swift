@@ -69,7 +69,7 @@ extension AppDelegate {
         flipItem.state = imageWindow.imageView.isFlippedHorizontally ? .on : .off
         flipItem.tag = windowId
         flipItem.isEnabled = !imageWindow.isHidden
-        flipItem.image = menuIcon("arrow.left.and.right.righttriangle.left.righttriangle.right")
+        flipItem.image = menuIcon(WindowCommand.flip.symbol)
         submenu.addItem(flipItem)
         submenu.addItem(buildPerWindowOpacitySliderItem(for: imageWindow))
 
@@ -137,7 +137,7 @@ extension AppDelegate {
         removeBackgroundItem.target = self
         removeBackgroundItem.tag = windowId
         removeBackgroundItem.isEnabled = !imageWindow.isHidden && imageWindow.isRemoveBackgroundAvailable
-        removeBackgroundItem.image = menuIcon("eraser.fill")
+        removeBackgroundItem.image = menuIcon(WindowCommand.removeBackground.symbol)
         submenu.addItem(removeBackgroundItem)
     }
 

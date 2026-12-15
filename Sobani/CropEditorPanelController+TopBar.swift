@@ -71,7 +71,7 @@ extension CropEditorPanelController {
         _ = addButtonPair(
             to: bar, x: sidePad, y: rowY,
             first: IconAction(
-                symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                symbol: WindowCommand.flip.symbol,
                 label: L("adjust.flip"), action: #selector(flipTapped)
             ),
             second: IconAction(symbol: "rotate.right", label: L("crop_editor.rotate_90"), action: #selector(rotate90Tapped))

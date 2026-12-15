@@ -91,8 +91,8 @@ struct ManagementPanelView: View {
 
     @ViewBuilder
     private var detailContent: some View {
-        switch viewModel.selectedTab {
-        case .images, .none:
+        switch viewModel.activeTab {
+        case .images:
             WindowManagementView(viewModel: viewModel)
         case .layouts:
             LayoutPresetsView(viewModel: viewModel)

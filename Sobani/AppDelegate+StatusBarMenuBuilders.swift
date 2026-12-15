@@ -146,7 +146,7 @@ extension AppDelegate {
         adjustItem.target = self
         adjustItem.tag = imageWindow.windowId
         adjustItem.isEnabled = !imageWindow.isHidden
-        adjustItem.image = menuIcon("slider.horizontal.3")
+        adjustItem.image = menuIcon(WindowCommand.adjust.symbol)
         submenu.addItem(adjustItem)
 
         submenu.addResetItems(for: imageWindow, via: self)

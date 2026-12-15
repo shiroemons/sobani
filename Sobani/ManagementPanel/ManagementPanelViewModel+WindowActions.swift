@@ -4,6 +4,12 @@ import AppKit
 
 extension ManagementPanelViewModel {
 
+    var isShowingWindows: Bool { isPanelVisible && activeTab == .images }
+
+    func isShowingDetails(for windowId: Int) -> Bool {
+        isShowingWindows && selectedWindowIds.count == 1 && selectedWindowIds.contains(windowId)
+    }
+
     func flipWindow(windowId: Int) {
         updateWindow(windowId) { $0.toggleFlip() }
     }
@@ -46,7 +52,7 @@ extension ManagementPanelViewModel {
     }
 
     private func editGhostAlpha(windowId: Int, change: (ImageWindow) -> Void) {
-        guard isPanelVisible, selectedWindowIds.count == 1, selectedWindowIds.contains(windowId),
+        guard isShowingDetails(for: windowId),
               let window = findImageWindow(by: windowId), window.isGhostMode else { return }
         let previous = window.customGhostAlpha
         change(window)

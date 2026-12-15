@@ -32,7 +32,7 @@ extension ImageWindow {
         cropItem.tag = MenuItemTag.cropImage.rawValue
         cropItem.target = self
         cropItem.isEnabled = !isRemovingBackground
-        cropItem.image = SFSymbolUtils.icon("crop")
+        cropItem.image = SFSymbolUtils.icon(WindowCommand.crop.symbol)
         otherSubmenu.addItem(cropItem)
 
         let resetCropItem = NSMenuItem(
@@ -41,7 +41,7 @@ extension ImageWindow {
         resetCropItem.tag = MenuItemTag.resetCrop.rawValue
         resetCropItem.target = self
         resetCropItem.isEnabled = imageView.savedCrop != nil
-        resetCropItem.image = SFSymbolUtils.icon("crop")
+        resetCropItem.image = SFSymbolUtils.icon(WindowCommand.crop.symbol)
         otherSubmenu.addItem(resetCropItem)
 
         otherSubmenu.addItem(NSMenuItem.separator())

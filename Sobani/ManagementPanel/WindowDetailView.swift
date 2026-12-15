@@ -120,7 +120,7 @@ struct WindowDetailView: View {
         let ids = viewModel.selectedWindowIds
         return Binding(get: { opacity }, set: { value in
             // 選択解除後に遅れて届く入力を全ウィンドウに反映しない。
-            guard viewModel.isPanelVisible, !ids.isEmpty, ids == viewModel.selectedWindowIds else { return }
+            guard viewModel.isShowingWindows, !ids.isEmpty, ids == viewModel.selectedWindowIds else { return }
             if ids.count == 1, let id = ids.first {
                 viewModel.changeOpacity(windowId: id, opacity: value)
             } else {
@@ -178,55 +178,41 @@ struct WindowDetailView: View {
 
     @ViewBuilder
     private func actionsSection(_ window: ManagementPanelViewModel.WindowInfo) -> some View {
+        let id = window.windowId
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 Label(L("management.actions"), systemImage: "square.grid.2x2")
                     .font(.headline)
 
                 HStack(spacing: 8) {
-                    actionButton(
-                        title: L("floating_menu.crop"),
-                        icon: "crop",
-                        action: { viewModel.openCropEditor(windowId: window.windowId) }
-                    )
-                    .disabled(window.isRemovingBackground || window.isEditingCrop)
-                    actionButton(
-                        title: L("floating_menu.flip"),
-                        icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                        action: { viewModel.flipWindow(windowId: window.windowId) }
-                    )
-                    actionButton(
-                        title: L("floating_menu.adjust"),
-                        icon: "slider.horizontal.3",
-                        action: { viewModel.openAdjustPanel(windowId: window.windowId) }
-                    )
-                    actionButton(
-                        title: L("floating_menu.remove_background"),
-                        icon: "eraser.fill",
-                        action: { viewModel.removeBackground(windowId: window.windowId) }
-                    )
-                    .disabled(!viewModel.canRemoveBackground(windowId: window.windowId))
-                    actionButton(
-                        title: L("floating_menu.reset_display"),
-                        icon: "arrow.counterclockwise",
-                        action: { viewModel.resetDisplay(windowId: window.windowId) }
-                    )
+                    actionButton(.crop, id: id, action: viewModel.openCropEditor)
+                        .disabled(window.isRemovingBackground || window.isEditingCrop)
+                    actionButton(.flip, id: id, action: viewModel.flipWindow)
+                    actionButton(.adjust, id: id, action: viewModel.openAdjustPanel)
+                    actionButton(.removeBackground, id: id, action: viewModel.removeBackground)
+                        .disabled(!viewModel.canRemoveBackground(windowId: id))
+                    actionButton(.resetDisplay, id: id, action: viewModel.resetDisplay)
                 }
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func actionButton(
-        title: String, icon: String, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
+    func selectionAction(id: Int, action: @escaping (Int) -> Void) -> () -> Void {
+        { [viewModel] in
+            guard viewModel.isShowingDetails(for: id) else { return }
+            action(id)
+        }
+    }
+
+    private func actionButton(_ command: WindowCommand, id: Int, action: @escaping (Int) -> Void) -> some View {
+        Button(action: selectionAction(id: id, action: action)) {
             VStack(spacing: 4) {
-                Image(systemName: icon)
+                Image(systemName: command.symbol)
                     .font(.title3)
                     .accessibilityHidden(true)
                     .frame(height: 24)
-                Text(title)
+                Text(command.title)
                     .font(.caption)
                     .lineLimit(1)
             }

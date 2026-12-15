@@ -1,6 +1,23 @@
 import Cocoa
 import os.log
 
+struct WindowCommand {
+    private let key: String
+    let symbol: String
+
+    var title: String { L("floating_menu." + key) }
+    var shortLabel: String { L("floating_menu.label." + key) }
+
+    static let crop = Self(key: "crop", symbol: "crop")
+    static let flip = Self(key: "flip", symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+    static let adjust = Self(key: "adjust", symbol: "slider.horizontal.3")
+    static let removeBackground = Self(key: "remove_background", symbol: "eraser.fill")
+    static let ghostMode = Self(key: "ghost_mode", symbol: AppConstants.ghostModeSymbol)
+    static let resetDisplay = Self(key: "reset_display", symbol: "arrow.counterclockwise")
+    static let hide = Self(key: "hide", symbol: AppConstants.hiddenWindowSymbol)
+    static let close = Self(key: "close", symbol: AppConstants.closeSymbol)
+}
+
 enum AppConstants {
     // App Identity
     static let appName = "Sobani"

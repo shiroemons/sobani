@@ -81,8 +81,7 @@ final class FloatingMenuController {
         showGeneration &+= 1
 
         if panel == nil {
-            let buttonSpecs = Self.buttonSpecs()
-            let buttonCount = buttonSpecs.count
+            let buttonCount = Self.buttonSpecs.count
             let panelWidth = AppConstants.floatingMenuPadding * 2
                 + AppConstants.floatingMenuColumnWidth * CGFloat(buttonCount)
                 + AppConstants.floatingMenuGap * CGFloat(buttonCount - 1)
@@ -112,7 +111,7 @@ final class FloatingMenuController {
             contentView.layer?.cornerRadius = AppConstants.floatingMenuCornerRadius
             contentView.layer?.masksToBounds = true
 
-            setupButtons(buttonSpecs, in: contentView)
+            setupButtons(in: contentView)
             setupOpacitySlider(in: contentView)
 
             newPanel.contentView = contentView
@@ -152,50 +151,21 @@ final class FloatingMenuController {
 
     // MARK: - Button Setup
 
-    private struct ButtonSpec {
-        let symbolName: String
-        let tooltip: String
-        let label: String
-        let action: Selector
-    }
+    private typealias ButtonSpec = (command: WindowCommand, action: Selector)
+    private static let buttonSpecs: [ButtonSpec] = [
+        (.crop, #selector(cropTapped)),
+        (.flip, #selector(flipTapped)),
+        (.adjust, #selector(adjustTapped)),
+        (.removeBackground, #selector(removeBackgroundTapped)),
+        (.ghostMode, #selector(ghostModeTapped)),
+        (.resetDisplay, #selector(resetDisplayTapped)),
+        (.hide, #selector(hideTapped)),
+        (.close, #selector(closeTapped))
+    ]
 
-    private static func buttonSpecs() -> [ButtonSpec] {
-        [
-            ButtonSpec(
-                symbolName: "crop", tooltip: L("floating_menu.crop"),
-                label: L("floating_menu.label.crop"), action: #selector(cropTapped)),
-            ButtonSpec(
-                symbolName: "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                tooltip: L("floating_menu.flip"),
-                label: L("floating_menu.label.flip"),
-                action: #selector(flipTapped)),
-            ButtonSpec(
-                symbolName: "slider.horizontal.3", tooltip: L("floating_menu.adjust"),
-                label: L("floating_menu.label.adjust"), action: #selector(adjustTapped)),
-            ButtonSpec(
-                symbolName: "eraser.fill",
-                tooltip: L("floating_menu.remove_background"),
-                label: L("floating_menu.label.remove_background"),
-                action: #selector(removeBackgroundTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.ghostModeSymbol, tooltip: L("floating_menu.ghost_mode"),
-                label: L("floating_menu.label.ghost_mode"), action: #selector(ghostModeTapped)),
-            ButtonSpec(
-                symbolName: "arrow.counterclockwise", tooltip: L("floating_menu.reset_display"),
-                label: L("floating_menu.label.reset_display"),
-                action: #selector(resetDisplayTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.hiddenWindowSymbol, tooltip: L("floating_menu.hide"),
-                label: L("floating_menu.label.hide"), action: #selector(hideTapped)),
-            ButtonSpec(
-                symbolName: AppConstants.closeSymbol, tooltip: L("floating_menu.close"),
-                label: L("floating_menu.label.close"), action: #selector(closeTapped))
-        ]
-    }
-
-    private func setupButtons(_ specs: [ButtonSpec], in container: NSView) {
+    private func setupButtons(in container: NSView) {
         let sliderAreaHeight = AppConstants.floatingMenuSliderRowHeight + AppConstants.floatingMenuSeparatorHeight
-        for (index, spec) in specs.enumerated() {
+        for (index, spec) in Self.buttonSpecs.enumerated() {
             createButtonView(spec: spec, index: index, sliderAreaHeight: sliderAreaHeight, in: container)
         }
     }
@@ -217,13 +187,14 @@ final class FloatingMenuController {
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
-        button.toolTip = spec.tooltip
-        button.setAccessibilityLabel(spec.tooltip)
+        let title = spec.command.title
+        button.toolTip = title
+        button.setAccessibilityLabel(title)
         button.target = self
         button.action = spec.action
 
         button.image = SFSymbolUtils.icon(
-            spec.symbolName, pointSize: Self.buttonIconPointSize, weight: .medium)
+            spec.command.symbol, pointSize: Self.buttonIconPointSize, weight: .medium)
 
         container.addSubview(button)
 
@@ -233,7 +204,7 @@ final class FloatingMenuController {
             x: columnX, y: labelY,
             width: AppConstants.floatingMenuColumnWidth, height: Self.labelHeight)
         let label = NSTextField(frame: labelFrame)
-        label.stringValue = spec.label
+        label.stringValue = spec.command.shortLabel
         label.isEditable = false
         label.isBordered = false
         label.drawsBackground = false

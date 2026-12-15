@@ -10,6 +10,7 @@ final class ManagementPanelViewModel {
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
     @ObservationIgnored weak var presentingWindow: NSWindow?
     var selectedTab: ManagementTab? = .images
+    var activeTab: ManagementTab { selectedTab ?? .images }
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
     private(set) var windows: [WindowInfo] = []
