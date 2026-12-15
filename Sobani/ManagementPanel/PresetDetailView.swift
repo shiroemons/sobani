@@ -88,7 +88,7 @@ struct PresetDetailView: View {
 
             if state.isGhostMode {
                 HStack {
-                    Label(L("management.ghost_mode_section"), systemImage: "ghost")
+                    Label(L("management.ghost_mode_section"), systemImage: AppConstants.ghostModeSymbol)
                         .font(.body)
                     Spacer()
                     Text(L("management.enabled"))
@@ -113,7 +113,7 @@ struct PresetDetailView: View {
 
             if state.isHidden {
                 HStack {
-                    Label(L("status.hidden"), systemImage: "eye.slash")
+                    Label(L("status.hidden"), systemImage: AppConstants.hiddenWindowSymbol)
                         .font(.body)
                     Spacer()
                 }

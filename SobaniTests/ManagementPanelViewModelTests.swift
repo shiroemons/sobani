@@ -442,9 +442,11 @@ import Testing
             WindowState(
                 imageName: name, originX: 0, originY: 0, width: 200 * width, height: 100,
                 isFlippedHorizontally: false, cropRect: CropRect(x: 0, y: 0, width: width, height: 1),
-                isGhostMode: true, customGhostAlpha: width == 1 ? nil : 0.4
+                isGhostMode: true, customGhostAlpha: width == 1 ? nil : 0.4, isHidden: width == 1
             )
         }
+        #expect(SFSymbolUtils.icon(AppConstants.ghostModeSymbol) != nil)
+        #expect(SFSymbolUtils.icon(AppConstants.hiddenWindowSymbol) != nil)
         let previews = CroppedImageHelper.previews(for: states, maxPixelSize: 80, in: manager)
         #expect(previews.map(\.displayName) == [name, name])
         #expect(previews.map { $0.image?.size } == [CGSize(width: 80, height: 80), CGSize(width: 80, height: 40)])

@@ -136,7 +136,7 @@ struct WindowDetailView: View {
     private func ghostModeSection(_ window: ManagementPanelViewModel.WindowInfo) -> some View {
         if window.isGhostMode {
             VStack(alignment: .leading, spacing: 12) {
-                Label(L("management.ghost_mode_section"), systemImage: "ghost")
+                Label(L("management.ghost_mode_section"), systemImage: AppConstants.ghostModeSymbol)
                     .font(.headline)
 
                 Toggle(
