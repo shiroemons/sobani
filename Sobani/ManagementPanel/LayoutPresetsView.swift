@@ -27,8 +27,6 @@ struct LayoutPresetsView: View {
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     @State private var presetToDelete: LayoutPreset?
-    @State private var activeToast: ToastType?
-    @State private var toastTimerTask: Task<Void, Never>?
 
     private var isShowingDeleteConfirmation: Binding<Bool> {
         Binding(
@@ -37,11 +35,6 @@ struct LayoutPresetsView: View {
                 if !presented { presetToDelete = nil }
             }
         )
-    }
-
-    private enum ToastType: Equatable {
-        case deleted(LayoutPreset)
-        case success(String)
     }
 
     private enum NameSheet: Identifiable {
@@ -88,14 +81,14 @@ struct LayoutPresetsView: View {
             }
 
             // Toast banner
-            if let toast = activeToast {
+            if viewModel.isPanelVisible, let toast = browser.toast {
                 HStack(spacing: 12) {
                     switch toast {
                     case .deleted(let preset):
                         Text(String(format: L("layout.deleted_message"), preset.name))
                             .lineLimit(1)
                         Button(L("layout.undo")) {
-                            restoreDeletedPreset()
+                            if !viewModel.restoreDeletedPreset(preset) { AlertFactory.showLayoutError() }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -114,14 +107,14 @@ struct LayoutPresetsView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: activeToast)
+        .animation(.easeInOut(duration: 0.3), value: browser.toast)
         .confirmationDialog(
             L("layout.delete_confirm_title"),
             isPresented: isShowingDeleteConfirmation,
             presenting: presetToDelete
         ) { preset in
             Button(L("layout.delete_button"), role: .destructive) {
-                performDeletePreset(preset)
+                if !viewModel.deletePreset(preset) { AlertFactory.showLayoutError() }
             }
             Button(L("management.cancel"), role: .cancel) {}
         } message: { preset in
@@ -391,7 +384,7 @@ extension LayoutPresetsView {
             AlertFactory.showLayoutError()
             return
         }
-        showToast(.success(String(format: L("layout.applied_message"), preset.name)))
+        browser.showToast(.success(String(format: L("layout.applied_message"), preset.name)))
     }
 
     private func updatePreset(_ preset: LayoutPreset) {
@@ -401,7 +394,7 @@ extension LayoutPresetsView {
             AlertFactory.showLayoutError()
             return
         }
-        showToast(.success(String(format: L("layout.updated_message"), preset.name)))
+        browser.showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 
     private func renamePreset(_ preset: LayoutPreset, to newName: String) {
@@ -415,48 +408,10 @@ extension LayoutPresetsView {
         presetToDelete = preset
     }
 
-    private func performDeletePreset(_ preset: LayoutPreset) {
-        // 詳細表示中なら、変更通知を受けた refreshPresets で一覧へ戻る
-        guard let deleted = viewModel.presetManager.deletePreset(preset) else {
-            AlertFactory.showLayoutError()
-            return
-        }
-        showToast(.deleted(deleted))
-    }
-
-    private func restoreDeletedPreset() {
-        guard case .deleted(let preset) = activeToast else { return }
-        clearToast()
-        if !viewModel.presetManager.restorePreset(preset) {
-            AlertFactory.showLayoutError()
-        }
-    }
-
-    private func showToast(_ toast: ToastType) {
-        toastTimerTask?.cancel()
-        activeToast = toast
-        toastTimerTask = Task {
-            do {
-                try await Task.sleep(for: .seconds(AppConstants.layoutUndoTimeoutSeconds))
-                guard !Task.isCancelled else { return }
-                toastTimerTask = nil
-                activeToast = nil
-            } catch {
-                return
-            }
-        }
-    }
-
     private func clearPresentations() {
         activeNameSheet = nil
         presetToDelete = nil
-        clearToast()
-    }
-
-    private func clearToast() {
-        toastTimerTask?.cancel()
-        toastTimerTask = nil
-        activeToast = nil
+        if case .success = browser.toast { browser.dismissToast() }
     }
 }
 

@@ -151,4 +151,16 @@ extension ManagementPanelViewModel {
     func renamePreset(_ preset: LayoutPreset, to newName: String) -> Bool {
         presetManager.renamePreset(preset, to: newName, allowOverwrite: false)
     }
+
+    func deletePreset(_ preset: LayoutPreset) -> Bool {
+        guard let deleted = presetManager.deletePreset(preset) else { return false }
+        presetBrowser.showToast(.deleted(deleted))
+        return true
+    }
+
+    func restoreDeletedPreset(_ preset: LayoutPreset) -> Bool {
+        guard presetBrowser.toast == .deleted(preset), presetManager.restorePreset(preset) else { return false }
+        presetBrowser.dismissToast()
+        return true
+    }
 }

@@ -3,6 +3,13 @@ import Observation
 
 @MainActor @Observable
 final class LayoutPresetBrowser {
+    enum Toast: Equatable {
+        case deleted(LayoutPreset)
+        case success(String)
+    }
+
+    private(set) var toast: Toast?
+    private let toastDebouncer = Debouncer(delay: AppConstants.layoutUndoTimeoutSeconds)
     private(set) var presets: [LayoutPreset] = []
     private(set) var selected: LayoutPreset?
     private(set) var selectedIndex: Int?
@@ -13,6 +20,21 @@ final class LayoutPresetBrowser {
 
     init(images: ImageManager = .shared) {
         self.images = images
+    }
+
+    isolated deinit {
+        toastDebouncer.cancel()
+    }
+
+    // タブを離れても削除の取り消し期限は延長も短縮もしない。
+    func showToast(_ toast: Toast) {
+        self.toast = toast
+        toastDebouncer.schedule { [weak self] in self?.toast = nil }
+    }
+
+    func dismissToast() {
+        toastDebouncer.cancel()
+        toast = nil
     }
 
     func reload(_ updated: [LayoutPreset]) {

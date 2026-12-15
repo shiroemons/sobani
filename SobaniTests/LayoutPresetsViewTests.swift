@@ -3,6 +3,43 @@ import Testing
 @testable import Sobani
 
 extension LayoutPresetManagerTests {
+    @Test func deletionRemainsUndoableWhenPanelReopensWithoutKeepingPreviews() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        model.selectedTab = .layouts
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        model.setPanelVisible(true)
+        let browser = model.presetBrowser
+        let preset = try #require(browser.presets.first)
+        browser.select(preset)
+        try #require(model.deletePreset(preset))
+        #expect(!model.deletePreset(preset))
+        model.setPanelVisible(false)
+        #expect(browser.previews.isEmpty)
+        model.setPanelVisible(true)
+        #expect(browser.toast == .deleted(preset))
+        #expect(browser.presets.isEmpty)
+        #expect(model.restoreDeletedPreset(preset))
+        #expect(browser.toast == nil)
+        #expect(presetManager.loadPresets() == [preset])
+        #expect(!model.restoreDeletedPreset(preset))
+    }
+
+    @Test func undoCannotReplaceAnotherPresetOrUseAnOldNotification() throws {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
+        try #require(model.savePreset(name: "Work", states: [makeState()]))
+        let preset = try #require(presetManager.loadPresets().first)
+        try #require(model.deletePreset(preset))
+        try #require(model.savePreset(name: "Work", states: [makeState(originX: 300)]))
+        #expect(!model.restoreDeletedPreset(preset))
+        #expect(presetManager.loadPresets().first?.states.first?.originX == 300)
+        try #require(presetManager.deletePreset(named: "Work"))
+        model.presetBrowser.showToast(.success("更新"))
+        #expect(!model.restoreDeletedPreset(preset))
+        #expect(presetManager.loadPresets().isEmpty)
+    }
+
     @Test func layoutSelectionFollowsRenameAndReleasesPreviewsWhenHidden() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate, presetManager: presetManager)
