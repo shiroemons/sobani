@@ -11,6 +11,7 @@ final class ManagementPanelViewModel {
     }
 
     let presetManager: LayoutPresetManager
+    let positionLogger: PositionLogger
     let imageManager: ImageManager
     @ObservationIgnored lazy var backgroundRemovalManager = BackgroundRemovalManager.shared
     let presetBrowser: LayoutPresetBrowser
@@ -78,6 +79,7 @@ final class ManagementPanelViewModel {
     init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager = .shared) {
         self.appDelegate = appDelegate
         self.presetManager = presetManager ?? appDelegate.presetManager
+        self.positionLogger = appDelegate.positionLogger
         self.imageManager = imageManager
         self.presetBrowser = LayoutPresetBrowser(images: imageManager)
         setupNotificationObservers()

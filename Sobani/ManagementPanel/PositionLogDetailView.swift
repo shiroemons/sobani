@@ -224,16 +224,17 @@ struct ColorBadge: View {
     let event: String
 
     var body: some View {
+        let color = badgeColor
         Text(event)
             .font(.system(.caption, design: .monospaced))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(badgeColor.opacity(0.15))
-            .foregroundStyle(badgeColor)
+            .background(color.opacity(0.15))
+            .foregroundStyle(color)
             .clipShape(Capsule())
     }
 
-    private var badgeColor: Color {
+    var badgeColor: Color {
         if event.hasPrefix("states") { return .blue }
         if event.hasPrefix("restore") || event.hasPrefix("wake") { return .orange }
         if event.hasPrefix("sleep") { return .purple }

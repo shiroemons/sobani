@@ -214,6 +214,57 @@ import Testing
 // MARK: - ログの閲覧
 
 extension PositionLoggerTests {
+    @Test("管理パネルはデリゲート解放後も同じ記録先を使う")
+    func logStoreSurvivesDelegateRelease() throws {
+        var delegate: AppDelegate? = AppDelegate(positionLogger: positionLogger)
+        let model = try ManagementPanelViewModel(appDelegate: #require(delegate), imageManager: ImageManager(baseDirectory: tempDir))
+        delegate = nil
+        #expect(model.appDelegate == nil)
+        #expect(model.positionLogger === positionLogger)
+    }
+
+    @Test func logEventColorsDistinguishSources() {
+        let colors: [String: Color] = [
+            "states.load": .blue, "restore": .orange, "wake.restore": .orange, "sleep": .purple,
+            "screen.change": .green, "pending.add": .yellow, "snapshot": .gray, "other": .secondary
+        ]
+        for (event, expected) in colors {
+            #expect(ColorBadge(event: event).badgeColor == expected)
+        }
+    }
+
+    @Test("書き出しメニューで選んだ形式を管理パネルの保存ダイアログに渡す")
+    func exportMenuWritesChosenFormat() async throws {
+        try await withRecordedEntry { host, browser, buttons, model in
+            model.presentingWindow = host.panel
+            let clear = buttons[1]
+            let frame = clear.convert(clear.bounds, to: host.view)
+            let export = CGPoint(x: (frame.maxX + host.view.bounds.maxX) / 2, y: frame.midY)
+            let menu = try await host.menu(at: export)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            for format in PositionLogger.ExportFormat.allCases {
+                let output = tempDir.appendingPathComponent("menu.\(format.rawValue)")
+                model.presentFileDialog = { [weak panel = host.panel] dialog, window in
+                    #expect(window === panel)
+                    #expect(dialog.nameFieldStringValue == "position_log.\(format.rawValue)")
+                    return [output]
+                }
+                let item = try #require(menu.item(withTitle: format.rawValue.uppercased()))
+                try #require(item.isEnabled)
+                menu.performActionForItem(at: menu.index(of: item))
+                try await host.waitForLayout { FileManager.default.fileExists(atPath: output.path) }
+                #expect(browser.failure == nil)
+                let data = try Data(contentsOf: output)
+                let exported = switch format {
+                case .json: try decoder.decode([PositionLogger.LogEntry].self, from: data)
+                case .jsonl: [try decoder.decode(PositionLogger.LogEntry.self, from: data)]
+                }
+                #expect(exported.map(\.id) == browser.visibleEntries.map(\.id))
+            }
+        }
+    }
+
     private func withRecordedEntry(
         _ check: (ManagementPanelTestHost, PositionLogBrowser, [NSButton], ManagementPanelViewModel) async throws -> Void
     ) async throws {

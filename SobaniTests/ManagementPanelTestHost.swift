@@ -47,6 +47,34 @@ import Testing
         try send(.leftMouseUp, offset: offset)
     }
 
+    func menu(at point: CGPoint) async throws -> NSMenu {
+        let tracker = MenuTracker()
+        let center = NotificationCenter.default
+        center.addObserver(tracker, selector: #selector(MenuTracker.began(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        defer { center.removeObserver(tracker) }
+        try click(at: point)
+        try await waitForLayout { tracker.dismissed }
+        return try #require(tracker.menu)
+    }
+
+    @MainActor private final class MenuTracker: NSObject {
+        var menu: NSMenu?
+        var dismissed = false
+
+        @objc func began(_ notification: Notification) {
+            menu = notification.object as? NSMenu
+            // メニュー表示中は通常のイベントループに戻らないため、追跡中に閉じてから操作する。
+            let timer = Timer(timeInterval: 0.05, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.menu?.cancelTracking()
+                    self?.dismissed = true
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            RunLoop.main.add(timer, forMode: .eventTracking)
+        }
+    }
+
     func pressConfirmationButton(_ title: String) async throws {
         try await waitForLayout { panel.attachedSheet != nil }
         let sheet = try #require(panel.attachedSheet?.contentView)

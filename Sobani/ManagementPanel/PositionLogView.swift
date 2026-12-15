@@ -10,7 +10,7 @@ struct PositionLogView: View {
 
     init(viewModel: ManagementPanelViewModel, browser: PositionLogBrowser? = nil) {
         self.viewModel = viewModel
-        _browser = State(initialValue: browser ?? PositionLogBrowser(logger: viewModel.appDelegate?.positionLogger ?? .shared))
+        _browser = State(initialValue: browser ?? PositionLogBrowser(logger: viewModel.positionLogger))
     }
 
     var body: some View {
