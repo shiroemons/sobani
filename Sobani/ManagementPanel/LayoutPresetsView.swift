@@ -107,6 +107,7 @@ struct LayoutPresetsView: View {
                     case .success(let message):
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
+                            .accessibilityHidden(true)
                         Text(message)
                             .lineLimit(1)
                     }

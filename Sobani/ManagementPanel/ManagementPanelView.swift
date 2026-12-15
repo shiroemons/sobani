@@ -22,6 +22,7 @@ struct ManagementPanelView: View {
                     )
                 } label: {
                     Image(systemName: "sidebar.left")
+                        .accessibilityLabel(L("management.toggle_sidebar"))
                 }
             }
         }

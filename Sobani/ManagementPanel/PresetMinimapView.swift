@@ -179,6 +179,7 @@ struct PresetMinimapView: View {
                     Image(nsImage: displayImage)
                         .resizable()
                         .scaledToFit()
+                        .accessibilityHidden(true)
                         .scaleEffect(x: state.isFlippedHorizontally ? -1 : 1, y: 1)
                         .opacity(Double(opacity))
                         .clipped()

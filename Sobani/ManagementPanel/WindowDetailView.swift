@@ -128,6 +128,7 @@ struct WindowDetailView: View {
                             }
                         ),
                         range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
+                        accessibilityTitle: L("management.ghost_alpha"),
                         leadingSystemImage: "eye.slash"
                     )
                 } else {
@@ -192,6 +193,7 @@ struct WindowDetailView: View {
             VStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.title3)
+                    .accessibilityHidden(true)
                     .frame(height: 24)
                 Text(title)
                     .font(.caption)
@@ -219,6 +221,7 @@ struct WindowDetailView: View {
         VStack(spacing: 16) {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 48))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
 
             Text(String(format: L("management.selected_count"), selectedWindows.count))

@@ -110,6 +110,7 @@ struct PositionLogView: View {
     private var filterBar: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
                 .font(.system(size: 13))
             TextField(L("log.filter"), text: $browser.filterText)
@@ -171,6 +172,7 @@ struct PositionLogView: View {
         HStack(spacing: 4) {
             Image(systemName: "info.circle")
                 .font(.system(size: 11))
+                .accessibilityHidden(true)
             Text(L("log.footer.description"))
                 .font(.caption)
             Spacer()

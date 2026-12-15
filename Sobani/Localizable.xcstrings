@@ -3077,6 +3077,30 @@
         }
       }
     },
+    "management.toggle_sidebar": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "サイドバーの表示を切り替える" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Toggle sidebar" } }
+      }
+    },
+    "management.image_preview": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像プレビュー" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Image preview" } }
+      }
+    },
+    "management.crop_preview": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "切り抜き範囲のプレビュー" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Crop preview" } }
+      }
+    },
+    "management.preview_unavailable": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "プレビューを表示できません" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Preview unavailable" } }
+      }
+    },
     "management.images": {
       "localizations": {
         "ja": {

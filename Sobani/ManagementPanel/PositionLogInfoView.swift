@@ -13,6 +13,7 @@ struct PositionLogEmptyStateView: View {
                     if !isEnabled {
                         VStack(spacing: 8) {
                             Image(systemName: "record.circle.fill")
+                                .accessibilityHidden(true)
                                 .font(.system(size: 36))
                                 .foregroundStyle(.secondary)
                             Text(L("log.disabled.title"))
@@ -28,6 +29,7 @@ struct PositionLogEmptyStateView: View {
                     } else {
                         VStack(spacing: 8) {
                             Image(systemName: "doc.text")
+                                .accessibilityHidden(true)
                                 .font(.system(size: 36))
                                 .foregroundStyle(.secondary)
                             Text(L("log.empty"))
@@ -82,9 +84,9 @@ struct PositionLogInfoView: View {
 
             GroupBox {
                 VStack(alignment: .leading, spacing: 4) {
-                    privacyItem(L("log.info.privacy.no_image_name"), isRecorded: false)
-                    privacyItem(L("log.info.privacy.no_file_path"), isRecorded: false)
-                    privacyItem(L("log.info.privacy.no_content"), isRecorded: false)
+                    logInfoItem(L("log.info.privacy.no_image_name"))
+                    logInfoItem(L("log.info.privacy.no_file_path"))
+                    logInfoItem(L("log.info.privacy.no_content"))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
@@ -100,20 +102,9 @@ struct PositionLogInfoView: View {
     private func logInfoItem(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "checkmark.circle.fill")
+                .accessibilityHidden(true)
                 .font(.caption)
                 .foregroundStyle(.green)
-                .padding(.top, 2)
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func privacyItem(_ text: String, isRecorded: Bool) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: isRecorded ? "xmark.circle.fill" : "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(isRecorded ? Color.red : Color.green)
                 .padding(.top, 2)
             Text(text)
                 .font(.callout)

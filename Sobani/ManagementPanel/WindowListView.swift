@@ -240,10 +240,12 @@ struct RegisteredImagePicker: View {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFit()
+                .accessibilityLabel(hover.name ?? L("management.image_preview"))
                 .frame(maxWidth: 150, maxHeight: 150)
         } else {
             Image(systemName: "photo")
                 .font(.system(size: 36))
+                .accessibilityHidden(true)
                 .foregroundStyle(.tertiary)
         }
     }

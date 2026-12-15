@@ -15,6 +15,7 @@ struct CropOverlayPreviewView: View {
             Image(nsImage: originalImage)
                 .resizable()
                 .scaledToFit()
+                .accessibilityLabel(L("management.crop_preview"))
 
             // Dark overlay with crop area cut out
             Color.black.opacity(AppConstants.cropOverlayAlpha)

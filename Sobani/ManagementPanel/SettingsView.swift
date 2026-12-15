@@ -126,6 +126,7 @@ struct SettingsView: View {
                         viewModel.appDelegate?.applyGlobalGhostAlpha(value)
                     }),
                     range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
+                    accessibilityTitle: L("management.ghost_alpha"),
                     valueFont: .body.monospaced()
                 )
             }
