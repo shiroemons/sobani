@@ -15,7 +15,6 @@ struct SettingsView: View {
     @State private var currentTheme: AppTheme
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
-    @State private var canCheckForUpdates = false
 
     init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor = HotkeyEditor()) {
         let preferences = viewModel.appDelegate?.preferences ?? .shared
@@ -235,13 +234,21 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Button(L("management.check_update")) {
-                SparkleManager.shared.checkForUpdates(nil)
-            }
-            .disabled(!canCheckForUpdates)
-            // 確認中・ダウンロード中は押せない。状態の変化は KVO で受け取る
-            .onReceive(SparkleManager.shared.canCheckForUpdatesPublisher) { canCheckForUpdates = $0 }
+            UpdateCheckButton(manager: .shared)
         }
+    }
+}
+
+struct UpdateCheckButton: View {
+    let manager: SparkleManager
+    @State private var canCheckForUpdates = false
+
+    var body: some View {
+        Button(L("management.check_update")) {
+            manager.checkForUpdates(nil)
+        }
+        .disabled(!canCheckForUpdates)
+        .onReceive(manager.canCheckForUpdatesPublisher) { canCheckForUpdates = $0 }
     }
 }
 

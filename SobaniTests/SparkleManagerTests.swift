@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import Sparkle
+import SwiftUI
 import Testing
 @testable import Sobani
 
@@ -103,6 +104,24 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
 
         #expect(starts == 1)
         #expect(!manager.isInstallingUpdate)
+    }
+
+    @Test(arguments: [true, false])
+    func settingsButtonDispatchesOnlyAvailableChecks(available: Bool) async throws {
+        let updater = makeUpdater()
+        updater.allowsChecking = available
+        let application = RecordingUpdateApplication()
+        let manager = SparkleManager(updater: updater, application: application)
+        var checks = 0
+        updater.onCheck = { checks += 1 }
+        let host = ManagementPanelTestHost(UpdateCheckButton(manager: manager), size: CGSize(width: 260, height: 50))
+        defer { host.panel.close() }
+        await Task.yield()
+        host.view.layoutSubtreeIfNeeded()
+        try host.click(host.view)
+        await Task.yield()
+        #expect(checks == (available ? 1 : 0))
+        #expect(application.activationCount == checks)
     }
 
     @Test(arguments: [true, false])
