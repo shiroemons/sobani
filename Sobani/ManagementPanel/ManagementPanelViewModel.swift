@@ -134,12 +134,9 @@ final class ManagementPanelViewModel {
         let newWindows = appDelegate.zOrderedWindows.map { imageWindow in
             // 位置・サイズは画像（imageView）基準。WindowState・プリセット・位置エディタと同じ座標系にそろえる
             let imageFrame = imageWindow.imageFrameInScreen
-            let screenName = (imageWindow.window.screen
-                ?? NSScreen.screen(containing: imageWindow.window.frame))?.localizedName
-                ?? L("image.unknown")
             let dims = FormatUtils.formatDimensions(
                 width: imageFrame.width, height: imageFrame.height)
-            let subtitle = "\(dims) · \(screenName)"
+            let subtitle = "\(dims) · \(imageWindow.localizedScreenName)"
             return WindowInfo(
                 windowId: imageWindow.windowId,
                 displayName: imageWindow.localizedDisplayName,

@@ -2,6 +2,29 @@ import Cocoa
 import Testing
 @testable import Sobani
 
+extension StatusBarMenuTests {
+    @Test func offscreenWindowHasTheSameFallbackInBothWindowLists() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let window = delegate.makeImageWindow(image: image, displayName: "test.png", windowId: 1)
+        delegate.zOrderedWindows = [window]
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        defer {
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        window.window.setFrameOrigin(NSPoint(x: 100_000, y: 100_000))
+        model.setPanelVisible(true)
+        let root = NSMenu()
+        delegate.updateStatusMenu(root)
+        let list = try #require(root.item(withMenuTag: .showCount)?.submenu)
+        delegate.updateStatusSubmenu(list)
+        let unknown = L("image.unknown")
+        #expect(list.items.first?.attributedTitle?.string.hasSuffix(unknown) == true)
+        #expect(model.windows.first?.subtitle.hasSuffix(unknown) == true)
+    }
+}
+
 @Suite("ScreenRestorationUtils Tests")
 struct ScreenRestorationUtilsTests {
 

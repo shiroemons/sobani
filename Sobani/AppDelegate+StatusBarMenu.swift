@@ -264,9 +264,6 @@ extension AppDelegate {
         var windowInfoList: [WindowInfo] = []
         windowInfoList.reserveCapacity(zOrderedWindows.count)
         for (index, imageWindow) in zOrderedWindows.enumerated() {
-            let screen = imageWindow.window.screen
-                ?? NSScreen.screen(containing: imageWindow.window.frame)
-            let rawName = screen?.localizedName ?? ""
             let info = MenuStateUtils.buildWindowInfoText(
                 index: index, displayName: imageWindow.localizedDisplayName,
                 windowId: imageWindow.windowId,
@@ -274,7 +271,7 @@ extension AppDelegate {
                     imageWindow.imageView.frame.width,
                     imageWindow.imageView.frame.height
                 ),
-                screenName: rawName.isEmpty ? L("image.unknown") : rawName
+                screenName: imageWindow.localizedScreenName
             )
             maxLeftWidth = max(maxLeftWidth, info.leftText.size(withAttributes: fontAttributes).width)
             windowInfoList.append((imageWindow, info))

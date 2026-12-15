@@ -3,6 +3,12 @@ import AppKit
 // MARK: - ImageWindow + Positioning
 
 extension ImageWindow {
+    var localizedScreenName: String {
+        let screen = window.screen ?? NSScreen.screen(containing: window.frame)
+        guard let name = screen?.localizedName, !name.isEmpty else { return L("image.unknown") }
+        return name
+    }
+
     /// 画像を今いる画面（なければメイン画面）の可視領域の中央に置く。
     ///
     /// UI 操作のため `.position` を通知する（通知しないと起動時・スリープ復帰の復元で元の位置に戻される）。

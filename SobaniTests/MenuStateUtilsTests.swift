@@ -397,6 +397,17 @@ extension WindowSessionTests {
 }
 
 @Suite @MainActor struct StatusBarMenuTests {
+    @Test func unknownSubmenuPreservesExistingItems() {
+        let root = NSMenu()
+        let parent = root.addItem(withTitle: "extra", action: nil, keyEquivalent: "")
+        parent.tag = Int.max
+        let menu = NSMenu()
+        parent.submenu = menu
+        let item = menu.addItem(withTitle: "item", action: nil, keyEquivalent: "")
+        AppDelegate().updateStatusSubmenu(menu)
+        #expect(menu.items == [item])
+    }
+
     @Test func windowActionsRecheckVisibilityAndPreserveOrderAfterDismissal() throws {
         let delegate = AppDelegate()
         let image = NSImage(size: NSSize(width: 100, height: 100))
