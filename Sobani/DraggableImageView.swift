@@ -17,6 +17,12 @@ extension NSEvent {
 
 // MARK: - Draggable Image View
 
+private struct DragTarget {
+    // mouseUp 前にウィンドウが閉じても、ビューや画像を保持し続けない。
+    weak var imageView: DraggableImageView?
+    let origin: NSPoint
+}
+
 @MainActor
 final class DraggableImageView: NSImageView {
     private let logger = Logger(category: "DraggableImageView")
@@ -25,11 +31,11 @@ final class DraggableImageView: NSImageView {
     private var initialMouseInWindow: NSPoint = .zero
     private var dragStartScreenLocation: NSPoint = .zero
     private var isDraggingAll = false
-    private var isSnapEnabled = false
     private var cachedOtherWindowFrames: [CGRect]?
     /// ドラッグ対象（一括ドラッグでは表示中の全ウィンドウ）と開始時の原点。
     /// mouseUp で実際に動いたウィンドウだけ位置変更を通知する。
-    private var dragStartOrigins: [(imageView: DraggableImageView, origin: NSPoint)] = []
+    private var dragStartOrigins: [DragTarget] = []
+
     var isFlippedHorizontally: Bool = false {
         didSet { needsLayout = true }
     }
@@ -84,11 +90,12 @@ final class DraggableImageView: NSImageView {
     weak var imageWindowDelegate: ImageWindowDelegate?
 
     /// 一括ドラッグ・一括リサイズ・スナップの対象にする、表示中のウィンドウ
-    private var visibleImageWindows: [ImageWindow] {
-        (imageWindowDelegate?.allImageWindows ?? []).filter { !$0.isHidden }
+    private var visibleImageWindows: some Sequence<ImageWindow> {
+        (imageWindowDelegate?.allImageWindows ?? []).lazy.filter { !$0.isHidden }
     }
 
     override func mouseDown(with event: NSEvent) {
+        cachedOtherWindowFrames = nil
         let moveAll = event.modifierFlags.contains(.option)
         if moveAll {
             imageWindowDelegate?.applyZOrderToWindows()
@@ -102,18 +109,19 @@ final class DraggableImageView: NSImageView {
             return
         }
         isDraggingAll = moveAll
-        isSnapEnabled = SnapSettings.isEnabled
 
         if isDraggingAll {
             guard let currentWindow = window else { return }
             dragStartScreenLocation = currentWindow.convertPoint(toScreen: event.locationInWindow)
-            dragStartOrigins = visibleImageWindows.map { ($0.imageView, $0.window.frame.origin) }
+            dragStartOrigins = visibleImageWindows.map { DragTarget(imageView: $0.imageView, origin: $0.window.frame.origin) }
         } else if let currentWindow = window {
             initialMouseInWindow = event.locationInWindow
-            cachedOtherWindowFrames = visibleImageWindows
-                .filter { $0.window !== currentWindow }
-                .map { $0.window.frame }
-            dragStartOrigins = [(self, currentWindow.frame.origin)]
+            if SnapSettings.isEnabled {
+                cachedOtherWindowFrames = visibleImageWindows.compactMap {
+                    $0.window === currentWindow ? nil : $0.window.frame
+                }
+            }
+            dragStartOrigins = [DragTarget(imageView: self, origin: currentWindow.frame.origin)]
         }
     }
 
@@ -125,7 +133,7 @@ final class DraggableImageView: NSImageView {
             let totalDeltaX = screenPoint.x - dragStartScreenLocation.x
             let totalDeltaY = screenPoint.y - dragStartScreenLocation.y
             for target in dragStartOrigins {
-                guard let targetWindow = target.imageView.window else { continue }
+                guard let targetWindow = target.imageView?.window else { continue }
                 targetWindow.setFrameOrigin(NSPoint(
                     x: target.origin.x + totalDeltaX,
                     y: target.origin.y + totalDeltaY
@@ -139,9 +147,8 @@ final class DraggableImageView: NSImageView {
             origin.x += deltaX
             origin.y += deltaY
 
-            if isSnapEnabled {
+            if let otherFrames = cachedOtherWindowFrames {
                 let proposedFrame = NSRect(origin: origin, size: currentWindow.frame.size)
-                let otherFrames = cachedOtherWindowFrames ?? []
                 let screenFrame = currentWindow.screen?.visibleFrame
                     ?? NSScreen.main?.visibleFrame
                     ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
@@ -167,12 +174,12 @@ final class DraggableImageView: NSImageView {
         cachedOtherWindowFrames = nil
         // クリックだけで動いていないウィンドウには位置変更を通知しない
         let movedViews = dragStartOrigins.filter { target in
-            guard let currentOrigin = target.imageView.window?.frame.origin else { return false }
+            guard let currentOrigin = target.imageView?.window?.frame.origin else { return false }
             return Self.hasMoved(from: target.origin, to: currentOrigin)
         }
         dragStartOrigins = []
         for target in movedViews {
-            target.imageView.onPositionChanged?()
+            target.imageView?.onPositionChanged?()
         }
     }
 
