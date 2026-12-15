@@ -1,47 +1,41 @@
 import Cocoa
 
 enum CropImageSource {
-    /// NSImage から CGImage を安全に取得する（EXIF 回転・非正方 DPI も表示向きへ正規化）
-    /// cgImage(forProposedRect:) が nil、または向き・縦横比が NSImage.size と一致しない場合は
-    /// NSBitmapImageRep に描画して正規化する
+    /// 埋め込み画像が取得できない場合や表示と縦横比が異なる場合は、クロップと同じ色空間・画素形式で再描画する。
     static func extractCGImage(from nsImage: NSImage) -> CGImage? {
+        extractCGImage(from: nsImage) { width, height, space in
+            CropImageProcessor.makeBitmapContext(width: width, height: height, preferredColorSpace: space)
+        }
+    }
+
+    static func extractCGImage(
+        from nsImage: NSImage, makeContext: (Int, Int, CGColorSpace?) -> CGContext?
+    ) -> CGImage? {
         let imageSize = nsImage.size
-        // 高速パス: 埋め込みCGImageがNSImageの表示向き・縦横比と一致し、EXIF回転がない場合のみ直接取得
-        if let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-           !needsOrientationNormalization(nsImage: nsImage, cgImage: cgImage) {
+        let source = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        if let cgImage = source, !needsOrientationNormalization(displaySize: imageSize, cgImage: cgImage) {
             return cgImage
         }
 
-        // 低速パス: NSBitmapImageRep に描画して向きと DPI を正規化（Retina対応）
         let representation = nsImage.bestRepresentation(for: .infinite, context: nil, hints: nil)
         let pixelDimension = representation.map { max($0.pixelsWide, $0.pixelsHigh) } ?? 0
-        guard let pixelSize = normalizedPixelSize(displaySize: imageSize, pixelDimension: pixelDimension) else { return nil }
+        guard let pixelSize = normalizedPixelSize(displaySize: imageSize, pixelDimension: pixelDimension),
+              let context = makeContext(pixelSize.width, pixelSize.height, source?.colorSpace) else { return nil }
 
-        guard let bitmapRep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: pixelSize.width, pixelsHigh: pixelSize.height,
-            bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0) else {
-            return nil
-        }
-
-        guard let context = NSGraphicsContext(bitmapImageRep: bitmapRep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         nsImage.draw(
             in: NSRect(x: 0, y: 0, width: pixelSize.width, height: pixelSize.height),
             from: .zero, operation: .copy, fraction: 1.0)
         NSGraphicsContext.restoreGraphicsState()
 
-        return bitmapRep.cgImage
+        return context.makeImage()
     }
 
     private static func needsOrientationNormalization(
-        nsImage: NSImage, cgImage: CGImage
+        displaySize: CGSize, cgImage: CGImage
     ) -> Bool {
-        guard let imageRatio = GeometryUtils.aspectRatio(of: nsImage.size),
+        guard let imageRatio = GeometryUtils.aspectRatio(of: displaySize),
               cgImage.width > 0, cgImage.height > 0 else { return false }
         let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
         return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01

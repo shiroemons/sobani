@@ -212,6 +212,24 @@ import Testing
         #expect(loads == 2)
     }
 
+    @Test func normalizationOnlyAllocatesForMismatchedAspectAndFailsWithoutBuffer() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 100)
+        var requests: [CGSize] = []
+        func extract() -> CGImage? {
+            CropImageSource.extractCGImage(from: image) { width, height, _ in
+                requests.append(CGSize(width: width, height: height))
+                return nil
+            }
+        }
+        #expect(extract() != nil)
+        #expect(requests.isEmpty)
+        image.size = CGSize(width: 100, height: 50)
+        #expect(extract() == nil)
+        #expect(requests == [CGSize(width: 100, height: 50)])
+        let normalized = try #require(CropImageSource.extractCGImage(from: image))
+        #expect(normalized.width == 100 && normalized.height == 50)
+    }
+
     @Test func previewUsesDisplayAspectAndRejectsOversizedFullResolutionCrop() throws {
         let original = makeTestImage(width: 100, height: 100)
         original.size = NSSize(width: 100, height: 50)
