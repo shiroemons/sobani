@@ -408,13 +408,13 @@ extension AppDelegate {
     }
 
     @objc func perWindowGhostAlphaSliderChanged(_ sender: NSSlider) {
-        guard let window = imageWindow(forWindowId: sender.tag), window.isGhostMode, window.customGhostAlpha != nil else { return }
+        guard let window = imageWindow(forWindowId: sender.tag), window.canAdjustCustomGhostAlpha else { return }
         window.setCustomGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
         guard let imageWindow = imageWindow(forWindowId: sender.tag), imageWindow.isGhostMode else { return }
-        imageWindow.setCustomGhostAlpha(sender.state == .on ? imageWindow.effectiveGhostAlpha : nil)
+        imageWindow.setCustomGhostAlphaEnabled(sender.state == .on)
 
         guard let container = sender.superview else { return }
         SliderMenuItemFactory.update(container, value: imageWindow.effectiveGhostAlpha)

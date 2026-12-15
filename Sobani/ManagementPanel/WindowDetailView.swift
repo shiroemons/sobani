@@ -138,23 +138,14 @@ struct WindowDetailView: View {
                 Label(L("management.ghost_mode_section"), systemImage: "ghost")
                     .font(.headline)
 
-                Toggle(L("management.ghost_custom_opacity"), isOn: Binding(
-                    get: { window.customGhostAlpha != nil },
-                    set: { enabled in
-                        viewModel.setCustomGhostAlpha(
-                            windowId: window.windowId, alpha: enabled ? window.effectiveGhostAlpha : nil
-                        )
-                    }
-                ))
+                Toggle(
+                    L("management.ghost_custom_opacity"),
+                    isOn: customGhostEnabled(id: window.windowId, enabled: window.customGhostAlpha != nil)
+                )
 
                 if window.customGhostAlpha != nil {
                     OpacitySliderRow(
-                        value: Binding(
-                            get: { window.effectiveGhostAlpha },
-                            set: { newValue in
-                                viewModel.setCustomGhostAlpha(windowId: window.windowId, alpha: newValue)
-                            }
-                        ),
+                        value: customGhostAlpha(id: window.windowId, alpha: window.effectiveGhostAlpha),
                         range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                         accessibilityTitle: L("management.ghost_alpha"),
                         leadingSystemImage: "eye.slash"
@@ -169,6 +160,18 @@ struct WindowDetailView: View {
 
             Divider()
         }
+    }
+
+    func customGhostEnabled(id: Int, enabled: Bool) -> Binding<Bool> {
+        Binding(get: { enabled }, set: { value in
+            viewModel.setCustomGhostAlphaEnabled(windowId: id, enabled: value)
+        })
+    }
+
+    func customGhostAlpha(id: Int, alpha: CGFloat) -> Binding<CGFloat> {
+        Binding(get: { alpha }, set: { value in
+            viewModel.adjustCustomGhostAlpha(windowId: id, alpha: value)
+        })
     }
 
     // MARK: - Actions Section

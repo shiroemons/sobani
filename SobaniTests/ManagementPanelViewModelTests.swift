@@ -213,6 +213,24 @@ import Testing
         #expect(windows[1].imageView.isFlippedHorizontally)
         #expect(model.windowStates.map(\.opacityLevel) == [1, 0.5, 1])
 
+        let detail = WindowDetailView(viewModel: model)
+        model.toggleGhostMode(windowId: 2)
+        checkLayout(detail)
+        let toggle = detail.customGhostEnabled(id: 2, enabled: false)
+        #expect(!toggle.wrappedValue)
+        toggle.wrappedValue = true
+        checkLayout(detail)
+        let slider = detail.customGhostAlpha(id: 2, alpha: windows[1].effectiveGhostAlpha)
+        #expect(slider.wrappedValue == GhostModeSettings.globalAlpha)
+        slider.wrappedValue = 0.3
+        #expect(model.windows[1].customGhostAlpha == 0.3)
+        toggle.wrappedValue = false
+        slider.wrappedValue = 0.8
+        #expect(windows[1].customGhostAlpha == nil)
+        model.toggleGhostMode(windowId: 2)
+        toggle.wrappedValue = true
+        #expect(windows[1].customGhostAlpha == nil)
+
         model.selectedWindowIds = [1, 3]
         model.changeBulkOpacity(opacity: 0.7)
         checkLayout(WindowManagementView(viewModel: model))
@@ -557,13 +575,18 @@ import Testing
         model.changeBulkOpacity(opacity: 0.6)
         #expect(model.windows.map(\.opacityLevel) == [0.6, 0.6])
         model.toggleGhostMode(windowId: 1)
-        model.setCustomGhostAlpha(windowId: 1, alpha: 0.3)
+        model.selectedWindowIds = [1]
+        model.setCustomGhostAlphaEnabled(windowId: 1, enabled: true)
+        model.adjustCustomGhostAlpha(windowId: 1, alpha: 0.3)
+        model.selectedWindowIds = [2]
+        model.adjustCustomGhostAlpha(windowId: 1, alpha: 0.5)
+        model.selectedWindowIds = [1]
         #expect(model.windows.map(\.isGhostMode) == [true, false])
         #expect(model.windows.first?.effectiveGhostAlpha == 0.3)
         let saved = try #require(model.captureCurrentWindowStates())
         #expect(saved.map(\.windowId) == [2, 1])
         #expect(saved.last?.customGhostAlpha == 0.3)
-        model.setCustomGhostAlpha(windowId: 1, alpha: nil)
+        model.setCustomGhostAlphaEnabled(windowId: 1, enabled: false)
         #expect(model.windows.first?.customGhostAlpha == nil)
         #expect(model.windows.first?.effectiveGhostAlpha == GhostModeSettings.globalAlpha)
         model.ghostAllWindows()

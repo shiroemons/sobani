@@ -386,6 +386,13 @@ extension ImageWindow {
         notifyStateDidChange(.ghost)
     }
 
+    var canAdjustCustomGhostAlpha: Bool { isGhostMode && customGhostAlpha != nil }
+
+    func setCustomGhostAlphaEnabled(_ enabled: Bool) {
+        guard isGhostMode, enabled != (customGhostAlpha != nil) else { return }
+        setCustomGhostAlpha(enabled ? effectiveGhostAlpha : nil)
+    }
+
     func setCustomGhostAlpha(_ alpha: CGFloat?) {
         guard alpha?.isFinite != false else { return }
         let clamped = alpha.flatMap(WindowState.sanitizedGhostAlpha)

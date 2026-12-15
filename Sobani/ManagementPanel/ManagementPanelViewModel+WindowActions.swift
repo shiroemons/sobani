@@ -34,8 +34,23 @@ extension ManagementPanelViewModel {
 
     // MARK: - Ghost Mode Custom Opacity
 
-    func setCustomGhostAlpha(windowId: Int, alpha: CGFloat?) {
-        updateWindow(windowId) { $0.setCustomGhostAlpha(alpha) }
+    func setCustomGhostAlphaEnabled(windowId: Int, enabled: Bool) {
+        editGhostAlpha(windowId: windowId) { $0.setCustomGhostAlphaEnabled(enabled) }
+    }
+
+    func adjustCustomGhostAlpha(windowId: Int, alpha: CGFloat) {
+        editGhostAlpha(windowId: windowId) { window in
+            guard window.canAdjustCustomGhostAlpha else { return }
+            window.setCustomGhostAlpha(alpha)
+        }
+    }
+
+    private func editGhostAlpha(windowId: Int, change: (ImageWindow) -> Void) {
+        guard isPanelVisible, selectedWindowIds.count == 1, selectedWindowIds.contains(windowId),
+              let window = findImageWindow(by: windowId), window.isGhostMode else { return }
+        let previous = window.customGhostAlpha
+        change(window)
+        if previous != window.customGhostAlpha { triggerRefresh() }
     }
 
     // MARK: - Image Addition
