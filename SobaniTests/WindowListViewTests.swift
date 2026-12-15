@@ -221,4 +221,77 @@ extension WindowSessionTests {
         try await host.waitForLayout { !presented }
         #expect(session.zOrderedWindows.map(\.displayName) == [name])
     }
+
+    @Test func newImageButtonClosesThePickerBeforeOpeningFileSelection() async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "registered.png"))
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        var presented = true
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: Binding(get: { presented }, set: { presented = $0 }))
+        let host = ManagementPanelTestHost(picker, size: CGSize(
+            width: AppConstants.managementImagePickerPopoverWidth,
+            height: AppConstants.managementImagePickerPopoverHeight
+        ))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var requested = false
+        model.presentFileDialog = { _, _ in
+            #expect(!presented)
+            requested = true
+            return []
+        }
+        let scroll = try #require(host.view.descendants(of: NSScrollView.self).first)
+        let frame = scroll.convert(scroll.bounds, to: host.view)
+        // 登録画像一覧の上にある新規画像ボタンのテキストを押す。
+        let point = CGPoint(x: frame.minX + 64, y: host.view.isFlipped ? frame.minY - 42 : frame.maxY + 42)
+        try host.click(at: point)
+        try await host.waitForLayout { requested }
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(model.registeredImageNames == [name])
+    }
+
+    @Test func windowRowMenuCentersAndDuplicatesTheChosenWindow() async throws {
+        try #require(session.stateManager.saveStates([state(id: 1)]))
+        session.restoreWindowSession(images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let screen = try #require(window.window.screen ?? NSScreen.main)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first)
+        let row = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        host.view.layoutSubtreeIfNeeded()
+        let location = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let event = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.panel.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        var targets = row.descendants(of: NSView.self)
+        var ancestor: NSView? = row
+        while let view = ancestor {
+            targets.append(view)
+            ancestor = view.superview
+        }
+        let centerTitle = L("management.context.center")
+        let menu = try #require(targets.lazy.compactMap { $0.menu(for: event) }.first { $0.item(withTitle: centerTitle) != nil })
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: centerTitle))
+        try await host.waitForLayout { abs(window.imageFrameInScreen.midX - screen.visibleFrame.midX) < 1 }
+        #expect(abs(window.imageFrameInScreen.midY - screen.visibleFrame.midY) < 1)
+
+        let duplicateIndex = menu.indexOfItem(withTitle: L("management.context.duplicate"))
+        try #require(duplicateIndex >= 0)
+        menu.performActionForItem(at: duplicateIndex)
+        try await host.waitForLayout { session.zOrderedWindows.count == 2 }
+        let duplicate = try #require(session.zOrderedWindows.first { $0 !== window })
+        #expect(duplicate.imageView.sourceImage === window.imageView.sourceImage)
+        #expect(duplicate.imageFrameInScreen.origin == CGPoint(x: window.imageFrameInScreen.minX + 20, y: window.imageFrameInScreen.minY - 20))
+    }
 }
