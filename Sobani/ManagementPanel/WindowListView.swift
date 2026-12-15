@@ -131,12 +131,12 @@ struct WindowListView: View {
 
 // MARK: - Registered Image Picker
 
-struct ImagePickerHover {
+struct RegisteredImagePreviewState {
     private(set) var name: String?
     private(set) var preview: NSImage?
 
-    mutating func update(_ image: String, isHovered: Bool, load: (String) -> NSImage?) {
-        if isHovered {
+    mutating func update(_ image: String, isVisible: Bool, load: (String) -> NSImage?) {
+        if isVisible {
             guard name != image else { return }
             name = image
             preview = load(image)
@@ -159,7 +159,7 @@ struct ImagePickerHover {
 struct RegisteredImagePicker: View {
     let viewModel: ManagementPanelViewModel
     @Binding var isPresented: Bool
-    @State private var hover = ImagePickerHover()
+    @State private var hover = RegisteredImagePreviewState()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -225,8 +225,8 @@ struct RegisteredImagePicker: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hover.update(name, isHovered: $0, load: viewModel.registeredImagePreview) }
-                    .onDisappear { hover.update(name, isHovered: false, load: viewModel.registeredImagePreview) }
+                    .onHover { hover.update(name, isVisible: $0, load: viewModel.registeredImagePreview) }
+                    .onDisappear { hover.update(name, isVisible: false, load: viewModel.registeredImagePreview) }
                 }
             }
             .padding(4)

@@ -6,18 +6,18 @@ import SwiftUI
 import Testing
 @testable import Sobani
 
-@Suite @MainActor struct ImagePickerHoverTests {
+@Suite @MainActor struct RegisteredImagePreviewTests {
     @Test func previewReloadsOnlyForNewSelectionOrChangedImage() {
-        var hover = ImagePickerHover()
+        var hover = RegisteredImagePreviewState()
         var requests: [String] = []
         func load(_ name: String) -> NSImage? {
             requests.append(name)
             return NSImage(size: CGSize(width: 1, height: 1))
         }
-        hover.update("A", isHovered: true, load: load)
-        hover.update("B", isHovered: true, load: load)
-        hover.update("A", isHovered: false, load: load)
-        hover.update("B", isHovered: true, load: load)
+        hover.update("A", isVisible: true, load: load)
+        hover.update("B", isVisible: true, load: load)
+        hover.update("A", isVisible: false, load: load)
+        hover.update("B", isVisible: true, load: load)
         hover.refresh(changedNames: ["A"], load: load)
         #expect(hover.name == "B")
         #expect(requests == ["A", "B"])
@@ -28,10 +28,12 @@ import Testing
         hover.clear()
         #expect(hover.name == nil)
         #expect(hover.preview == nil)
-        hover.update("A", isHovered: true, load: load)
-        hover.update("A", isHovered: false, load: load)
+        hover.update("A", isVisible: true, load: load)
+        hover.update("A", isVisible: false, load: load)
         #expect(hover.name == nil)
         #expect(hover.preview == nil)
+        hover.refresh(changedNames: ["A"], load: load)
+        #expect(requests == ["A", "B", "B", "A"])
     }
 }
 

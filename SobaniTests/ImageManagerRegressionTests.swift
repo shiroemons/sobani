@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import ImageIO
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
@@ -365,5 +366,37 @@ import UniformTypeIdentifiers
 
         imageManager.removeRegisteredImage(named: "cached.png")
         #expect(imageManager.loadRegisteredImageCached(named: "sub/cached.png") == nil)
+    }
+}
+
+extension ImageManagerRegressionTests {
+    @Test func visiblePreviewReflectsReplacementEvenWhenTheFileListIsUnchanged() throws {
+        let landscape = try createPNGData(width: 600, height: 300)
+        let portrait = try createPNGData(width: 300, height: 600)
+        let name = try #require(imageManager.registerPNGData(landscape, name: "same.png"))
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)
+        model.setPanelVisible(true)
+        var displayedSize: CGSize?
+        let preview = RegisteredImagePreview(viewModel: model, name: name, maxPixelSize: 96) { image in
+            displayedSize = image?.size
+            return RoundedThumbnail(image: image)
+        }
+        let host = NSHostingController(rootView: preview)
+        let panel = NSPanel(contentViewController: host)
+        defer {
+            panel.orderOut(nil)
+            model.setPanelVisible(false)
+        }
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(displayedSize == CGSize(width: 96, height: 48))
+        imageManager.batchingChanges {
+            #expect(imageManager.removeRegisteredImage(named: name))
+            #expect(imageManager.registerPNGData(portrait, name: name) == name)
+        }
+        host.view.layoutSubtreeIfNeeded()
+        #expect(model.registeredImageNames == [name])
+        #expect(displayedSize == CGSize(width: 48, height: 96))
     }
 }

@@ -66,26 +66,14 @@ struct RegisteredImagesView: View {
     private var imageList: some View {
         List(selection: $viewModel.selectedRegisteredImageName) {
             ForEach(viewModel.registeredImageNames, id: \.self) { name in
-                ImageListRow(
-                    name: name,
-                    thumbnail: viewModel.registeredImagePreview(name: name, maxPixelSize: CroppedImageHelper.compactPixelSize),
-                    windowCount: viewModel.windowCountUsingImage(named: name)
-                )
+                RegisteredImagePreview(viewModel: viewModel, name: name, maxPixelSize: CroppedImageHelper.compactPixelSize) {
+                    ImageListRow(name: name, thumbnail: $0, windowCount: viewModel.windowCountUsingImage(named: name))
+                }
                 .tag(name)
                 .contextMenu {
-                    Button {
-                        viewModel.addFromRegisteredImage(name: name)
-                    } label: {
-                        Label(L("registered_images.add_as_window"), systemImage: "plus.rectangle")
-                    }
-
+                    addWindowButton(name: name)
                     Divider()
-
-                    Button(role: .destructive) {
-                        requestDelete(name: name)
-                    } label: {
-                        Label(L("registered_images.delete"), systemImage: "trash")
-                    }
+                    deleteButton(name: name)
                 }
             }
         }
@@ -107,7 +95,9 @@ struct RegisteredImagesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Preview
-                ImagePreviewBox(image: viewModel.registeredImagePreview(name: name))
+                RegisteredImagePreview(viewModel: viewModel, name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight) {
+                    ImagePreviewBox(image: $0)
+                }
 
                 Divider()
 
@@ -156,23 +146,14 @@ struct RegisteredImagesView: View {
                 Text("\(windowCount)")
                     .font(.body.monospaced())
 
-                if windowCount > 0 {
-                    Text(L("registered_images.in_use"))
-                        .font(.caption)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor)
-                        .clipShape(Capsule())
-                } else {
-                    Text(L("registered_images.not_in_use"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.2))
-                        .clipShape(Capsule())
-                }
+                let inUse = windowCount > 0
+                Text(L(inUse ? "registered_images.in_use" : "registered_images.not_in_use"))
+                    .font(.caption)
+                    .foregroundStyle(inUse ? Color.white : Color.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(inUse ? Color.accentColor : Color.secondary.opacity(0.2))
+                    .clipShape(Capsule())
             }
         }
     }
@@ -182,26 +163,29 @@ struct RegisteredImagesView: View {
     @ViewBuilder
     private func actionsSection(name: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                viewModel.addFromRegisteredImage(name: name)
-            } label: {
-                Label(L("registered_images.add_as_window"), systemImage: "plus.rectangle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
+            addWindowButton(name: name)
+            deleteButton(name: name).tint(.red)
+        }
+        .buttonStyle(.bordered)
+    }
 
-            Button(role: .destructive) {
-                requestDelete(name: name)
-            } label: {
-                Label(L("registered_images.delete"), systemImage: "trash")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .tint(.red)
+    private func addWindowButton(name: String) -> some View {
+        Button {
+            viewModel.addFromRegisteredImage(name: name)
+        } label: {
+            Label(L("registered_images.add_as_window"), systemImage: "plus.rectangle")
+                .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: - Actions
+    private func deleteButton(name: String) -> some View {
+        Button(role: .destructive) {
+            requestDelete(name: name)
+        } label: {
+            Label(L("registered_images.delete"), systemImage: "trash")
+                .frame(maxWidth: .infinity)
+        }
+    }
 
     private func requestDelete(name: String) {
         guard let deletion = viewModel.imageDeletion(named: name) else {
@@ -227,6 +211,34 @@ struct RegisteredImagesView: View {
     @ViewBuilder
     private var noSelectionEmptyState: some View {
         EmptySelectionView(message: L("registered_images.select_image"), icon: "photo.stack")
+    }
+}
+
+// MARK: - Registered Image Preview
+
+struct RegisteredImagePreview<Content: View>: View {
+    let viewModel: ManagementPanelViewModel
+    let name: String
+    let maxPixelSize: CGFloat
+    let content: (NSImage?) -> Content
+    @State private var source = RegisteredImagePreviewState()
+
+    var body: some View {
+        content(source.name == name ? source.preview : nil)
+            .onAppear { source.update(name, isVisible: true, load: load) }
+            .onDisappear { source.clear() }
+            .onChange(of: name) {
+                guard source.name != nil else { return }
+                source.update(name, isVisible: true, load: load)
+            }
+            // 一括変更で同名の画像が差し替わると、一覧のファイル名だけでは変更を検出できない。
+            .onReceive(viewModel.imageManager.changedImageNames) { names in
+                source.refresh(changedNames: names, load: load)
+            }
+    }
+
+    private func load(_ name: String) -> NSImage? {
+        viewModel.registeredImagePreview(name: name, maxPixelSize: maxPixelSize)
     }
 }
 
