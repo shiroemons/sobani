@@ -288,10 +288,19 @@ struct LayoutPresetsView: View {
 // MARK: - Detail Screen
 
 extension LayoutPresetsView {
+    func windowSelection(in preset: LayoutPreset) -> Binding<Int?> {
+        Binding(get: { browser.selectedIndex }, set: { index in
+            // 再読み込み前の行番号で別の窓を選択しない。
+            guard browser.selected == preset else { return }
+            browser.selectWindow(index)
+        })
+    }
+
     @ViewBuilder
     private func presetDetailScreen(preset: LayoutPreset) -> some View {
         let states = browser.states
         let previews = browser.previews
+        let selection = windowSelection(in: preset)
         VStack(spacing: 0) {
             // Navigation bar
             HStack {
@@ -321,14 +330,14 @@ extension LayoutPresetsView {
                 imageAt: { previews[$0].image },
                 // 古いプリセットは windowId がすべて 0 のため、ID ではなく位置で選択する
                 selectedIndices: browser.selectedIndex.map { [$0] } ?? [],
-                onWindowTapped: { browser.selectWindow($0) }
+                onWindowTapped: { selection.wrappedValue = $0 }
             )
 
             Divider()
 
             // Window list | Window detail (read-only)
             HSplitView {
-                presetWindowList(states: states, previews: previews)
+                presetWindowList(states: states, previews: previews, selection: selection)
                     .splitPanelFrame()
                 PresetDetailView(
                     previews: previews,
@@ -341,8 +350,10 @@ extension LayoutPresetsView {
     }
 
     @ViewBuilder
-    private func presetWindowList(states: [WindowState], previews: [CroppedImageHelper.Preview]) -> some View {
-        List(selection: Binding(get: { browser.selectedIndex }, set: { browser.selectWindow($0) })) {
+    private func presetWindowList(
+        states: [WindowState], previews: [CroppedImageHelper.Preview], selection: Binding<Int?>
+    ) -> some View {
+        List(selection: selection) {
             ForEach(states.indices, id: \.self) { index in
                 let state = states[index]
                 HStack(spacing: 8) {

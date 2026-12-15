@@ -223,6 +223,36 @@ extension LayoutPresetManagerTests {
         #expect(browser.states.first == front)
         #expect(browser.selectedIndex == 0)
     }
+
+    @Test func selectedWindowFollowsPresetReorderingOnlyWhileIdentifiable() {
+        let delegate = AppDelegate()
+        let model = ManagementPanelViewModel(
+            appDelegate: delegate, presetManager: presetManager, imageManager: ImageManager(baseDirectory: tempDirectory)
+        )
+        let browser = model.presetBrowser
+        let front = makeState(windowId: 8)
+        let back = makeState(windowId: 3)
+        let preset = LayoutPreset(name: "Work", createdAt: Date(), states: [back, front])
+        func reload(_ windows: [WindowState]) {
+            browser.reload([LayoutPreset(id: preset.id, name: preset.name, createdAt: preset.createdAt, states: windows)])
+        }
+        browser.reload([preset])
+        browser.select(preset)
+        let selection = LayoutPresetsView(viewModel: model).windowSelection(in: preset)
+        selection.wrappedValue = 0
+        #expect(selection.wrappedValue == 0)
+        reload([front, back])
+        selection.wrappedValue = 0
+        #expect(browser.selectedIndex == 1)
+        reload([front, back, front])
+        #expect(browser.selectedIndex == nil)
+        browser.selectWindow(0)
+        reload([back, front])
+        #expect(browser.selectedIndex == nil)
+        browser.selectWindow(0)
+        reload([back])
+        #expect(browser.selectedIndex == nil)
+    }
 }
 
 /// 管理パネルのプリセット名入力の検証を検証するテスト

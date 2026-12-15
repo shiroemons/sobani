@@ -49,8 +49,16 @@ final class LayoutPresetBrowser {
 
     func select(_ preset: LayoutPreset?) {
         let sameWindows = selected?.id == preset?.id && selected?.states == preset?.states
+        if !sameWindows {
+            selectedIndex = preset.flatMap { updated in
+                guard let selected, selected.id == updated.id, let selectedIndex else { return nil }
+                let id = selected.state(atFrontIndex: selectedIndex).windowId
+                // 旧形式の窓や重複 ID は、並び替え後に同じ窓だと特定できない。
+                guard id > 0, selected.uniqueFrontIndex(of: id) != nil else { return nil }
+                return updated.uniqueFrontIndex(of: id)
+            }
+        }
         selected = preset
-        if !sameWindows { selectedIndex = nil }
         guard let preset else {
             releasePreviews()
             return
@@ -96,5 +104,16 @@ final class LayoutPresetBrowser {
         for index in changed {
             states[index] = resolvedState(in: selected, at: index)
         }
+    }
+}
+
+private extension LayoutPreset {
+    func uniqueFrontIndex(of windowId: Int) -> Int? {
+        var match: Int?
+        for (index, state) in frontToBackStates.enumerated() where state.windowId == windowId {
+            guard match == nil else { return nil }
+            match = index
+        }
+        return match
     }
 }
