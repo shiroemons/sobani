@@ -258,9 +258,6 @@ enum AppConstants {
     static let imageWindowListDidChange = Notification.Name(
         "\(loggerSubsystem).imageWindowListDidChange"
     )
-    static let hotkeySettingsDidChange = Notification.Name(
-        "\(loggerSubsystem).hotkeySettingsDidChange"
-    )
     static let registeredImagesDidChange = Notification.Name(
         "\(loggerSubsystem).registeredImagesDidChange"
     )

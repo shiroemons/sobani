@@ -12,15 +12,15 @@ import Testing
     @MainActor
     @Test("キーの確定・キャンセル後に届いた入力で設定を上書きしない", arguments: [true, false])
     func recordingEndsOnce(cancel: Bool) throws {
-        var recording = true
-        var captures: [HotkeyInputValidator.Result] = []
-        let button = HotkeyRecorderButton(
-            shortcutLabel: "", actionLabel: "表示",
-            isRecording: Binding(get: { recording }, set: { recording = $0 }),
-            onCapture: { captures.append(.accept(keyCode: $0, modifiers: $1)) },
-            onStartRecording: {},
-            onCancelRecording: { captures.append(.cancel) }
-        )
+        let suite = "HotkeyInput-\(UUID().uuidString)"
+        let settings = HotkeySettings(defaults: try #require(UserDefaults(suiteName: suite)))
+        defer { settings.defaults.removePersistentDomain(forName: suite) }
+        let registrations = CarbonHotkeyManagerTests.Recorder()
+        let manager = CarbonHotkeyManager(backend: registrations.backend)
+        let editor = HotkeyEditor(settings: settings, manager: manager)
+        editor.sync()
+        editor.beginRecording(.toggleVisibility)
+        let button = HotkeyRecorderButton(editor: editor, action: .toggleVisibility, shortcutLabel: "")
         let host = NSHostingController(rootView: button)
         let window = NSWindow(contentViewController: host)
         defer { window.contentViewController = nil }
@@ -34,14 +34,18 @@ import Testing
             ))
         }
         recorder.keyDown(with: try key(keyH, .shift))
-        #expect(recording)
-        #expect(captures.isEmpty)
+        #expect(editor.recordingAction == .toggleVisibility)
+        #expect(registrations.ids.isEmpty)
         let event = try key(cancel ? UInt16(kVK_Escape) : keyH, [.command, .capsLock])
         #expect(recorder.performKeyEquivalent(with: event))
-        #expect(!recording)
+        #expect(editor.recordingAction == nil)
         recorder.keyDown(with: try key(leftArrow, .option))
         recorder.cancelOperation(nil)
-        #expect(captures == [cancel ? .cancel : .accept(keyCode: keyH, modifiers: .command)])
+        let binding = settings.binding(for: .toggleVisibility)
+        #expect(binding.keyCode == keyH)
+        #expect(binding.modifiers == (cancel ? .option : .command))
+        #expect(manager.registeredBinding(for: .toggleVisibility) == binding)
+        #expect(registrations.ids.count == AppDelegate.KeyboardAction.allCases.count)
     }
 
     /// Caps Lock・fn・テンキーなど Carbon が扱わない修飾キーだけでは受け付けないことを検証

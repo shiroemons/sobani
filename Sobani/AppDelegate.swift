@@ -92,14 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.appearance = AppThemeSettings.currentTheme.nsAppearance
         setupStatusBar()
         SparkleManager.shared.startUpdater()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(refreshHotkeyMonitors),
-            name: AppConstants.hotkeySettingsDidChange,
-            object: nil
-        )
         if HotkeySettings.shared.isEnabled {
-            setupHotkeyMonitors()
+            CarbonHotkeyManager.shared.registerAll(config: HotkeySettings.shared.buildConfig())
         }
         restoreWindowSession()
         NSApp.activate()

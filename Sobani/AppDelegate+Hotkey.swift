@@ -45,21 +45,4 @@ extension AppDelegate {
         case .toggleManagement: showManagementPanel()
         }
     }
-
-    func setupHotkeyMonitors() {
-        let config = HotkeySettings.shared.buildConfig()
-        CarbonHotkeyManager.shared.registerAll(config: config)
-    }
-
-    func unregisterHotkeyMonitors() {
-        CarbonHotkeyManager.shared.unregisterAll()
-    }
-
-    @objc func refreshHotkeyMonitors() {
-        if HotkeySettings.shared.isEnabled {
-            setupHotkeyMonitors()
-        } else {
-            unregisterHotkeyMonitors()
-        }
-    }
 }

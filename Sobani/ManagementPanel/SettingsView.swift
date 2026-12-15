@@ -1,4 +1,5 @@
 import Combine
+import Observation
 import ServiceManagement
 import SwiftUI
 
@@ -13,9 +14,7 @@ struct SettingsView: View {
     @State private var ghostAlpha = GhostModeSettings.globalAlpha
     @State private var currentTheme = AppThemeSettings.currentTheme
     @State private var currentLanguage: Language
-    @State private var areHotkeysEnabled = HotkeySettings.shared.isEnabled
-    @State private var hotkeyDisplay = HotkeyDisplay()
-    @State private var recordingAction: AppDelegate.KeyboardAction?
+    @State private var hotkeys = HotkeyEditor()
     @State private var canCheckForUpdates = false
 
     init(
@@ -48,19 +47,17 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             syncSettingsFromStorage()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: RunLoop.main)) { _ in
+        // 全件リセットなどで連続する保存通知は、最後にまとめて反映する。
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)) { _ in
+            guard viewModel.isPanelVisible else { return }
             syncPreferences()
         }
         .onReceive(DistributedNotificationCenter.default().publisher(for: KeyCodeMapper.inputSourceDidChange)
             .receive(on: RunLoop.main)) { _ in
-            updateHotkeyState(refreshLabels: true)
+            hotkeys.sync(refreshLabels: true)
         }
-        .onDisappear {
-            guard recordingAction != nil else { return }
-            recordingAction = nil
-            notifyHotkeySettingsChanged()
-        }
+        .onDisappear { hotkeys.cancelRecording() }
     }
 
     private func syncSettingsFromStorage() {
@@ -81,9 +78,7 @@ struct SettingsView: View {
         if currentTheme != savedTheme { currentTheme = savedTheme }
         let savedLanguage = languageManager.currentLanguage
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
-        let savedHotkeyEnabled = HotkeySettings.shared.isEnabled
-        if areHotkeysEnabled != savedHotkeyEnabled { areHotkeysEnabled = savedHotkeyEnabled }
-        updateHotkeyState()
+        hotkeys.sync()
     }
 
     // MARK: - General
@@ -172,32 +167,32 @@ struct SettingsView: View {
     @ViewBuilder
     private var hotkeySection: some View {
         Section(L("management.hotkey_section")) {
-            Toggle(L("management.hotkey_enabled"), isOn: hotkeyEnabledBinding())
+            Toggle(L("management.hotkey_enabled"), isOn: Binding(
+                get: { hotkeys.isEnabled }, set: { hotkeys.setEnabled($0) }
+            ))
 
-            if areHotkeysEnabled {
-                ForEach(hotkeyDisplay.rows, id: \.binding.action) { row in
+            if hotkeys.isEnabled {
+                ForEach(hotkeys.display.rows, id: \.binding.action) { row in
                     hotkeyRow(row)
                 }
 
-                if hotkeyDisplay.hasDuplicates {
+                if hotkeys.display.hasDuplicates {
                     Label(
                         L("management.hotkey_duplicate_warning"),
                         systemImage: "exclamationmark.triangle"
                     )
                     .foregroundStyle(.red)
                 }
-                ForEach(CarbonHotkeyManager.shared.failedActions, id: \.self) { action in
+                ForEach(hotkeys.manager.failedActions, id: \.self) { action in
                     Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
                 }
 
-                if hotkeyDisplay.hasNonDefaults {
+                if hotkeys.display.hasNonDefaults {
                     HStack {
                         Spacer()
                         Button {
-                            recordingAction = nil
-                            HotkeySettings.shared.resetAllToDefaults()
-                            notifyHotkeySettingsChanged()
+                            hotkeys.reset()
                         } label: {
                             Label(
                                 L("management.hotkey_reset_all"),
@@ -213,16 +208,14 @@ struct SettingsView: View {
         }
     }
 
-    private func hotkeyRow(_ row: HotkeyRow) -> some View {
+    private func hotkeyRow(_ row: HotkeyEditor.HotkeyRow) -> some View {
         let action = row.binding.action
         return HStack {
             Text(action.label)
             Spacer()
             if !row.isDefault {
                 Button {
-                    recordingAction = nil
-                    HotkeySettings.shared.resetToDefault(for: action)
-                    notifyHotkeySettingsChanged()
+                    hotkeys.reset(action)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
@@ -231,63 +224,8 @@ struct SettingsView: View {
                 .help(L("management.hotkey_reset_default"))
                 .accessibilityLabel(L("management.hotkey_reset_default"))
             }
-            HotkeyRecorderButton(
-                shortcutLabel: row.label,
-                actionLabel: action.label,
-                isRecording: recordingBinding(for: action),
-                onCapture: { code, mods in
-                    HotkeySettings.shared.setKeyCode(code, for: action)
-                    HotkeySettings.shared.setModifiers(mods, for: action)
-                    notifyHotkeySettingsChanged()
-                },
-                onStartRecording: {
-                    CarbonHotkeyManager.shared.unregisterAll()
-                },
-                onCancelRecording: {
-                    notifyHotkeySettingsChanged()
-                }
-            )
+            HotkeyRecorderButton(editor: hotkeys, action: action, shortcutLabel: row.label)
         }
-    }
-
-    private func recordingBinding(for action: AppDelegate.KeyboardAction) -> Binding<Bool> {
-        Binding(
-            get: { recordingAction == action },
-            set: { isRecording in
-                if isRecording {
-                    recordingAction = action
-                } else if recordingAction == action {
-                    recordingAction = nil
-                }
-            }
-        )
-    }
-
-    private func updateHotkeyState(refreshLabels: Bool = false) {
-        let bindings = areHotkeysEnabled ? HotkeySettings.shared.buildConfig().bindings : []
-        let updated = hotkeyDisplay.updated(bindings: bindings, refreshLabels: refreshLabels) { binding in
-            KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
-        }
-        if let updated { hotkeyDisplay = updated }
-    }
-
-    // MARK: - Hotkey Bindings
-
-    private func hotkeyEnabledBinding() -> Binding<Bool> {
-        Binding(
-            get: { areHotkeysEnabled },
-            set: { newValue in
-                recordingAction = nil
-                areHotkeysEnabled = newValue
-                HotkeySettings.shared.isEnabled = newValue
-                notifyHotkeySettingsChanged()
-            }
-        )
-    }
-
-    private func notifyHotkeySettingsChanged() {
-        updateHotkeyState()
-        NotificationCenter.default.post(name: AppConstants.hotkeySettingsDidChange, object: nil)
     }
 
     // MARK: - Update
@@ -313,7 +251,85 @@ struct SettingsView: View {
     }
 }
 
-extension SettingsView {
+// MARK: - HotkeyEditor
+
+@MainActor @Observable
+final class HotkeyEditor {
+    private let settings: HotkeySettings
+    let manager: CarbonHotkeyManager
+    private(set) var isEnabled = false
+    private(set) var recordingAction: AppDelegate.KeyboardAction?
+    private(set) var display = HotkeyDisplay()
+    @ObservationIgnored private var hasLoaded = false
+
+    init(settings: HotkeySettings = .shared, manager: CarbonHotkeyManager = .shared) {
+        self.settings = settings
+        self.manager = manager
+    }
+
+    func beginRecording(_ action: AppDelegate.KeyboardAction) {
+        guard isEnabled else { return }
+        // 行を移るたびに解除と再登録を繰り返さない。
+        if recordingAction == nil { manager.unregisterAll() }
+        recordingAction = action
+    }
+
+    func cancelRecording(_ action: AppDelegate.KeyboardAction? = nil) {
+        guard let recordingAction, action == nil || action == recordingAction else { return }
+        finishEditing()
+    }
+
+    func capture(_ code: UInt16, modifiers: NSEvent.ModifierFlags, for action: AppDelegate.KeyboardAction) {
+        guard recordingAction == action else { return }
+        if settings.isEnabled {
+            settings.setKeyCode(code, for: action)
+            settings.setModifiers(modifiers, for: action)
+        }
+        finishEditing()
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        guard enabled != isEnabled else { return }
+        settings.isEnabled = enabled
+        finishEditing()
+    }
+
+    func reset(_ action: AppDelegate.KeyboardAction? = nil) {
+        if let action {
+            settings.resetToDefault(for: action)
+        } else {
+            settings.resetAllToDefaults()
+        }
+        finishEditing()
+    }
+
+    private func finishEditing() {
+        recordingAction = nil
+        reload(refreshLabels: false, register: true)
+    }
+
+    func sync(refreshLabels: Bool = false) {
+        reload(refreshLabels: refreshLabels, register: false)
+    }
+
+    private func reload(refreshLabels: Bool, register: Bool) {
+        let enabled = settings.isEnabled
+        if enabled != isEnabled { isEnabled = enabled }
+        if !enabled, recordingAction != nil { recordingAction = nil }
+        let config = enabled ? settings.buildConfig() : AppDelegate.HotkeyConfig(bindings: [])
+        let updated = display.updated(bindings: config.bindings, refreshLabels: refreshLabels) { binding in
+            KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
+        }
+        // 初回表示とキーボード配列の変更だけでは、登録済みのキーを取り直さない。
+        let changedExternally = hasLoaded && !register && recordingAction == nil && updated != nil
+            && (!refreshLabels || !display.matches(config.bindings))
+        if let updated { display = updated }
+        hasLoaded = true
+        if register || changedExternally { manager.registerAll(config: config) }
+    }
+}
+
+extension HotkeyEditor {
     struct HotkeyRow {
         let binding: AppDelegate.HotkeyBinding
         let label: String
@@ -325,12 +341,16 @@ extension SettingsView {
         private(set) var hasDuplicates = false
         private(set) var hasNonDefaults = false
 
+        func matches(_ bindings: [AppDelegate.HotkeyBinding]) -> Bool {
+            rows.elementsEqual(bindings, by: { $0.binding == $1 })
+        }
+
         func updated(
             bindings: [AppDelegate.HotkeyBinding],
             refreshLabels: Bool = false,
             label: (AppDelegate.HotkeyBinding) -> String
         ) -> Self? {
-            guard refreshLabels || !rows.elementsEqual(bindings, by: { $0.binding == $1 }) else { return nil }
+            guard refreshLabels || !matches(bindings) else { return nil }
             let updated = bindings.enumerated().map { index, binding in
                 // 入力ソースが変わったときだけ、未変更の行もキーボード配列から引き直す。
                 if !refreshLabels, rows.indices.contains(index), rows[index].binding == binding {

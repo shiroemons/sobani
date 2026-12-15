@@ -132,27 +132,19 @@ struct HotkeyRecorderRepresentable: NSViewRepresentable {
 /// ホットキーレコーディングボタン
 /// 通常時はショートカット表示、クリックで録音モードに切り替え
 struct HotkeyRecorderButton: View {
+    let editor: HotkeyEditor
+    let action: AppDelegate.KeyboardAction
     let shortcutLabel: String
-    let actionLabel: String
-    @Binding var isRecording: Bool
-    let onCapture: (UInt16, NSEvent.ModifierFlags) -> Void
-    let onStartRecording: () -> Void
-    let onCancelRecording: () -> Void
 
     var body: some View {
         ZStack {
-            if isRecording {
+            if editor.recordingAction == action {
                 HStack {
                     Text(L("management.hotkey_press_key"))
                         .foregroundStyle(.secondary)
                     HotkeyRecorderRepresentable(
-                        onCapture: { code, mods in
-                            // SwiftUI が録音ビューを取り外すまでに次のキーが届くことがある。
-                            guard isRecording else { return }
-                            isRecording = false
-                            onCapture(code, mods)
-                        },
-                        onCancel: { cancelRecordingIfNeeded() }
+                        onCapture: { editor.capture($0, modifiers: $1, for: action) },
+                        onCancel: { editor.cancelRecording(action) }
                     )
                     // 不可視だがファーストレスポンダーとして機能
                     .frame(width: 0, height: 0)
@@ -165,31 +157,17 @@ struct HotkeyRecorderButton: View {
                 )
             } else {
                 Button {
-                    startRecording()
+                    editor.beginRecording(action)
                 } label: {
                     Text(shortcutLabel)
                         .font(.system(.body, design: .monospaced))
                         .frame(minWidth: 60)
                 }
-                .accessibilityLabel(actionLabel)
+                .accessibilityLabel(action.label)
                 .accessibilityValue(shortcutLabel)
             }
         }
         .frame(height: 24)
-        .onDisappear {
-            cancelRecordingIfNeeded()
-        }
-    }
-
-    /// 録音中は登録済みのグローバルホットキーを外す（押したキーが既存のホットキーとして実行されないように）
-    private func startRecording() {
-        onStartRecording()
-        isRecording = true
-    }
-
-    private func cancelRecordingIfNeeded() {
-        guard isRecording else { return }
-        isRecording = false
-        onCancelRecording()
+        .onDisappear { editor.cancelRecording(action) }
     }
 }

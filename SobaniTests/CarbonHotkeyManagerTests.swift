@@ -4,10 +4,11 @@ import Testing
 
 @Suite struct CarbonHotkeyManagerTests {
     @MainActor
-    private final class Recorder {
+    final class Recorder {
         var installs = 0
         var removals = 0
         var ids: [EventHotKeyID] = []
+        var registeredModifiers: [UInt32] = []
         var unregistered: [EventHotKeyRef] = []
         var callback: EventHandlerUPP?
         var context: UnsafeMutableRawPointer?
@@ -30,7 +31,7 @@ import Testing
                 },
                 register: { key, modifiers, id, output in
                     self.ids.append(id)
-                    #expect(modifiers == UInt32(optionKey))
+                    self.registeredModifiers.append(modifiers)
                     output = EventHotKeyRef(bitPattern: Int(key))
                     return noErr
                 },
@@ -60,6 +61,7 @@ import Testing
         #expect(manager.registeredBinding(for: first.action) == first)
         manager.registerAll(config: .init(bindings: [second]))
         let secondID = try #require(recorder.ids.last)
+        #expect(recorder.registeredModifiers == [UInt32(optionKey), UInt32(optionKey)])
         #expect(recorder.installs == 1)
         let firstRef = try #require(EventHotKeyRef(bitPattern: 4))
         #expect(recorder.unregistered == [firstRef])

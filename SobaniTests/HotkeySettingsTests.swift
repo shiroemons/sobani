@@ -25,6 +25,70 @@ import Testing
         #expect(settings.isEnabled)
     }
 
+    @Test func editingSwitchesRowsAndRestoresOnlyTheLatestShortcuts() {
+        let recorder = CarbonHotkeyManagerTests.Recorder()
+        let manager = CarbonHotkeyManager(backend: recorder.backend)
+        let editor = HotkeyEditor(settings: settings, manager: manager)
+        let defaults = settings.buildConfig()
+        manager.registerAll(config: defaults)
+        editor.sync()
+        editor.sync(refreshLabels: true)
+        let count = defaults.bindings.count
+        #expect(recorder.ids.count == count)
+        editor.beginRecording(.toggleVisibility)
+        editor.beginRecording(.toggleGhostMode)
+        editor.cancelRecording(.toggleVisibility)
+        editor.capture(8, modifiers: .command, for: .toggleVisibility)
+        #expect(editor.recordingAction == .toggleGhostMode)
+        #expect(recorder.unregistered.count == count)
+        #expect(settings.buildConfig() == defaults)
+        editor.capture(9, modifiers: .command, for: .toggleGhostMode)
+        #expect(recorder.ids.count == count * 2)
+        #expect(editor.display.hasNonDefaults)
+        #expect(manager.registeredBinding(for: .toggleGhostMode)?.keyCode == 9)
+        #expect(editor.display.rows.map(\.binding) == settings.buildConfig().bindings)
+        editor.reset(.toggleGhostMode)
+        #expect(!editor.display.hasNonDefaults)
+        #expect(settings.buildConfig() == defaults)
+        editor.beginRecording(.toggleManagement)
+        editor.setEnabled(false)
+        editor.capture(8, modifiers: .command, for: .toggleManagement)
+        editor.cancelRecording()
+        #expect(!settings.isEnabled)
+        #expect(editor.display.rows.isEmpty)
+        #expect(manager.registeredBinding(for: .toggleManagement) == nil)
+        editor.setEnabled(true)
+        #expect(settings.buildConfig() == defaults)
+        #expect(recorder.ids.count == count * 4)
+        editor.beginRecording(.toggleManagement)
+        editor.capture(10, modifiers: .option, for: .toggleManagement)
+        editor.reset()
+        #expect(editor.display.rows.map(\.binding) == defaults.bindings)
+        #expect(manager.registeredBinding(for: .toggleManagement) == defaults.bindings.last)
+    }
+
+    @Test func externalChangesKeepRegistrationAndDisplayInSync() {
+        let recorder = CarbonHotkeyManagerTests.Recorder()
+        let manager = CarbonHotkeyManager(backend: recorder.backend)
+        let editor = HotkeyEditor(settings: settings, manager: manager)
+        editor.sync()
+        settings.setKeyCode(12, for: .toggleManagement)
+        editor.sync()
+        editor.sync()
+        #expect(recorder.ids.count == AppDelegate.KeyboardAction.allCases.count)
+        #expect(manager.registeredBinding(for: .toggleManagement)?.keyCode == 12)
+        editor.beginRecording(.toggleManagement)
+        settings.isEnabled = false
+        editor.sync()
+        editor.capture(14, modifiers: .command, for: .toggleManagement)
+        #expect(editor.recordingAction == nil)
+        #expect(manager.registeredBinding(for: .toggleManagement) == nil)
+        #expect(settings.binding(for: .toggleManagement).keyCode == 12)
+        settings.isEnabled = true
+        editor.sync()
+        #expect(manager.registeredBinding(for: .toggleManagement)?.keyCode == 12)
+    }
+
     @Test func defaultConfigContainsAllActionsInOrder() {
         let bindings = settings.buildConfig().bindings
         #expect(bindings.map(\.action) == AppDelegate.KeyboardAction.allCases)
@@ -65,7 +129,7 @@ import Testing
     }
 
     @Test func settingsDisplayRefreshesAfterBindingsOrKeyboardLayoutChange() throws {
-        let initial = try #require(SettingsView.HotkeyDisplay().updated(bindings: settings.buildConfig().bindings) { _ in
+        let initial = try #require(HotkeyEditor.HotkeyDisplay().updated(bindings: settings.buildConfig().bindings) { _ in
             "Initial layout"
         })
         #expect(!initial.hasDuplicates)
