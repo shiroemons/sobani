@@ -23,6 +23,7 @@ enum CroppedImageHelper {
     }
 
     private static var cache: [CacheKey: Entry] = [:]
+    private static var cacheCost = 0
 
     struct Preview {
         let displayName: String
@@ -182,25 +183,31 @@ enum CroppedImageHelper {
         )
 
         let cost = croppedCG.bytesPerRow * croppedCG.height
-        var total = cache.values.reduce(cost) { $0 + $1.cost }
-        while total > cacheTotalCostLimit || cache.count >= cacheCountLimit {
-            guard let oldest = cache.min(by: { $0.value.lastAccess < $1.value.lastAccess }) else { return result }
-            total -= oldest.value.cost
-            cache.removeValue(forKey: oldest.key)
+        // 単体で上限を超える画像のために、小さなプレビューを全件追い出さない。
+        guard cost <= cacheTotalCostLimit else { return result }
+        while cacheCost + cost > cacheTotalCostLimit || cache.count >= cacheCountLimit,
+              let oldest = cache.min(by: { $0.value.lastAccess < $1.value.lastAccess }) {
+            removeEntry(for: oldest.key)
         }
-        cache[key] = Entry(image: result, cost: cost)
+        let previous = cache.updateValue(Entry(image: result, cost: cost), forKey: key)
+        cacheCost += cost - (previous?.cost ?? 0)
         return result
+    }
+
+    private static func removeEntry(for key: CacheKey) {
+        if let entry = cache.removeValue(forKey: key) { cacheCost -= entry.cost }
     }
 
     /// 指定した画像名のキャッシュだけを無効にする（同じ名前で画像の内容が変わったとき用）
     static func invalidateCache(forImageNamed imageName: String) {
         for key in cache.keys where key.imageName == imageName {
-            cache.removeValue(forKey: key)
+            removeEntry(for: key)
         }
     }
 
     /// キャッシュをすべて破棄する
     static func invalidateCache() {
         cache.removeAll()
+        cacheCost = 0
     }
 }

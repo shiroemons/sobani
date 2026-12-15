@@ -54,6 +54,18 @@ import Testing
         #expect(regenerated.size == oldest.size)
     }
 
+    @Test func oversizedPreviewDoesNotFlushOtherImages() throws {
+        let small = try DraggableImageViewImageReplacementTests.makeImage(width: 32, height: 32)
+        let cached = try thumbnail(from: small, cropRect: .full, imageName: "small")
+        let large = try DraggableImageViewImageReplacementTests.makeImage(width: 2560, height: 2560)
+        let preview = CroppedImageHelper.thumbnail(named: "large", crop: .full, maxPixelSize: 2560) {
+            CropImageSource.extractCGImage(from: large)
+        }
+        #expect(preview?.size == large.size)
+        let reused = try thumbnail(from: small, cropRect: .full, imageName: "small")
+        #expect(reused === cached)
+    }
+
     @Test func menuAndPresetShareTheCurrentDefaultThumbnail() throws {
         let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = ImageManager(baseDirectory: directory)
