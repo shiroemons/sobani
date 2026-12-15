@@ -401,23 +401,16 @@ extension AppDelegate {
     }
 
     @objc func perWindowOpacitySliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        imageWindow(forWindowId: sender.tag)?.applyOpacity(value)
+        imageWindow(forWindowId: sender.tag)?.applyOpacity(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func perWindowGhostAlphaSliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        imageWindow(forWindowId: sender.tag)?.setCustomGhostAlpha(value)
+        guard let window = imageWindow(forWindowId: sender.tag), window.isGhostMode, window.customGhostAlpha != nil else { return }
+        window.setCustomGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func togglePerWindowGhostAlphaCustom(_ sender: NSButton) {
-        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
+        guard let imageWindow = imageWindow(forWindowId: sender.tag), imageWindow.isGhostMode else { return }
         imageWindow.setCustomGhostAlpha(sender.state == .on ? GhostModeSettings.globalAlpha : nil)
 
         guard let container = sender.superview else { return }
@@ -426,11 +419,7 @@ extension AppDelegate {
     }
 
     @objc func ghostAlphaSliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
-        applyGlobalGhostAlpha(value)
+        applyGlobalGhostAlpha(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     @objc func changeLanguage(_ sender: NSMenuItem) {

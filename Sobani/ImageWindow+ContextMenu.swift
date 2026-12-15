@@ -76,11 +76,7 @@ extension ImageWindow {
     }
 
     @objc private func contextMenuOpacitySliderChanged(_ sender: NSSlider) {
-        let value = CGFloat(sender.doubleValue)
-        applyOpacity(value)
-        if let container = sender.superview {
-            SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
-        }
+        applyOpacity(SliderMenuItemFactory.valueAfterUpdatingLabel(sender))
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -100,7 +96,7 @@ extension ImageWindow {
         }
 
         if let container = menu.item(withMenuTag: .opacitySliderContext)?.view {
-            SliderMenuItemFactory.update(container, value: imageView.opacityLevel)
+            SliderMenuItemFactory.update(container, value: imageView.opacityLevel, title: L("adjust.opacity"))
         }
     }
 

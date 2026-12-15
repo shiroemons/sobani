@@ -39,7 +39,7 @@ enum SliderMenuItemFactory {
             to: container, iconSymbol: iconSymbol, text: text,
             row: (minY: bottomRowHeight, height: topRowHeight)
         )
-        addSlider(spec, to: container, x: contentLeadingX, row: (minY: 0, height: bottomRowHeight))
+        addSlider(spec, label: text, to: container, x: contentLeadingX, row: (minY: 0, height: bottomRowHeight))
         addPercentLabel(value: spec.value, to: container, row: (minY: 0, height: bottomRowHeight))
         return menuItem(with: container)
     }
@@ -49,7 +49,7 @@ enum SliderMenuItemFactory {
         let row = (minY: CGFloat(0), height: AppConstants.ghostAlphaSliderContainerHeight)
         let container = makeContainer(height: row.height)
         let label = addIconAndLabel(to: container, iconSymbol: iconSymbol, text: text, row: row)
-        addSlider(spec, to: container, x: label.frame.maxX + AppConstants.ghostAlphaSliderTrailingMargin, row: row)
+        addSlider(spec, label: text, to: container, x: label.frame.maxX + AppConstants.ghostAlphaSliderTrailingMargin, row: row)
         addPercentLabel(value: spec.value, to: container, row: row)
         return menuItem(with: container)
     }
@@ -86,7 +86,7 @@ enum SliderMenuItemFactory {
     /// スライダーを `x` から % 表示の手前まで、行の縦中央に置く
     @discardableResult
     static func addSlider(
-        _ spec: SliderSpec, to container: NSView, x: CGFloat, row: (minY: CGFloat, height: CGFloat)
+        _ spec: SliderSpec, label: String, to container: NSView, x: CGFloat, row: (minY: CGFloat, height: CGFloat)
     ) -> NSSlider {
         let width = AppConstants.ghostAlphaSliderContainerWidth - x
             - AppConstants.ghostAlphaSliderPercentWidth
@@ -102,6 +102,7 @@ enum SliderMenuItemFactory {
         slider.frame = NSRect(x: x, y: row.minY + (row.height - height) / 2, width: width, height: height)
         slider.isContinuous = true
         slider.tag = spec.tag
+        slider.setAccessibilityLabel(label)
         slider.trackFillColor = .systemGray
         container.addSubview(slider)
         return slider
@@ -136,12 +137,28 @@ enum SliderMenuItemFactory {
     }
 
     /// スライダーと % 表示を現在値に合わせる
-    static func update(_ container: NSView, value: CGFloat) {
-        slider(in: container)?.doubleValue = Double(value)
+    static func update(_ container: NSView, value: CGFloat, title: String? = nil) {
+        let control = slider(in: container)
+        control?.doubleValue = Double(value)
         updatePercentLabel(in: container, value: value)
+        guard let title else { return }
+        control?.setAccessibilityLabel(title)
+        if let label = container.subviews.lazy.compactMap({ $0 as? NSTextField }).first(where: { $0.tag != percentLabelTag }),
+           label.stringValue != title {
+            label.stringValue = title
+            label.sizeToFit()
+        }
     }
 
-    static func updatePercentLabel(in container: NSView, value: CGFloat) {
+    static func valueAfterUpdatingLabel(_ slider: NSSlider) -> CGFloat {
+        let value = CGFloat(slider.doubleValue)
+        if let container = slider.superview {
+            updatePercentLabel(in: container, value: value)
+        }
+        return value
+    }
+
+    private static func updatePercentLabel(in container: NSView, value: CGFloat) {
         percentLabel(in: container)?.stringValue = FormatUtils.formatOpacity(value)
     }
 
@@ -176,6 +193,7 @@ extension AppDelegate {
         )
         checkbox.state = isCustom ? .on : .off
         checkbox.tag = imageWindow.windowId
+        checkbox.setAccessibilityLabel(L("management.ghost_custom_opacity"))
         container.addSubview(checkbox)
 
         SliderMenuItemFactory.addSlider(
@@ -186,6 +204,7 @@ extension AppDelegate {
                 action: #selector(perWindowGhostAlphaSliderChanged(_:)),
                 tag: imageWindow.windowId
             ),
+            label: L("ghost.alpha_setting"),
             to: container,
             x: checkboxX + AppConstants.ghostAlphaCheckboxTrailingGap,
             row: row

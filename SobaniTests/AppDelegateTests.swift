@@ -561,6 +561,35 @@ extension WindowSessionTests {
 @Suite("SliderMenuItemFactory Tests")
 @MainActor
 struct SliderMenuItemFactoryTests {
+    @Test func customGhostSliderFollowsCheckboxAndIgnoresEventsAfterGhostModeEnds() throws {
+        let delegate = AppDelegate()
+        let window = ImageWindow(image: NSImage(size: CGSize(width: 32, height: 32)))
+        defer { window.dismiss() }
+        window.windowId = 1
+        delegate.zOrderedWindows = [window]
+        window.setGhostMode(true)
+        let item = delegate.buildPerWindowGhostAlphaSliderItem(for: window)
+        let container = try #require(item.view)
+        let slider = try #require(SliderMenuItemFactory.slider(in: container))
+        let checkbox = try #require(container.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(checkbox.accessibilityLabel() == L("management.ghost_custom_opacity"))
+        #expect(slider.accessibilityLabel() == L("ghost.alpha_setting"))
+        #expect(!slider.isEnabled)
+        checkbox.performClick(nil)
+        #expect(slider.isEnabled)
+        slider.doubleValue = 0.6
+        delegate.perWindowGhostAlphaSliderChanged(slider)
+        #expect(window.customGhostAlpha == 0.6)
+        #expect(SliderMenuItemFactory.percentLabel(in: container)?.stringValue == FormatUtils.formatOpacity(0.6))
+        checkbox.performClick(nil)
+        #expect(!slider.isEnabled)
+        delegate.perWindowGhostAlphaSliderChanged(slider)
+        #expect(window.customGhostAlpha == nil)
+        window.setGhostMode(false)
+        checkbox.performClick(nil)
+        #expect(window.customGhostAlpha == nil)
+    }
+
     private final class Target: NSObject {
         @objc func changed(_ sender: NSSlider) {}
     }
@@ -580,6 +609,7 @@ struct SliderMenuItemFactoryTests {
         let slider = try #require(SliderMenuItemFactory.slider(in: container))
         let percentLabel = try #require(SliderMenuItemFactory.percentLabel(in: container))
         #expect(slider.tag == 1)
+        #expect(slider.accessibilityLabel() == "label")
         #expect(percentLabel.stringValue == FormatUtils.formatOpacity(0.5))
 
         SliderMenuItemFactory.update(container, value: 0.8)
@@ -602,6 +632,7 @@ struct SliderMenuItemFactoryTests {
         let percentLabel = try #require(SliderMenuItemFactory.percentLabel(in: container))
 
         SliderMenuItemFactory.setSliderEnabled(false, in: container)
+        #expect(slider.accessibilityLabel() == "label")
         #expect(!slider.isEnabled)
         #expect(percentLabel.alphaValue < 1.0)
 
