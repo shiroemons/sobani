@@ -4,6 +4,27 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func overlappingRestorationsSaveMostRecentPositionAndCurrentAppearance() throws {
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        window.applyOpacity(0.5)
+        session.screenRestorationManager.addPending(windowId: 1, originalState: state(x: 200), displayID: 42)
+        session.launchContext.states[1] = state(x: 300)
+        session.wakeContext.states[1] = state(x: 400)
+
+        func checkSavedPosition(_ x: CGFloat) throws {
+            try #require(session.persistNow() == 1)
+            let saved = try #require(session.stateManager.loadStates().first)
+            #expect(saved.originX == x)
+            #expect(saved.opacityLevel == 0.5)
+        }
+        try checkSavedPosition(400)
+        session.wakeContext.clear()
+        try checkSavedPosition(300)
+        session.cancelLaunchRestoration()
+        try checkSavedPosition(200)
+    }
+
     @Test func disconnectedAtLaunchDeadlineRemainsReachableUntilReconnection() throws {
         let screens = ScreenInfo.current()
         let right = try #require(screens.map(\.frame.maxX).max())
