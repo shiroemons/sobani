@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 直近の画面構成変更時刻（直後の保存を見送る判定に使う）
     var lastScreenChangeAt: Date?
     var windowGeometryObservers: [NSObjectProtocol] = []
-    var onboardingController: OnboardingWindowController?
+    private(set) var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
     private var managementPanelController: ManagementPanelController?
 
@@ -95,25 +95,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             AlertFactory.make(style: .warning, messageText: L("state.save_blocked")).runModal()
         }
 
-        if OnboardingManager.shared.shouldShowOnboarding {
-            if statesAtLaunch.isEmpty {
-                let controller = OnboardingWindowController()
-                controller.onAddImage = { [weak self] in
-                    self?.changeDefaultImageFromMenu()
-                }
-                controller.onFinish = { [weak self] in
-                    self?.statusItem?.button?.performClick(nil)
-                }
-                controller.show { [weak self] in
-                    self?.onboardingController = nil
-                }
-                onboardingController = controller
-            } else {
-                OnboardingManager.shared.markCompleted()
+        presentOnboarding(atLaunch: true)
+        startWindowMonitoring()
+    }
+
+    @objc func showOnboarding() {
+        presentOnboarding(atLaunch: false)
+    }
+
+    func presentOnboarding(atLaunch: Bool, manager: OnboardingManager = .shared) {
+        if atLaunch {
+            guard manager.shouldShowOnboarding, !stateManager.isSaveBlocked else { return }
+            guard statesAtLaunch.isEmpty else {
+                manager.markCompleted()
+                return
             }
         }
-
-        startWindowMonitoring()
+        if let onboardingController {
+            onboardingController.bringToFront()
+            return
+        }
+        let controller = OnboardingWindowController(onboardingManager: manager)
+        controller.onAddImage = { [weak self] in self?.changeDefaultImageFromMenu() }
+        if atLaunch {
+            controller.onFinish = { [weak self] in self?.statusItem?.button?.performClick(nil) }
+        }
+        onboardingController = controller
+        controller.show { [weak self] in self?.onboardingController = nil }
     }
 
     func restoreWindowSession(images: ImageManager = .shared, screens: [ScreenInfo] = ScreenInfo.current()) {

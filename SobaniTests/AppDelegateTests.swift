@@ -218,6 +218,7 @@ final class WindowSessionTests {
     }
 
     isolated deinit {
+        session.onboardingController?.contentContainer?.window?.close()
         session.teardownStatePersistenceObservers()
         session.teardownScreenRestorationObservers()
         session.zOrderedWindows.forEach { $0.dismiss() }
@@ -230,6 +231,40 @@ final class WindowSessionTests {
             imageName: AppConstants.defaultImageName, originX: x, originY: 100, width: 120, height: 120,
             isFlippedHorizontally: false, windowId: id, isHidden: true
         )
+    }
+
+    @Test func launchGuideIsReusedAndCanBeOpenedAgainFromMenu() throws {
+        let manager = OnboardingManager(defaults: try #require(UserDefaults(suiteName: suite)))
+        session.presentOnboarding(atLaunch: true, manager: manager)
+        let guide = try #require(session.onboardingController)
+        #expect(guide.isVisible)
+        #expect(guide.onFinish != nil)
+        session.showOnboarding()
+        #expect(session.onboardingController === guide)
+        guide.contentContainer?.window?.close()
+        #expect(session.onboardingController == nil)
+        #expect(!manager.shouldShowOnboarding)
+        session.presentOnboarding(atLaunch: true, manager: manager)
+        #expect(session.onboardingController == nil)
+        session.presentOnboarding(atLaunch: false, manager: manager)
+        let reopened = try #require(session.onboardingController)
+        #expect(reopened.isVisible)
+        #expect(reopened.onFinish == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func restoredOrUnreadableSessionDoesNotCountAsFirstLaunch(unreadable: Bool) throws {
+        let manager = OnboardingManager(defaults: try #require(UserDefaults(suiteName: suite)))
+        if unreadable {
+            let url = try #require(session.stateManager.statesFileURL)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        } else {
+            try #require(session.stateManager.saveStates([state()]))
+        }
+        session.restoreWindowSession(images: images)
+        session.presentOnboarding(atLaunch: true, manager: manager)
+        #expect(session.onboardingController == nil)
+        #expect(manager.shouldShowOnboarding == unreadable)
     }
 
     @Test func firstLaunchOpensDefaultAndDiscardLeavesNoSavedWindows() throws {

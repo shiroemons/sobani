@@ -501,22 +501,6 @@ extension AppDelegate {
         }
     }
 
-    @objc func showOnboarding() {
-        // 表示中に作り直すと旧コントローラーが解放されてパネルが消えるため、既存のものを前面に出す
-        if let existing = onboardingController, existing.isVisible {
-            existing.bringToFront()
-            return
-        }
-        let controller = OnboardingWindowController()
-        controller.onAddImage = { [weak self] in
-            self?.changeDefaultImageFromMenu()
-        }
-        controller.show { [weak self] in
-            self?.onboardingController = nil
-        }
-        onboardingController = controller
-    }
-
     @objc func resetAllRotations() {
         for imageWindow in zOrderedWindows
         where MenuStateUtils.isRotationResetEnabled(angle: imageWindow.imageView.rotationAngle) {
