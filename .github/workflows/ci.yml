@@ -42,3 +42,10 @@ jobs:
           SOBANI_SWIFTLINT_COMPLETED: "YES"
           CODE_SIGNING_ALLOWED: "NO"
         run: ./test-coverage.sh
+      - name: アプリの行別・関数別カバレッジを保存
+        uses: actions/upload-artifact@v7
+        with:
+          name: sobani-coverage
+          path: tmp/coverage-details.json
+          retention-days: 14
+          if-no-files-found: error

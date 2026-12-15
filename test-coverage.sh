@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TMP_DIR="$SCRIPT_DIR/tmp"
 XCRESULT="$TMP_DIR/test-result.xcresult"
 COVERAGE_JSON="$TMP_DIR/coverage-report.json"
+COVERAGE_DETAILS="$TMP_DIR/coverage-details.json"
 TEST_LOG="$TMP_DIR/xcodebuild-test.log"
 
 # tmp ディレクトリ準備
@@ -99,6 +100,17 @@ jq -er --argjson exclude "$EXCLUDE_FILTER" '
      "\(.coveredLines)/\(.executableLines)\(if .lineCoverage < 0.3 then " ⚠️" else "" end)"] | @tsv)
 ' "$COVERAGE_TMP"
 mv "$COVERAGE_TMP" "$COVERAGE_JSON"
+
+# 既存の計測結果から生成し、詳細の取得にテストを再実行しない。
+xcrun xccov view --archive --json "$XCRESULT" |
+  jq -e --slurpfile report "$COVERAGE_JSON" -f "$SCRIPT_DIR/coverage-details.jq" > "$COVERAGE_DETAILS"
+jq -er '
+  "未通過箇所（ソース行と関数の開始行）",
+  (.files[] | select(.coveredLines < .executableLines) |
+    "\(.path) 未通過行: \(.uncoveredLines | if length == 0 then "行情報なし" else join(", ") end)",
+    (.functions[] | select(.coveredLines < .executableLines) |
+      "  L\(.lineNumber) \(.name)（未通過 \(.executableLines - .coveredLines) 行）"))
+' "$COVERAGE_DETAILS"
 
 echo ""
 echo "✅ カバレッジレポート完了"
