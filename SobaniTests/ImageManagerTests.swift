@@ -449,20 +449,19 @@ extension ImageManagerTests {
 
     // MARK: - Incremental Cache Update Tests
 
-    /// 画像登録後にキャッシュへ追加され一覧に反映されることを検証
-    @Test func testInsertIntoCacheAddsName() throws {
-        let sourceDir = try createSourceDirectory()
-        defer { try? FileManager.default.removeItem(at: sourceDir) }
-
-        // Populate cache first
-        let before = imageManager.registeredImageNames()
-        #expect(before.isEmpty)
-
-        let sourceURL = try createTestImageFile(named: "insert_cache_test.png", in: sourceDir)
-        imageManager.registerImage(from: sourceURL)
-
-        let after = imageManager.registeredImageNames()
-        #expect(after.contains("insert_cache_test.png"))
+    @Test func cachedNamesStaySortedWhenAnExternallyRemovedImageIsRegisteredAgain() throws {
+        let data = try createTestPNGData()
+        #expect(imageManager.registeredImageNames().isEmpty)
+        for name in ["c.png", "a.png", "b.png"] {
+            try #require(imageManager.registerPNGData(data, name: name) == name)
+        }
+        let expected = ["a.png", "b.png", "c.png"]
+        #expect(imageManager.registeredImageNames() == expected)
+        let url = try #require(imageManager.registeredImageURL(named: "b.png"))
+        try FileManager.default.removeItem(at: url)
+        try #require(imageManager.registerPNGData(data, name: "b.png") == "b.png")
+        #expect(imageManager.registeredImageNames() == expected)
+        #expect(ImageManager(baseDirectory: tempDirectory).registeredImageNames() == expected)
     }
 
     /// 画像削除後にキャッシュから除去され一覧に反映されることを検証

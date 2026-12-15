@@ -52,10 +52,12 @@ final class ImageManager {
     }
 
     private func insertIntoCache(_ name: String) {
-        guard var names = cachedImageNames, !names.contains(name) else { return }
-        let index = names.firstIndex(where: { $0 >= name }) ?? names.count
-        names.insert(name, at: index)
-        cachedImageNames = names
+        if let index = cachedImageNames?.firstIndex(where: { $0 >= name }) {
+            guard cachedImageNames?[index] != name else { return }
+            cachedImageNames?.insert(name, at: index)
+        } else {
+            cachedImageNames?.append(name)
+        }
     }
 
     private func removeFromCache(_ name: String) {
