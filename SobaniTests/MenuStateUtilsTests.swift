@@ -398,9 +398,13 @@ struct MenuStateUtilsTests {
 
     @Test func statusMenuDefersSubmenusAndRefreshesWindowList() throws {
         let delegate = AppDelegate()
-        let root = NSMenu()
-        root.autoenablesItems = false
-        delegate.updateStatusMenu(root)
+        delegate.setupStatusBar()
+        let item = try #require(delegate.statusItem)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let root = try #require(item.menu)
+        #expect(root.delegate === delegate)
+        #expect(!root.autoenablesItems)
+        root.delegate?.menuNeedsUpdate?(root)
         let empty = try #require(root.item(withMenuTag: .showCount))
         #expect(!empty.isEnabled && !empty.hasSubmenu)
         let image = NSImage(size: NSSize(width: 100, height: 100))
@@ -413,7 +417,7 @@ struct MenuStateUtilsTests {
         }
         first.setHidden(true)
         delegate.zOrderedWindows = [first, second]
-        delegate.updateStatusMenu(root)
+        root.delegate?.menuNeedsUpdate?(root)
         for tag in [MenuItemTag.showCount, .layoutSubmenu, .settingsSubmenu] {
             let submenu = try #require(root.item(withMenuTag: tag)?.submenu)
             #expect(submenu.delegate === delegate)
@@ -432,13 +436,13 @@ struct MenuStateUtilsTests {
         #expect(!delegate.statusMenuCleanup.isPending)
         delegate.menuDidClose(root)
         #expect(!root.items.isEmpty)
-        delegate.updateStatusMenu(root)
+        root.delegate?.menuNeedsUpdate?(root)
         delegate.statusMenuCleanup.flush()
         #expect(root.item(withMenuTag: .showCount) != nil)
         delegate.menuDidClose(root)
         delegate.statusMenuCleanup.flush()
         #expect(root.items.isEmpty)
-        delegate.updateStatusMenu(root)
+        root.delegate?.menuNeedsUpdate?(root)
         #expect(root.item(withMenuTag: .showCount) != nil)
     }
 
