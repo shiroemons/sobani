@@ -356,6 +356,47 @@ extension ImageManagerRegressionTests {
         #expect(updated.size == NSSize(width: 150, height: 300))
     }
 
+    @Test func inPlaceResizeWithPreservedDateInvalidatesImagesAndDeletionConfirmation() throws {
+        let data = try createPNGData(width: 64, height: 32)
+        let name = try #require(imageManager.registerPNGData(data, name: "photo.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let timestamp = Date(timeIntervalSinceReferenceDate: 750_000_000)
+        try FileManager.default.setAttributes([.modificationDate: timestamp], ofItemAtPath: url.path)
+        let before = try #require(imageManager.registeredFile(named: name))
+        let original = try #require(imageManager.image(named: name))
+        let preview = try #require(imageManager.thumbnail(for: before, maxPixelSize: 32))
+        try createPNGData(width: 128, height: 512).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: timestamp], ofItemAtPath: url.path)
+        let after = try #require(imageManager.registeredFile(named: name))
+        #expect(before.modified == after.modified)
+        #expect(before.number == after.number)
+        #expect(before.byteCount != after.byteCount)
+        #expect(!imageManager.removeRegisteredImage(named: name, matching: before))
+        #expect(imageManager.image(named: name) !== original)
+        let resized = try #require(imageManager.thumbnail(for: after, maxPixelSize: 32))
+        #expect(resized !== preview)
+        #expect(resized.size == CGSize(width: 8, height: 32))
+        #expect(imageManager.thumbnail(for: after, maxPixelSize: 32) === resized)
+    }
+
+    @Test func truncatedPNGIsRejectedForRegistrationAndDisplayUntilRepaired() throws {
+        let data = try createPNGData(width: 64, height: 32)
+        let name = try #require(imageManager.registerPNGData(data, name: "partial.png"))
+        let url = try #require(imageManager.registeredImageURL(named: name))
+        let pixels = try #require(data.range(of: Data("IDAT".utf8)))
+        let incomplete = data.prefix(pixels.upperBound)
+        try incomplete.write(to: url)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect(properties[kCGImagePropertyPixelWidth] as? Int == 64)
+        #expect(!ImageManager.isValidImageFile(at: url))
+        #expect(imageManager.registerPNGData(incomplete, name: "broken.png") == nil)
+        #expect(imageManager.image(named: name) == nil)
+        #expect(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 32) == nil)
+        try data.write(to: url)
+        #expect(imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: 32)?.size == CGSize(width: 32, height: 16))
+    }
+
     @Test func oversizedReplacementIsRejectedForOriginalAndThumbnailUntilRepaired() throws {
         let valid = try createPNGData(width: 64, height: 32)
         let name = try #require(imageManager.registerPNGData(valid, name: "photo.png"))

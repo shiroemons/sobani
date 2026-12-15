@@ -114,16 +114,34 @@ final class ImageManager {
     /// `NSImage(contentsOf:)` と違い画像全体をデコードしないため、巨大な画像や細工されたファイルでも
     /// メモリを使い果たさない。拡張子ではなく内容から形式を判定する。
     nonisolated static func isValidImageFile(at url: URL) -> Bool {
-        validatedSource(CGImageSourceCreateWithURL(url as CFURL, nil)) != nil
+        validatedSource(at: url) != nil
+    }
+
+    // ImageIO は画素データが途切れた PNG でも部分画像を返して完了扱いにすることがある。
+    // 終端の IEND チャンクは長さ・CRC を含め固定のため、全体を追加で読み込む必要はない。
+    nonisolated private static let pngEnd = Data([0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82])
+
+    nonisolated private static func hasPNGEnd(at url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let length = UInt64(pngEnd.count)
+        guard let end = try? handle.seekToEnd(), end >= length,
+              (try? handle.seek(toOffset: end - length)) != nil else { return false }
+        return (try? handle.read(upToCount: pngEnd.count)) == pngEnd
+    }
+
+    nonisolated private static func validatedSource(at url: URL) -> (source: CGImageSource, normalizationSize: Int?)? {
+        validatedSource(CGImageSourceCreateWithURL(url as CFURL, nil)) { hasPNGEnd(at: url) }
     }
 
     // 登録後にファイルが差し替わる場合もあるため、原寸・縮小のどちらも読み込み時に検査する。
     nonisolated private static func validatedSource(
-        _ source: CGImageSource?, type: UTType = .image
+        _ source: CGImageSource?, type: UTType = .image, pngEndIsValid: () -> Bool
     ) -> (source: CGImageSource, normalizationSize: Int?)? {
         guard let source,
               let typeIdentifier = CGImageSourceGetType(source) as String?,
               UTType(typeIdentifier)?.conforms(to: type) == true,
+              typeIdentifier != UTType.png.identifier || pngEndIsValid(),
               CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -285,7 +303,10 @@ extension ImageManager {
     func registerPNGData(_ pngData: Data, name: String, original: NSImage? = nil) -> String? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
         guard let fileName = Self.pngFileName(for: name) else { return nil }
-        guard Self.validatedSource(CGImageSourceCreateWithData(pngData as CFData, nil), type: .png) != nil else {
+        let source = Self.validatedSource(CGImageSourceCreateWithData(pngData as CFData, nil), type: .png) {
+            pngData.suffix(Self.pngEnd.count) == Self.pngEnd
+        }
+        guard source != nil else {
             logger.error("Rejected invalid or oversized PNG data")
             return nil
         }
@@ -450,15 +471,23 @@ extension ImageManager {
     struct ImageFile: Hashable {
         let url: URL
         let modified: Date
-        let number: UInt64
+        let number: UInt64?
+        // 同じファイルへの上書きで更新日時が維持されても、サイズが変われば別の内容として扱う。
+        let byteCount: UInt64?
 
         init?(url: URL) {
             guard let values = try? FileManager.default.attributesOfItem(atPath: url.path),
                   let modified = values[.modificationDate] as? Date else { return nil }
             self.url = url
             self.modified = modified
-            self.number = values[.systemFileNumber] as? UInt64 ?? 0
+            self.number = values[.systemFileNumber] as? UInt64
+            self.byteCount = values[.size] as? UInt64
         }
+    }
+
+    private struct ThumbnailKey: Hashable {
+        let file: ImageFile
+        let maxPixelSize: Int
     }
 
     func registeredFile(named name: String) -> ImageFile? {
@@ -474,9 +503,9 @@ extension ImageManager {
         guard maxPixelSize.isFinite, maxPixelSize > 0 else { return nil }
         let bounded = min(maxPixelSize, CGFloat(AppConstants.maxImagePixelDimension))
         let clampedSize = max(1, Int(bounded.rounded()))
-        let cacheKey = "\(file.url.path)#\(file.number)#\(file.modified.timeIntervalSinceReferenceDate)#\(clampedSize)" as AnyObject
+        let cacheKey = ThumbnailKey(file: file, maxPixelSize: clampedSize) as AnyObject
         if let cached = thumbnailCache.object(forKey: cacheKey) { return cached }
-        guard let input = Self.validatedSource(CGImageSourceCreateWithURL(file.url as CFURL, nil)),
+        guard let input = Self.validatedSource(at: file.url),
               let thumbnail = Self.makeThumbnailImage(from: input.source, maxPixelSize: clampedSize) else { return nil }
         thumbnailCache.setObject(thumbnail.image, forKey: cacheKey, cost: thumbnail.cost)
         return thumbnail.image
@@ -484,7 +513,7 @@ extension ImageManager {
 
     /// EXIF Orientation（2〜8）を持つ画像は正立化済み CGImage として読み込み、通常画像はそのまま読み込む。
     nonisolated static func loadNormalizedImage(at url: URL) -> NSImage? {
-        guard let input = validatedSource(CGImageSourceCreateWithURL(url as CFURL, nil)) else { return nil }
+        guard let input = validatedSource(at: url) else { return nil }
         if let maxDimension = input.normalizationSize {
             // 反転や180度回転は縦横比では検出できないため、未補正の画像には戻さない。
             return makeThumbnailImage(from: input.source, maxPixelSize: maxDimension)?.image
@@ -501,10 +530,9 @@ extension ImageManager {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
         ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { cgImage in
+            let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+            return (image, cgImage.bytesPerRow * cgImage.height)
         }
-        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-        return (image, cgImage.bytesPerRow * cgImage.height)
     }
 }
