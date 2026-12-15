@@ -28,6 +28,20 @@ import Testing
 
     // MARK: - Language Setting
 
+    @Test("言語設定を読むだけではシステム UI の言語を上書きせず、起動時に明示した言語だけを復元する",
+          arguments: ["ja", "en", "system", "unknown"])
+    func restoreExplicitLanguageOnlyAtLaunch(raw: String) {
+        let original = ["fr", "en"]
+        testDefaults.set(original, forKey: Self.appleLanguagesKey)
+        testDefaults.set(raw, forKey: Self.appLanguageKey)
+        let reader = LanguageManager(defaults: testDefaults, updatesSharedBundle: false)
+        #expect(reader.currentLanguage == (Language(rawValue: raw) ?? .system))
+        #expect(testDefaults.stringArray(forKey: Self.appleLanguagesKey) == original)
+        LanguageManager.restoreLanguageAtLaunch(in: testDefaults)
+        let expected = ["ja", "en"].contains(raw) ? [raw] : original
+        #expect(testDefaults.stringArray(forKey: Self.appleLanguagesKey) == expected)
+    }
+
     /// デフォルト言語がsystemであることを検証
     @Test func defaultLanguageIsSystem() {
         #expect(manager.currentLanguage == .system)
