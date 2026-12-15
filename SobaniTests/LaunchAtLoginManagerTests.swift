@@ -49,6 +49,15 @@ import Testing
         #expect(errors == 1)
     }
 
+    @Test func failedCancellationWhileApprovalIsPendingReopensSettings() {
+        let service = MockLoginItemService(mockStatus: .requiresApproval, shouldThrow: true)
+        var opened = 0
+        let manager = LaunchAtLoginManager(service: service) { opened += 1 }
+        let status = manager.applySelection(false) { _ in Issue.record("承認待ちの状態で警告を表示した") }
+        #expect(status == .requiresApproval)
+        #expect(opened == 1)
+    }
+
     @Test func pendingApprovalCanBeCancelled() throws {
         let service = MockLoginItemService(mockStatus: .requiresApproval)
         let manager = LaunchAtLoginManager(service: service)
