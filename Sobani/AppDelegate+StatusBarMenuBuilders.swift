@@ -135,11 +135,12 @@ extension AppDelegate {
 
 extension NSMenuItem {
     @MainActor func applyShortcut(_ binding: AppDelegate.HotkeyBinding) {
-        if let key = KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode) {
+        let label = KeyCodeMapper.label(for: binding.keyCode)
+        if let key = label.menuKeyEquivalent {
             keyEquivalent = key
             keyEquivalentModifierMask = binding.modifiers
         } else {
-            title += "  " + KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
+            title += "  " + KeyCodeMapper.shortcutDisplayString(keyName: label.displayName, modifiers: binding.modifiers)
         }
     }
 }

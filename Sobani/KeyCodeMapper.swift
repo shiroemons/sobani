@@ -47,31 +47,40 @@ enum KeyCodeMapper {
         kVK_Home: "Home", kVK_End: "End", kVK_PageUp: "Page Up", kVK_PageDown: "Page Down"
     ]
 
+    enum KeyLabel {
+        case printable(String)
+        case named(String)
+
+        var displayName: String {
+            switch self {
+            case .printable(let character): character.uppercased()
+            case .named(let name): name
+            }
+        }
+
+        var menuKeyEquivalent: String? {
+            guard case .printable(let character) = self else { return nil }
+            let key = character.lowercased()
+            return key.count == 1 ? key : nil
+        }
+    }
+
+    static func label(
+        for keyCode: UInt16, layoutCharacter: @MainActor (UInt16) -> String? = currentLayoutCharacter
+    ) -> KeyLabel {
+        if let name = specialKeyNames[Int(keyCode)] { return .named(name) }
+        if let character = layoutCharacter(keyCode), !character.isEmpty,
+           character.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
+            return .printable(character)
+        }
+        if let fallback = printableKeyNames[Int(keyCode)] { return .printable(fallback) }
+        return .named(String(format: "Key(%d)", keyCode))
+    }
+
     static func displayName(
         for keyCode: UInt16, layoutCharacter: @MainActor (UInt16) -> String? = currentLayoutCharacter
     ) -> String {
-        specialKeyNames[Int(keyCode)]
-            ?? printableCharacter(for: keyCode, layoutCharacter: layoutCharacter)?.uppercased()
-            ?? String(format: "Key(%d)", keyCode)
-    }
-
-    static func menuKeyEquivalent(
-        for keyCode: UInt16, layoutCharacter: @MainActor (UInt16) -> String? = currentLayoutCharacter
-    ) -> String? {
-        guard let character = printableCharacter(for: keyCode, layoutCharacter: layoutCharacter)?.lowercased(),
-              character.count == 1 else { return nil }
-        return character
-    }
-
-    private static func printableCharacter(
-        for keyCode: UInt16, layoutCharacter: @MainActor (UInt16) -> String?
-    ) -> String? {
-        guard specialKeyNames[Int(keyCode)] == nil else { return nil }
-        if let character = layoutCharacter(keyCode), !character.isEmpty,
-           character.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
-            return character
-        }
-        return printableKeyNames[Int(keyCode)]
+        label(for: keyCode, layoutCharacter: layoutCharacter).displayName
     }
 
     private static func currentLayoutCharacter(_ keyCode: UInt16) -> String? {
@@ -110,6 +119,10 @@ enum KeyCodeMapper {
         keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
         layoutCharacter: @MainActor (UInt16) -> String? = currentLayoutCharacter
     ) -> String {
-        modifierDisplayName(modifiers) + displayName(for: keyCode, layoutCharacter: layoutCharacter)
+        shortcutDisplayString(keyName: displayName(for: keyCode, layoutCharacter: layoutCharacter), modifiers: modifiers)
+    }
+
+    static func shortcutDisplayString(keyName: String, modifiers: NSEvent.ModifierFlags) -> String {
+        modifierDisplayName(modifiers) + keyName
     }
 }

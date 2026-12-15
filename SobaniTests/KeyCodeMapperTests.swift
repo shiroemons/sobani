@@ -11,7 +11,8 @@ import Testing
         let binding = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: UInt16(kVK_ANSI_H), modifiers: [.control, .option])
         character.applyShortcut(binding)
         #expect(character.title == "画像")
-        #expect(character.keyEquivalent == KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode))
+        #expect(character.keyEquivalent == KeyCodeMapper.label(for: binding.keyCode).menuKeyEquivalent)
+        #expect(KeyCodeMapper.displayName(for: binding.keyCode) == KeyCodeMapper.label(for: binding.keyCode).displayName)
         #expect(character.keyEquivalentModifierMask == binding.modifiers)
         let function = NSMenuItem(title: "管理", action: nil, keyEquivalent: "")
         function.applyShortcut(.init(action: .toggleManagement, keyCode: UInt16(kVK_F1), modifiers: .option))
@@ -20,6 +21,17 @@ import Testing
     }
 
     // MARK: - displayName テスト
+
+    @Test func multiCharacterLabelUsesOneLayoutLookupAndNoMenuKey() {
+        var lookups = 0
+        let label = KeyCodeMapper.label(for: UInt16(kVK_ANSI_H)) { _ in
+            lookups += 1
+            return "th"
+        }
+        #expect(label.menuKeyEquivalent == nil)
+        #expect(label.displayName == "TH")
+        #expect(lookups == 1)
+    }
 
     /// アルファベットキーコードが正しい表示名に変換されることを検証
     @Test func displayName_letterKeys() {
@@ -60,9 +72,9 @@ import Testing
         let physicalKey = UInt16(kVK_ANSI_Q)
         let layout: @MainActor @Sendable (UInt16) -> String? = { $0 == physicalKey ? "a" : nil }
         #expect(KeyCodeMapper.displayName(for: physicalKey, layoutCharacter: layout) == "A")
-        #expect(KeyCodeMapper.menuKeyEquivalent(for: physicalKey, layoutCharacter: layout) == "a")
+        #expect(KeyCodeMapper.label(for: physicalKey, layoutCharacter: layout).menuKeyEquivalent == "a")
         #expect(KeyCodeMapper.shortcutDisplayString(keyCode: physicalKey, modifiers: .option, layoutCharacter: layout) == "⌥A")
-        #expect(KeyCodeMapper.menuKeyEquivalent(for: UInt16(kVK_ANSI_Keypad1), layoutCharacter: { _ in "1" }) == nil)
+        #expect(KeyCodeMapper.label(for: UInt16(kVK_ANSI_Keypad1), layoutCharacter: { _ in "1" }).menuKeyEquivalent == nil)
     }
 
     // MARK: - modifierDisplayName テスト

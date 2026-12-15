@@ -437,7 +437,7 @@ extension WindowSessionTests {
         session.menuNeedsUpdate(menu)
         let shortcut = try #require(menu.item(withMenuTag: .managementPanel))
         let binding = settings.binding(for: .toggleManagement)
-        let key = try #require(KeyCodeMapper.menuKeyEquivalent(for: binding.keyCode))
+        let key = try #require(KeyCodeMapper.label(for: binding.keyCode).menuKeyEquivalent)
         #expect(shortcut.keyEquivalent == (blocked ? "" : key))
         if !blocked { #expect(shortcut.keyEquivalentModifierMask == binding.modifiers) }
         #expect(recorder.ids.count == (blocked ? 0 : settings.buildConfig().bindings.count))
