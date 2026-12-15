@@ -120,11 +120,9 @@ extension AppDelegate {
     // MARK: - Persistence
 
     /// デバウンス付きで保存を予約する。予約済みなら発火時刻を後ろへずらす（ドラッグ中の連続通知対策）。
-    ///
-    /// - Parameter interval: 待ち時間。省略時は `AppConstants.statePersistDebounceInterval`。
-    func schedulePersist(after interval: TimeInterval? = nil) {
+    func schedulePersist(after interval: TimeInterval? = nil, retryOnFailure: Bool = true) {
         persistDebouncer.schedule(after: interval) { [weak self] in
-            self?.persistIfSettled()
+            self?.persistIfSettled(retryOnFailure: retryOnFailure)
         }
     }
 
@@ -146,7 +144,7 @@ extension AppDelegate {
         return states.count
     }
 
-    private func persistIfSettled() {
+    private func persistIfSettled(retryOnFailure: Bool) {
         // launchContext の意図位置は persistableWindowStates() で保護されるため、
         // 起動直後（120秒間）の通常操作の保存までブロックしない
         let settling = Self.isScreenConfigurationSettling(
@@ -157,10 +155,13 @@ extension AppDelegate {
         )
         guard !settling else {
             // 画面構成が落ち着くまで待ってから保存し直す
-            schedulePersist(after: AppConstants.statePersistScreenSettleInterval)
+            schedulePersist(after: AppConstants.statePersistScreenSettleInterval, retryOnFailure: retryOnFailure)
             return
         }
-        persistNow()
+        // 一時的な書き込み失敗を一度だけ再試行し、読み込み失敗時の上書き禁止は維持する。
+        if persistNow() == nil, retryOnFailure, !stateManager.isSaveBlocked {
+            schedulePersist(retryOnFailure: false)
+        }
     }
 
     /// 画面構成変更の直後、またはスリープ復帰の復元中かを判定する。

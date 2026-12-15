@@ -303,6 +303,68 @@ final class WindowSessionTests {
     }
 }
 
+extension WindowSessionTests {
+    @Test(arguments: [true, false])
+    func autosaveRetriesOnlyFailedWrite(pending: Bool) throws {
+        let queue = session.screenRestorationManager
+        session.restoreWindows([state()], images: images)
+        if pending { queue.addPending(windowId: 1, originalState: state(), displayID: 42) }
+        let url = try #require(pending ? queue.pendingFileURL : session.stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        session.schedulePersist()
+        session.persistDebouncer.flush()
+        #expect(session.persistDebouncer.isPending)
+        try FileManager.default.removeItem(at: url)
+        session.persistDebouncer.flush()
+        #expect(!session.persistDebouncer.isPending)
+        #expect(session.stateManager.loadStates().map(\.windowId) == [1])
+        let reader = ScreenRestorationManager(baseDirectory: directory)
+        reader.loadPending()
+        #expect(reader.hasPending == pending)
+        #expect(session.positionLogger.loadEntries().filter { $0.event == "states.save" }.count == 1)
+    }
+
+    @Test func autosaveStopsAfterSecondFailureAndProtectsUnreadableData() throws {
+        let url = try #require(session.stateManager.statesFileURL)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        session.restoreWindows([state()], images: images)
+        session.schedulePersist()
+        session.persistDebouncer.flush()
+        session.lastScreenChangeAt = Date()
+        session.persistDebouncer.flush()
+        #expect(session.persistDebouncer.isPending)
+        session.lastScreenChangeAt = nil
+        session.persistDebouncer.flush()
+        #expect(!session.persistDebouncer.isPending)
+        #expect(session.stateManager.loadStates().isEmpty)
+        #expect(session.stateManager.isSaveBlocked)
+        try FileManager.default.removeItem(at: url)
+        session.schedulePersist()
+        session.persistDebouncer.flush()
+        #expect(!session.persistDebouncer.isPending)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func powerOffSavesDuringScreenChanges() throws {
+        session.restoreWindows([state()], images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        session.startWindowMonitoring()
+        window.notifyStateDidChange(.editing)
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: NSWindow())
+        #expect(!session.persistDebouncer.isPending)
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window.window)
+        #expect(session.persistDebouncer.isPending)
+        session.lastScreenChangeAt = Date()
+        session.persistDebouncer.flush()
+        #expect(session.persistDebouncer.isPending)
+        #expect(session.stateManager.loadStates().isEmpty)
+        session.handleWillPowerOff()
+        #expect(!session.persistDebouncer.isPending)
+        #expect(session.stateManager.loadStates().map(\.windowId) == [1])
+        #expect(session.applicationShouldTerminate(NSApp) == .terminateNow)
+    }
+}
+
 @Suite("SliderMenuItemFactory Tests")
 @MainActor
 struct SliderMenuItemFactoryTests {
