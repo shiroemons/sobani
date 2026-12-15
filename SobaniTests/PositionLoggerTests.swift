@@ -214,22 +214,49 @@ extension PositionLoggerTests {
         #expect(browser.visibleEntries.map(\.event) == ["wake", "sleep", "wake"])
         let selected = try #require(browser.visibleEntries.first)
         browser.selectedEntryId = selected.id
-        #expect(browser.selectedEntry(in: browser.visibleEntries)?.summary == "device=Display")
+        #expect(browser.selectedEntry?.summary == "device=Display")
+        #expect(selected.windowLabels == "#42")
+        #expect(browser.visibleEntries.last?.windowLabels == nil)
         checkLogLayout(browser)
 
         browser.sortOrder = [KeyPathComparator(\.event, order: .forward)]
         #expect(browser.visibleEntries.map(\.event) == ["sleep", "wake", "wake"])
         browser.selectedEventFilter = "wake"
-        for query in ["", "WAKE", "42", "disPlay"] {
+        for query in ["", "WAKE", "42", "#42", "disPlay", "DEVICE"] {
             browser.filterText = query
             #expect(browser.visibleEntries.first?.id == selected.id)
-            #expect(browser.visibleEntries.count == (["", "WAKE"].contains(query) ? 2 : 1))
+            #expect(browser.visibleEntries.count == (["", "WAKE", "DEVICE"].contains(query) ? 2 : 1))
         }
         browser.selectedEventFilter = "sleep"
         browser.filterText = "42"
         #expect(browser.visibleEntries.isEmpty)
-        #expect(browser.selectedEntry(in: browser.visibleEntries) == nil)
+        #expect(browser.selectedEntry == nil)
         checkLogLayout(browser)
+        browser.selectedEventFilter = nil
+        #expect(browser.selectedEntry?.id == selected.id)
+        browser.filterText = "display"
+        browser.sortOrder = [KeyPathComparator(\.event, order: .reverse)]
+        #expect(browser.visibleEntries.map(\.event) == ["wake", "sleep"])
+        browser.setVisible(false)
+        #expect(browser.visibleEntries.isEmpty)
+        browser.setVisible(true)
+        #expect(browser.visibleEntries.map(\.event) == ["wake", "sleep"])
+        browser.filterText = ""
+        #expect(browser.visibleEntries.count == 3)
+    }
+
+    @Test func logTimestampsDistinguishTodayAndPreviousDays() {
+        let now = Date()
+        for date in [now, now.addingTimeInterval(-172_800)] {
+            let entry = PositionLogger.LogEntry(
+                id: UUID(), timestamp: date, event: "wake", screens: nil, windows: [], context: nil
+            )
+            #expect(entry.windowLabels == nil)
+            #expect(entry.detailTime.count == 23)
+            let time = entry.detailTime.dropLast(4).suffix(8)
+            #expect(entry.listTime.hasSuffix(time))
+            #expect(entry.listTime.count == (date == now ? 8 : 14))
+        }
     }
 
     @Test func logBrowserReloadDropsUnavailableEventAndPreservesSearchText() throws {

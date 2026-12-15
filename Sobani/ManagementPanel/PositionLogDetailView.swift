@@ -57,7 +57,7 @@ struct PositionLogDetailView: View {
                 Text(entry.event)
                     .font(.system(.headline, design: .monospaced))
                 Spacer()
-                Text(Self.dateFormatter.string(from: entry.timestamp))
+                Text(entry.detailTime)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
@@ -126,7 +126,7 @@ struct PositionLogDetailView: View {
 
     private func windowDescription(for win: PositionLogger.WindowSnapshot) -> String {
         let fmt = { FormatUtils.integerString($0, rule: .towardZero) }
-        var desc = "#\(win.windowId)"
+        var desc = win.windowLabel
             + " frame={\(fmt(win.originX)),\(fmt(win.originY))"
             + " \(fmt(win.width))×\(fmt(win.height))}"
             + " image=\(fmt(win.imageWidth))×\(fmt(win.imageHeight))"
@@ -136,12 +136,6 @@ struct PositionLogDetailView: View {
         return desc
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-        return formatter
-    }()
 }
 
 // MARK: - ScreensTable

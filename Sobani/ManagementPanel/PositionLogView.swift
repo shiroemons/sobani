@@ -26,7 +26,7 @@ struct PositionLogView: View {
                 Divider()
                 logFooter
             }
-            if let entry = browser.selectedEntry(in: visibleEntries) {
+            if let entry = browser.selectedEntry {
                 Divider()
                 PositionLogDetailView(entry: entry)
             }
@@ -205,7 +205,7 @@ struct PositionLogView: View {
     private func logTable(_ visibleEntries: [PositionLogger.LogEntry]) -> some View {
         Table(visibleEntries, selection: $browser.selectedEntryId, sortOrder: $browser.sortOrder) {
             TableColumn(L("log.column.time"), value: \.timestamp) { entry in
-                Text(Self.formatTime(entry.timestamp))
+                Text(entry.listTime)
                     .font(.system(.body, design: .monospaced))
             }
             .width(min: 100, ideal: 140, max: 180)
@@ -216,7 +216,7 @@ struct PositionLogView: View {
             .width(min: 140, ideal: 180, max: 220)
 
             TableColumn(L("log.column.window")) { entry in
-                let ids = entry.windows?.map { "#\($0.windowId)" }.joined(separator: ", ")
+                let ids = entry.windowLabels
                 Text(ids ?? "-")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(ids == nil ? .tertiary : .primary)
@@ -247,10 +247,13 @@ struct PositionLogView: View {
         }
     }
 
-    // MARK: - Formatters
+}
 
+@MainActor
+extension PositionLogger.LogEntry {
     private static let timeFormatter = makeFormatter("HH:mm:ss")
     private static let dateTimeFormatter = makeFormatter("MM/dd HH:mm:ss")
+    private static let detailFormatter = makeFormatter("yyyy-MM-dd HH:mm:ss.SSS")
 
     private static func makeFormatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
@@ -259,11 +262,12 @@ struct PositionLogView: View {
         return formatter
     }
 
-    private static func formatTime(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date)
-            ? timeFormatter.string(from: date)
-            : dateTimeFormatter.string(from: date)
+    var listTime: String {
+        let formatter = Calendar.current.isDateInToday(timestamp) ? Self.timeFormatter : Self.dateTimeFormatter
+        return formatter.string(from: timestamp)
     }
+
+    var detailTime: String { Self.detailFormatter.string(from: timestamp) }
 }
 
 @MainActor @Observable
@@ -272,13 +276,22 @@ final class PositionLogBrowser {
     var isEnabled: Bool {
         didSet { logger.isEnabled = isEnabled }
     }
-    var filterText = ""
-    var selectedEventFilter: String?
+    var filterText = "" {
+        didSet { if filterText != oldValue { applyFilter() } }
+    }
+    var selectedEventFilter: String? {
+        didSet { if selectedEventFilter != oldValue { applyFilter() } }
+    }
     var selectedEntryId: UUID?
     var sortOrder = [KeyPathComparator<PositionLogger.LogEntry>(\.timestamp, order: .forward)] {
-        didSet { entries.sort(using: sortOrder) }
+        didSet {
+            guard sortOrder != oldValue else { return }
+            entries.sort(using: sortOrder)
+            applyFilter()
+        }
     }
     private var entries: [PositionLogger.LogEntry] = []
+    private var filteredEntries: [PositionLogger.LogEntry]?
     private(set) var eventNames: [String] = []
     var entryCount: Int { entries.count }
 
@@ -287,14 +300,17 @@ final class PositionLogBrowser {
         isEnabled = logger.isEnabled
     }
 
-    var visibleEntries: [PositionLogger.LogEntry] {
+    var visibleEntries: [PositionLogger.LogEntry] { filteredEntries ?? entries }
+
+    // 行選択やポップオーバーの開閉で全件を検索し直さない。
+    private func applyFilter() {
         let event = selectedEventFilter
         let query = filterText.lowercased()
-        guard event != nil || !query.isEmpty else { return entries }
-        return entries.filter { $0.matches(event: event, query: query) }
+        filteredEntries = event == nil && query.isEmpty
+            ? nil : entries.filter { $0.matches(event: event, query: query) }
     }
 
-    func selectedEntry(in visibleEntries: [PositionLogger.LogEntry]) -> PositionLogger.LogEntry? {
+    var selectedEntry: PositionLogger.LogEntry? {
         guard let id = selectedEntryId else { return nil }
         return visibleEntries.first { $0.id == id }
     }
@@ -321,6 +337,8 @@ final class PositionLogBrowser {
         }
         if let selectedEventFilter, !eventNames.contains(selectedEventFilter) {
             self.selectedEventFilter = nil
+        } else {
+            applyFilter()
         }
     }
 
@@ -330,6 +348,7 @@ final class PositionLogBrowser {
         } else {
             // 管理パネルは閉じても再利用されるため、ログのスナップショットだけ解放する。
             entries = []
+            filteredEntries = nil
             // 非表示中も Picker の選択値には対応する項目が必要。
             eventNames = selectedEventFilter.map { [$0] } ?? []
         }

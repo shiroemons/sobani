@@ -71,6 +71,8 @@ final class PositionLogger {
         let imageWidth: CGFloat
         let imageHeight: CGFloat
         let displayID: UInt32?
+
+        var windowLabel: String { "#\(windowId)" }
     }
 
     // MARK: - Logging
@@ -259,11 +261,18 @@ final class PositionLogger {
 // MARK: - LogEntry Summary
 
 extension PositionLogger.LogEntry {
+    var windowLabels: String? {
+        guard let windows, !windows.isEmpty else { return nil }
+        return windows.lazy.map(\.windowLabel).joined(separator: ", ")
+    }
+
     func matches(event eventFilter: String?, query: String) -> Bool {
         if let eventFilter, event != eventFilter { return false }
         if query.isEmpty || event.lowercased().contains(query) { return true }
-        if windows?.contains(where: { String($0.windowId).contains(query) }) == true { return true }
-        return context?.values.contains { $0.lowercased().contains(query) } == true
+        if windows?.contains(where: { $0.windowLabel.contains(query) }) == true { return true }
+        return context?.contains { key, value in
+            key.lowercased().contains(query) || value.lowercased().contains(query)
+        } == true
     }
 
     var summary: String {
