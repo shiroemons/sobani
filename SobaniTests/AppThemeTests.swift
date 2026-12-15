@@ -17,6 +17,18 @@ import Testing
 
     // MARK: - AppTheme enum テスト
 
+    @Test func applyingAnAppearanceChangesOnlyTheCurrentApplication() {
+        let original = NSApp.appearance
+        defer { NSApp.appearance = original }
+        let preferences = AppPreferences.shared
+        let saved = preferences.theme
+        preferences.applyAppearance(AppTheme.dark.nsAppearance)
+        #expect(NSApp.appearance?.name == .darkAqua)
+        preferences.applyAppearance(AppTheme.system.nsAppearance)
+        #expect(NSApp.appearance == nil)
+        #expect(preferences.theme == saved)
+    }
+
     /// AppThemeが3ケースあることを検証
     @Test func testAllCasesCount() {
         #expect(AppTheme.allCases.count == 3)
