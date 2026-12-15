@@ -182,16 +182,29 @@ struct DraggableImageViewMouseTests {
         #expect(windows[2].window.frame == original[2])
     }
 
+    @Test func dragHighlightsTheWindowUntilExit() throws {
+        let window = ImageWindow(image: NSImage())
+        defer { window.dismiss() }
+        #expect(window.imageView.aspectRatio == 1)
+        #expect(window.imageView.frame.width == window.imageView.frame.height)
+        let border = try #require(window.window.contentView?.layer)
+        let sender = FileDropSender()
+        defer { sender.draggingPasteboard.releaseGlobally() }
+        let url = try sender.prepareImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(window.imageView.draggingEntered(sender) == .copy)
+        #expect(border.borderWidth > 0)
+        #expect(border.borderColor != nil)
+        window.imageView.draggingExited(sender)
+        #expect(border.borderWidth == 0)
+        #expect(border.borderColor == nil)
+    }
+
     @Test("画像ファイルのドロップはハイライトを終了して URL を通知する")
     func dropImageNotifiesWithoutReplacingDisplayedImage() throws {
         let view = DraggableImageView(frame: .zero)
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 10, height: 10)
         view.image = image
-        let pixels = try #require(DraggableImageView.extractCGImage(from: image))
-        let data = try #require(ImageManager.pngData(from: pixels))
-        let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).png")
-        try data.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
         let sender = FileDropSender()
         defer { sender.draggingPasteboard.releaseGlobally() }
         var isHighlighted = false
@@ -208,8 +221,8 @@ struct DraggableImageViewMouseTests {
         #expect(droppedURL == nil)
         #expect(!isHighlighted)
 
-        sender.draggingPasteboard.declareTypes([.fileURL], owner: nil)
-        try #require(sender.draggingPasteboard.setString(url.absoluteString, forType: .fileURL))
+        let url = try sender.prepareImage()
+        defer { try? FileManager.default.removeItem(at: url) }
         #expect(view.draggingEntered(sender) == .copy)
         #expect(isHighlighted)
         view.draggingExited(sender)
@@ -236,6 +249,14 @@ private final class FileDropSender: NSObject, NSDraggingInfo {
     var animatesToDestination = false
     var numberOfValidItemsForDrop = 0
     var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+    func prepareImage() throws -> URL {
+        let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).png")
+        draggingPasteboard.declareTypes([.fileURL], owner: nil)
+        try #require(draggingPasteboard.setString(url.absoluteString, forType: .fileURL))
+        try createTestPNGData().write(to: url)
+        return url
+    }
 
     func slideDraggedImage(to screenPoint: NSPoint) { Issue.record("ドロップ先から位置を変更した") }
     func resetSpringLoading() { Issue.record("ドロップ先からスプリングローディングを解除した") }
