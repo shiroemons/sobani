@@ -604,7 +604,19 @@ extension WindowSessionTests {
         delegate.zOrderedWindows = [visible, hidden, registered]
         defer { delegate.zOrderedWindows.forEach { $0.dismiss() } }
 
-        try #require(delegate.updateDefaultImage(from: url, in: manager))
+        delegate.imageManager = manager
+        let menu = NSMenu()
+        var alerts: [NSAlert] = []
+        delegate.presentAlert = { alert in
+            alerts.append(alert)
+            return .alertFirstButtonReturn
+        }
+        delegate.selectImageFile = { _ in url }
+        delegate.updateSettingsMenu(menu, language: .japanese)
+        let change = try #require(menu.items.first { $0.action == #selector(AppDelegate.changeDefaultImageFromMenu) })
+        #expect(menu.items.allSatisfy { $0.action != #selector(AppDelegate.resetDefaultImage) })
+        menu.performActionForItem(at: menu.index(of: change))
+        #expect(manager.hasCustomDefault)
         let updated = try #require(manager.defaultImage())
         #expect(updated !== original)
         #expect(visible.imageView.sourceImage === updated)
@@ -613,17 +625,58 @@ extension WindowSessionTests {
         #expect(registered.imageView.sourceImage === custom)
 
         let missing = directory.appendingPathComponent("missing.png")
-        #expect(!delegate.updateDefaultImage(from: missing, in: manager))
+        delegate.selectImageFile = { _ in missing }
+        menu.performActionForItem(at: menu.index(of: change))
+        #expect(alerts.map(\.messageText) == [L("image.error.load_failed")])
+        #expect(alerts.first?.informativeText.contains(missing.lastPathComponent) == true)
         #expect(manager.defaultImage() === updated)
         #expect(visible.imageView.sourceImage === updated)
 
-        try #require(delegate.updateDefaultImage(from: nil, in: manager))
+        delegate.updateSettingsMenu(menu, language: .japanese)
+        let reset = try #require(menu.items.first { $0.action == #selector(AppDelegate.resetDefaultImage) })
+        menu.performActionForItem(at: menu.index(of: reset))
         #expect(!manager.hasCustomDefault)
         let restored = try #require(manager.defaultImage())
         #expect(visible.imageView.sourceImage === restored)
         #expect(hidden.imageView.sourceImage === restored)
         #expect(hidden.isHidden)
         #expect(registered.imageView.sourceImage === custom)
+        #expect(alerts.count == 1)
+        delegate.updateSettingsMenu(menu, language: .japanese)
+        #expect(menu.items.allSatisfy { $0.action != #selector(AppDelegate.resetDefaultImage) })
+    }
+
+    @Test func resetDefaultImagePreservesImageAndReportsFailureWhenFileBecomesDirectory() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 10)
+        let name = try #require(manager.registerImage(image, name: "custom"))
+        let url = try #require(manager.registeredImageURL(named: name))
+        try #require(manager.setCustomDefault(from: url))
+        let current = try #require(manager.defaultImage())
+        let delegate = AppDelegate()
+        delegate.imageManager = manager
+        let window = ImageWindow(image: current)
+        delegate.zOrderedWindows = [window]
+        defer { window.dismiss() }
+        let menu = NSMenu()
+        delegate.updateSettingsMenu(menu, language: .japanese)
+        let reset = try #require(menu.items.first { $0.action == #selector(AppDelegate.resetDefaultImage) })
+        let destination = try #require(manager.customDefaultURL)
+        try FileManager.default.removeItem(at: destination)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        let marker = destination.appendingPathComponent("preserved.txt")
+        try Data("keep".utf8).write(to: marker)
+        var messages: [String] = []
+        delegate.presentAlert = { alert in
+            messages.append(alert.messageText)
+            return .alertFirstButtonReturn
+        }
+        menu.performActionForItem(at: menu.index(of: reset))
+        #expect(messages == [L("image.default_reset_failed")])
+        #expect(window.imageView.sourceImage === current)
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
     }
 
 }

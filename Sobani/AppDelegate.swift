@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quitRequest: QuitRequest?
     var presentAlert: AlertFactory.Presenter = AlertFactory.present
     var selectImageFile: ImageFileDialog.Picker = ImageFileDialog.selectFile
+    lazy var imageManager: ImageManager = .shared
     var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?

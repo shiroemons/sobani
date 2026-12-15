@@ -382,7 +382,7 @@ extension AppDelegate {
         changeDefaultItem.image = menuIcon("photo")
         submenu.addItem(changeDefaultItem)
 
-        if ImageManager.shared.hasCustomDefault {
+        if imageManager.hasCustomDefault {
             let resetDefaultItem = NSMenuItem(
                 title: L("image.default_reset_action"),
                 action: #selector(resetDefaultImage),
@@ -468,14 +468,14 @@ extension AppDelegate {
         }
     }
 
-    func updateDefaultImage(from url: URL?, in manager: ImageManager = .shared) -> Bool {
+    private func updateDefaultImage(from url: URL?) -> Bool {
         let updated = if let url {
-            manager.setCustomDefault(from: url)
+            imageManager.setCustomDefault(from: url)
         } else {
-            manager.resetCustomDefault()
+            imageManager.resetCustomDefault()
         }
         guard updated else { return false }
-        applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: manager)
+        applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: imageManager)
         return true
     }
 
