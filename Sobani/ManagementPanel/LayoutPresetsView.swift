@@ -209,6 +209,7 @@ struct LayoutPresetsView: View {
     @ViewBuilder
     private func presetRow(for preset: LayoutPreset) -> some View {
         let select = { browser.openPreset(preset) }
+        let actions = makePresetActionButtons(for: preset)
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(preset.name)
@@ -237,7 +238,7 @@ struct LayoutPresetsView: View {
             }
             .frame(maxWidth: .infinity)
 
-            makePresetActionButtons(for: preset)
+            actions
 
             Image(systemName: "chevron.right")
                 .foregroundStyle(.secondary)
@@ -250,35 +251,18 @@ struct LayoutPresetsView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, select)
         .hoverRowHighlight()
-        .contextMenu {
-            Button { applyPreset(preset) } label: {
-                Label(L("layout.apply"), systemImage: "play")
-            }
-            .disabled(preset.states.isEmpty)
-            Button { viewModel.updateLayout(preset) } label: {
-                Label(L("layout.update"), systemImage: "arrow.triangle.2.circlepath")
-            }
-            .disabled(viewModel.windows.isEmpty)
-            Button {
-                activeNameSheet = .rename(preset)
-            } label: {
-                Label(L("layout.rename"), systemImage: "pencil")
-            }
-            Divider()
-            Button(role: .destructive) { presetToDelete = preset } label: {
-                Label(L("layout.delete"), systemImage: "trash")
-            }
-        }
+        .contextMenu { actions.menuItems }
     }
 
     // MARK: - Shared Components
 
-    @ViewBuilder
-    private func makePresetActionButtons(for preset: LayoutPreset) -> some View {
+    func makePresetActionButtons(for preset: LayoutPreset) -> PresetActionButtonsView {
         PresetActionButtonsView(
             canApply: !preset.states.isEmpty,
             canUpdate: !viewModel.windows.isEmpty,
-            onApply: { applyPreset(preset) },
+            onApply: {
+                if !preset.states.isEmpty, !viewModel.applyLayout(preset) { viewModel.appDelegate?.showLayoutError() }
+            },
             onUpdate: { viewModel.updateLayout(preset) },
             onRename: { activeNameSheet = .rename(preset) },
             onDelete: { presetToDelete = preset }
@@ -388,11 +372,6 @@ extension LayoutPresetsView {
     private func refreshPresets() {
         guard viewModel.isPanelVisible else { return }
         browser.reload(viewModel.presetManager.loadPresets())
-    }
-
-    private func applyPreset(_ preset: LayoutPreset) {
-        guard !preset.states.isEmpty else { return }
-        if !viewModel.applyLayout(preset) { viewModel.appDelegate?.showLayoutError() }
     }
 
     private func clearPresentations() {
@@ -509,10 +488,21 @@ struct PresetActionButtonsView: View {
     let onRename: () -> Void
     let onDelete: () -> Void
 
+    @ViewBuilder
+    var menuItems: some View {
+        Button(action: onApply) { Label(L("layout.apply"), systemImage: "play") }
+            .disabled(!canApply)
+        Button(action: onUpdate) { Label(L("layout.update"), systemImage: "arrow.triangle.2.circlepath") }
+            .disabled(!canUpdate)
+        Button(action: onRename) { Label(L("layout.rename"), systemImage: "pencil") }
+        Divider()
+        Button(role: .destructive, action: onDelete) { Label(L("layout.delete"), systemImage: "trash") }
+    }
+
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 8) {
-                Button { onApply() } label: {
+                Button(action: onApply) {
                     Image(systemName: "play")
                         .frame(width: 24, height: 24)
                 }
@@ -522,7 +512,7 @@ struct PresetActionButtonsView: View {
                 .accessibilityLabel(L("layout.apply"))
                 .help(L("layout.apply"))
 
-                Button { onUpdate() } label: {
+                Button(action: onUpdate) {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .frame(width: 24, height: 24)
                 }
@@ -533,7 +523,7 @@ struct PresetActionButtonsView: View {
             }
 
             HStack(spacing: 8) {
-                Button { onRename() } label: {
+                Button(action: onRename) {
                     Image(systemName: "pencil")
                         .frame(width: 24, height: 24)
                 }
@@ -541,7 +531,7 @@ struct PresetActionButtonsView: View {
                 .accessibilityLabel(L("layout.rename"))
                 .help(L("layout.rename"))
 
-                Button { onDelete() } label: {
+                Button(action: onDelete) {
                     Image(systemName: "trash")
                         .frame(width: 24, height: 24)
                 }

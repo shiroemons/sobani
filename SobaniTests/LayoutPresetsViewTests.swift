@@ -5,6 +5,48 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func presetActionsRejectNameConflictsAndReplacedRows() throws {
+        typealias Sheet = LayoutPresetsView.NameSheet
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        let manager = model.presetManager
+        let view = LayoutPresetsView(viewModel: model)
+        var errors = 0
+        session.presentAlert = { alert in
+            #expect(alert.messageText == L("layout.operation_failed"))
+            errors += 1
+            return .alertFirstButtonReturn
+        }
+        try #require(manager.savePreset(name: "Empty", states: []))
+        let empty = try #require(manager.loadPreset(named: "Empty"))
+        let disabled = view.makePresetActionButtons(for: empty)
+        #expect(!disabled.canApply)
+        #expect(!disabled.canUpdate)
+        disabled.onApply()
+        #expect(errors == 0)
+
+        Sheet.create.apply(name: "Work", to: model)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let work = try #require(manager.loadPreset(named: "Work"))
+        let actions = view.makePresetActionButtons(for: work)
+        #expect(actions.canApply)
+        #expect(actions.canUpdate)
+        Sheet.save.apply(name: "Work", to: model)
+        Sheet.rename(work).apply(name: "Empty", to: model)
+        #expect(errors == 2)
+        #expect(manager.loadPreset(named: "Empty") == empty)
+        #expect(manager.loadPreset(named: "Work") == work)
+
+        let window = try #require(session.zOrderedWindows.first)
+        try #require(manager.savePreset(name: "Work", states: [state(id: 30)]))
+        let replacement = try #require(manager.loadPreset(named: "Work"))
+        actions.onApply()
+        #expect(errors == 3)
+        #expect(session.zOrderedWindows.first === window)
+        #expect(manager.loadPreset(named: "Work") == replacement)
+        #expect(model.presetBrowser.toast == nil)
+    }
+
     @Test func sheetActionsUseTheMenuStoreAndCaptureOnlyConfirmedUpdates() throws {
         typealias Sheet = LayoutPresetsView.NameSheet
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
@@ -27,16 +69,17 @@ extension WindowSessionTests {
         let home = try #require(manager.loadPreset(named: "Home"))
         #expect(home.id == saved.id)
         session.presentAlert = { _ in .alertSecondButtonReturn }
-        model.updateLayout(home)
+        let actions = LayoutPresetsView(viewModel: model).makePresetActionButtons(for: home)
+        actions.onUpdate()
         #expect(browser.toast == nil)
         session.presentAlert = { _ in
             window.applyOpacity(0.7)
             return .alertFirstButtonReturn
         }
-        model.updateLayout(home)
+        actions.onUpdate()
         #expect(manager.loadPreset(named: "Home")?.states.first?.opacityLevel == 0.7)
         #expect(browser.toast == .success(String(format: L("layout.updated_message"), "Home")))
-        try #require(model.applyLayout(home))
+        actions.onApply()
         #expect(session.zOrderedWindows.first?.imageView.opacityLevel == 0.7)
         #expect(browser.toast == .success(String(format: L("layout.applied_message"), "Home")))
     }
