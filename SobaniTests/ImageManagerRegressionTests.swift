@@ -370,6 +370,40 @@ import UniformTypeIdentifiers
 }
 
 extension ImageManagerRegressionTests {
+    @Test func visibleListKeepsSelectionWhenRowsMoveAndClearsItWhenTheImageIsRemoved() throws {
+        let data = try createPNGData(width: 160, height: 80)
+        let selected = try #require(imageManager.registerPNGData(data, name: "b.png"))
+        let delegate = AppDelegate()
+        let window = delegate.makeImageWindow(image: createTestImage(), displayName: selected, windowId: 1)
+        delegate.zOrderedWindows = [window]
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)
+        model.selectedTab = .registeredImages
+        model.setPanelVisible(true)
+        model.selectedRegisteredImageName = selected
+        let host = NSHostingController(rootView: RegisteredImagesView(viewModel: model))
+        let panel = NSPanel(contentViewController: host)
+        defer {
+            panel.orderOut(nil)
+            model.setPanelVisible(false)
+            window.dismiss()
+        }
+        panel.setContentSize(CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight))
+        panel.orderFront(nil)
+        host.view.layoutSubtreeIfNeeded()
+        let added = try #require(imageManager.registerPNGData(data, name: "a.png"))
+        host.view.layoutSubtreeIfNeeded()
+        #expect(model.registeredImageNames == [added, selected])
+        #expect(model.selectedRegisteredImageName == selected)
+        #expect(model.windowCountUsingImage(named: selected) == 1)
+        model.selectedRegisteredImageName = added
+        host.view.layoutSubtreeIfNeeded()
+        #expect(model.windowCountUsingImage(named: added) == 0)
+        try #require(imageManager.removeRegisteredImage(named: added))
+        host.view.layoutSubtreeIfNeeded()
+        #expect(model.registeredImageNames == [selected])
+        #expect(model.selectedRegisteredImageName == nil)
+    }
+
     @Test func visiblePreviewReflectsReplacementEvenWhenTheFileListIsUnchanged() throws {
         let landscape = try createPNGData(width: 600, height: 300)
         let portrait = try createPNGData(width: 300, height: 600)
