@@ -1,9 +1,8 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
-/// ImagePreviewPanel の静的メソッドを検証するテスト
-@Suite("ImagePreviewPanel Static Methods Tests")
+@Suite("画像プレビュー")
 struct ImagePreviewPanelTests {
 
     // MARK: - scaledSize Tests
@@ -348,13 +347,47 @@ struct ImagePreviewPanelTests {
         #expect(result == 100...300)
     }
 
-    // MARK: - DI Tests
+}
 
-    @Test("createUI=false でインスタンス生成可能")
-    @MainActor
-    func canCreateInstanceWithoutUI() {
-        let panel = ImagePreviewPanel(createUI: false)
-        #expect(panel !== ImagePreviewPanel.shared)
-        #expect(!panel.isVisible)
+extension ImagePreviewPanelTests {
+    @Test @MainActor func previewFollowsMenuHighlightAndReleasesImageOnClose() throws {
+        let delegate = AppDelegate()
+        let menu = try #require(delegate.buildNewWindowMenuItem().submenu)
+        let item = try #require(menu.items.first { $0.action == #selector(AppDelegate.addNewWindowFromMenu) })
+        let preview = ImagePreviewPanel.shared
+        defer { preview.hide() }
+        delegate.menu(menu, willHighlight: item)
+        try #require(preview.isVisible)
+        let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        let panel = try #require(NSApp.windows.first { $0.isVisible && $0.level.rawValue == level + 1 && $0.ignoresMouseEvents })
+        let view = try #require(panel.contentView?.subviews.first as? NSImageView)
+        let image = try #require(view.image)
+        let frames = ImagePreviewPanel.calculatePanelFrames(imageSize: image.size)
+        #expect(view.frame == frames.imageFrame)
+        #expect(panel.frame.size == frames.panelSize)
+        delegate.menu(menu, willHighlight: nil)
+        #expect(!preview.isVisible)
+        #expect(view.image == nil)
+
+        let popup = NSPanel(contentRect: CGRect(x: 50, y: 50, width: 170, height: 50), styleMask: [.borderless], backing: .buffered, defer: false)
+        popup.level = NSWindow.Level(rawValue: level)
+        popup.orderFront(nil)
+        defer { popup.orderOut(nil) }
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        let context = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(context)
+        let add = try #require(context.item(withMenuTag: .addNewWindowSubmenu)?.submenu)
+        window.updateContextSubmenu(add)
+        let defaultItem = try #require(add.items.first { $0.action == #selector(ImageWindow.addNewWindow) })
+        window.menu(add, willHighlight: defaultItem)
+        #expect(panel.isVisible && view.image != nil)
+        let missing = NSMenuItem(title: "", action: #selector(ImageWindow.addNewWindowWithImage(_:)), keyEquivalent: "")
+        missing.representedObject = UUID().uuidString + ".png"
+        window.menu(add, willHighlight: missing)
+        #expect(!panel.isVisible && view.image == nil)
+        window.menu(add, willHighlight: defaultItem)
+        window.menuDidClose(add)
+        #expect(!panel.isVisible && view.image == nil)
     }
 }
