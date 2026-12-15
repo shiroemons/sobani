@@ -22,6 +22,52 @@ import Testing
 
     // MARK: - Dismiss
 
+    @Test(arguments: [true, false])
+    func escapeDismissesMenuButReachesOtherWindows(targetIsOwner: Bool) throws {
+        let sut = FloatingMenuController()
+        let owner = NSWindow()
+        let target = targetIsOwner ? owner : NSWindow()
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: .zero, in: owner)
+        func key(_ characters: String, keyCode: UInt16) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: target.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode
+            ))
+        }
+
+        let letter = try key("a", keyCode: 0)
+        #expect(sut.handleLocalEvent(letter) === letter)
+        #expect(sut.isVisible)
+        let escape = try key("\u{1B}", keyCode: AppConstants.escKeyCode)
+        try #require(escape.window === target)
+        let forwarded = sut.handleLocalEvent(escape)
+        #expect(!sut.isVisible)
+        #expect(forwarded === (targetIsOwner ? nil : escape))
+
+        sut.show(atScreenPoint: .zero, in: owner)
+        sut.show(atScreenPoint: .zero, in: target)
+        NSApplication.shared.sendEvent(letter)
+        #expect(sut.isVisible)
+        NSApplication.shared.sendEvent(escape)
+        #expect(!sut.isVisible)
+    }
+
+    @Test func menuStaysOpenForOwnActivationAndClosesOnDeactivation() {
+        let sut = FloatingMenuController()
+        let window = NSWindow()
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: .zero, in: window)
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.didActivateApplicationNotification, object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
+        )
+        #expect(sut.isVisible)
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        #expect(!sut.isVisible)
+    }
+
     @Test func movingToAnotherSpaceDismissesAnOpenMenu() {
         let sut = FloatingMenuController()
         let window = NSWindow(

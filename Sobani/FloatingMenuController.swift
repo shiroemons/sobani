@@ -383,25 +383,27 @@ extension FloatingMenuController {
 
         localMonitor = NSEvent.addLocalMonitorForEvents(
             matching: mouseDownMask.union(.keyDown)) { [weak self] event in
-            guard let self else { return event }
-
-            switch event.type {
-            case .keyDown where event.keyCode == AppConstants.escKeyCode:
-                // 他の編集画面や確認ダイアログの Esc は横取りしない。
-                let target = event.window
-                let isMenuEvent = target == nil || target === self.panel || target === self.ownerWindow
-                self.dismiss()
-                return isMenuEvent ? nil : event
-            case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-                if event.window !== self.panel { self.dismiss() }
-            default:
-                break
-            }
-
-            return event
+            guard let self, self.showGeneration == generation else { return event }
+            return self.handleLocalEvent(event)
         }
 
         installActivationObservers(generation: generation)
+    }
+
+    func handleLocalEvent(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .keyDown where event.keyCode == AppConstants.escKeyCode:
+            // 他の編集画面や確認ダイアログの Esc は横取りしない。
+            let target = event.window
+            let isMenuEvent = target == nil || target === panel || target === ownerWindow
+            dismiss()
+            return isMenuEvent ? nil : event
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            if event.window !== panel { dismiss() }
+        default:
+            break
+        }
+        return event
     }
 
     private func installActivationObservers(generation: UInt64) {
