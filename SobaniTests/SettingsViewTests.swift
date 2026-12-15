@@ -39,6 +39,80 @@ import Testing
         return ManagementPanelTestHost(view, size: CGSize(width: 640, height: 1000))
     }
 
+    @Test func inputSourceChangeRefreshesLabelsWithoutRegisteringShortcuts() async throws {
+        configurePreferences()
+        let center = NotificationCenter()
+        final class Layout {
+            var label = "A"
+        }
+        let layout = Layout()
+        let hotkeys = HotkeyEditor(settings: settings, manager: editor.manager) { _ in layout.label }
+        model.setPanelVisible(true)
+        let view = SettingsView(viewModel: model, hotkeys: hotkeys, inputSourceNotifications: center)
+        let host = ManagementPanelTestHost(view)
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { hotkeys.display.rows.first?.label == "A" }
+        let original = hotkeys.display.rows.map(\.binding)
+        layout.label = "Q"
+        center.post(name: KeyCodeMapper.inputSourceDidChange, object: nil)
+        try await host.waitForLayout { hotkeys.display.rows.first?.label == "Q" }
+        #expect(hotkeys.display.matches(original))
+        #expect(recorder.ids.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func changingAppearanceFromSettings(changeLanguage: Bool) async throws {
+        let language = LanguageManager(defaults: settings.defaults, updatesSharedBundle: false)
+        var appearances: [NSAppearance.Name?] = []
+        session.preferences = AppPreferences(languageManager: language) { appearances.append($0?.name) }
+        session.hotkeyManager = editor.manager
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(SettingsView(viewModel: model), size: CGSize(width: 640, height: 1000))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        host.panel.displayIfNeeded()
+        let switches = host.view.descendants(of: NSSwitch.self).map { $0.convert($0.bounds, to: host.view) }
+        try #require(switches.count == 3)
+        let pickers = host.view.descendants(of: NSView.self).map { $0.convert($0.bounds, to: host.view) }.filter {
+            $0.minY > switches[1].maxY && $0.maxY < switches[2].minY && $0.minX > host.view.bounds.midX && !$0.isEmpty
+        }
+        let languagePicker = try #require(pickers.min { $0.midY < $1.midY })
+        let themePicker = try #require(pickers.max { $0.midY < $1.midY })
+        try #require(languagePicker.maxY < themePicker.minY)
+        let picker = changeLanguage ? languagePicker : themePicker
+        let menu = try await host.menu(at: CGPoint(x: picker.midX, y: picker.midY))
+        let title = changeLanguage ? Language.english.displayName : AppTheme.dark.displayName
+        let item = try #require(menu.item(withTitle: title))
+        menu.performActionForItem(at: menu.index(of: item))
+        try await host.waitForLayout { changeLanguage ? language.currentLanguage == .english : session.preferences.theme == .dark }
+        #expect(session.preferences.language == (changeLanguage ? .english : .system))
+        #expect(session.preferences.theme == (changeLanguage ? .system : .dark))
+        #expect(appearances == (changeLanguage ? [] : [.darkAqua]))
+    }
+
+    @Test func sidebarOpensLogsAndSettings() async throws {
+        configurePreferences()
+        session.hotkeyManager = editor.manager
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(ManagementPanelView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let bottom = host.view.isFlipped ? host.view.bounds.height : 0
+        let offset: CGFloat = host.view.isFlipped ? -1 : 1
+        try host.click(at: CGPoint(x: 50, y: bottom + 60 * offset))
+        try await host.waitForLayout { model.selectedTab == .logs }
+        try host.click(at: CGPoint(x: 50, y: bottom + 25 * offset))
+        try await host.waitForLayout { model.selectedTab == .settings && host.view.descendants(of: NSSwitch.self).count == 3 }
+        #expect(recorder.ids.isEmpty)
+    }
+
     @Test func languageChangeUpdatesOnlyThePanelUsingThosePreferences() throws {
         configurePreferences()
         let controller = ManagementPanelController(appDelegate: session)

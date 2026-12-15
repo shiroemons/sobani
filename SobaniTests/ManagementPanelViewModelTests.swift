@@ -272,6 +272,7 @@ import Testing
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
         let service = MockLoginItemService(mockStatus: status)
         let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
+        delegate.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
         let model = ManagementPanelViewModel(appDelegate: delegate)
         model.setPanelVisible(true)
         let settings = HotkeySettings(defaults: defaults)
@@ -284,7 +285,6 @@ import Testing
         }
         let manager = CarbonHotkeyManager(backend: backend)
         let editor = HotkeyEditor(settings: settings, manager: manager)
-        delegate.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
         let view = SettingsView(viewModel: model, hotkeys: editor)
         #expect(service.statusReadCount == 0)
         let host = NSHostingController(rootView: view)

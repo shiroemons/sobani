@@ -4,7 +4,11 @@ import Observation
 @MainActor @Observable
 final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
-    var preferences: AppPreferences { appDelegate?.preferences ?? .shared }
+    // ウィンドウの破棄中も、パネルの設定先と通知元は作成時のセッションに固定する。
+    let preferences: AppPreferences
+    let loginManager: LaunchAtLoginManager
+    let hotkeyManager: CarbonHotkeyManager
+    let updater: SparkleManager
     var currentLocale: Locale {
         let language = preferences.language
         return language == .system ? .autoupdatingCurrent : Locale(identifier: language.rawValue)
@@ -78,6 +82,10 @@ final class ManagementPanelViewModel {
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
     init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager? = nil) {
         self.appDelegate = appDelegate
+        self.preferences = appDelegate.preferences
+        self.loginManager = appDelegate.loginManager
+        self.hotkeyManager = appDelegate.hotkeyManager
+        self.updater = appDelegate.updater
         self.presetManager = presetManager ?? appDelegate.presetManager
         self.positionLogger = appDelegate.positionLogger
         self.imageManager = imageManager ?? appDelegate.imageManager

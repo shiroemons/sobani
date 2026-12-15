@@ -6,7 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     let viewModel: ManagementPanelViewModel
     private let appVersion = AppConstants.appVersion
-    private let loginManager: LaunchAtLoginManager
+    private let inputSourceNotifications: NotificationCenter
     private let preferences: AppPreferences
     // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
     @State private var loginStatus: SMAppService.Status = .notRegistered
@@ -16,17 +16,21 @@ struct SettingsView: View {
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
 
-    init(viewModel: ManagementPanelViewModel, hotkeys: HotkeyEditor? = nil) {
+    init(
+        viewModel: ManagementPanelViewModel,
+        hotkeys: HotkeyEditor? = nil,
+        inputSourceNotifications: NotificationCenter = DistributedNotificationCenter.default()
+    ) {
         let preferences = viewModel.preferences
         self.viewModel = viewModel
-        self.loginManager = viewModel.appDelegate?.loginManager ?? .shared
+        self.inputSourceNotifications = inputSourceNotifications
         self.preferences = preferences
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
         _ghostAlpha = State(initialValue: GhostModeSettings.loadAlpha(from: preferences.defaults))
         _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
             settings: HotkeySettings(defaults: preferences.defaults),
-            manager: viewModel.appDelegate?.hotkeyManager ?? .shared
+            manager: viewModel.hotkeyManager
         ))
         _currentLanguage = State(initialValue: preferences.language)
     }
@@ -57,7 +61,7 @@ struct SettingsView: View {
             guard viewModel.isPanelVisible else { return }
             syncPreferences()
         }
-        .onReceive(DistributedNotificationCenter.default().publisher(for: KeyCodeMapper.inputSourceDidChange)
+        .onReceive(inputSourceNotifications.publisher(for: KeyCodeMapper.inputSourceDidChange)
             .receive(on: RunLoop.main)) { _ in
             hotkeys.sync(refreshLabels: true)
         }
@@ -66,7 +70,7 @@ struct SettingsView: View {
 
     private func syncSettingsFromStorage() {
         guard viewModel.isPanelVisible else { return }
-        loginStatus = loginManager.status
+        loginStatus = viewModel.loginManager.status
         syncPreferences()
     }
 
@@ -88,7 +92,7 @@ struct SettingsView: View {
     // システム側からの同期では再登録せず、ユーザーの切り替えだけを反映する。
     private var launchAtLogin: Binding<Bool> {
         Binding(get: { loginStatus.isRegistered }, set: { requested in
-            loginStatus = loginManager.applySelection(requested)
+            loginStatus = viewModel.loginManager.applySelection(requested)
         })
     }
 
@@ -98,7 +102,7 @@ struct SettingsView: View {
             Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
             if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
-                    loginManager.openSystemSettingsIfApprovalRequired()
+                    viewModel.loginManager.openSystemSettingsIfApprovalRequired()
                 }
             }
 
@@ -237,7 +241,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            UpdateCheckButton(manager: viewModel.appDelegate?.updater ?? .shared)
+            UpdateCheckButton(manager: viewModel.updater)
         }
     }
 }
@@ -260,15 +264,23 @@ struct UpdateCheckButton: View {
 @MainActor @Observable
 final class HotkeyEditor {
     private let settings: HotkeySettings
+    private let shortcutLabel: (AppDelegate.HotkeyBinding) -> String
     let manager: CarbonHotkeyManager
     private(set) var isEnabled = false
     private(set) var recordingAction: AppDelegate.KeyboardAction?
     private(set) var display = HotkeyDisplay()
     @ObservationIgnored private var hasLoaded = false
 
-    init(settings: HotkeySettings = .shared, manager: CarbonHotkeyManager = .shared) {
+    init(
+        settings: HotkeySettings = .shared,
+        manager: CarbonHotkeyManager = .shared,
+        shortcutLabel: @escaping (AppDelegate.HotkeyBinding) -> String = {
+            KeyCodeMapper.shortcutDisplayString(keyCode: $0.keyCode, modifiers: $0.modifiers)
+        }
+    ) {
         self.settings = settings
         self.manager = manager
+        self.shortcutLabel = shortcutLabel
     }
 
     func beginRecording(_ action: AppDelegate.KeyboardAction) {
@@ -321,9 +333,7 @@ final class HotkeyEditor {
         if enabled != isEnabled { isEnabled = enabled }
         if !enabled, recordingAction != nil { recordingAction = nil }
         let config = enabled ? settings.buildConfig() : AppDelegate.HotkeyConfig(bindings: [])
-        let updated = display.updated(bindings: config.bindings, refreshLabels: refreshLabels) { binding in
-            KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
-        }
+        let updated = display.updated(bindings: config.bindings, refreshLabels: refreshLabels, label: shortcutLabel)
         // 初回表示とキーボード配列の変更だけでは、登録済みのキーを取り直さない。
         let changedExternally = hasLoaded && !register && recordingAction == nil && updated != nil
             && (!refreshLabels || !display.matches(config.bindings))
