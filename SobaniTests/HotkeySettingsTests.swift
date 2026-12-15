@@ -41,8 +41,7 @@ import Testing
         settings.setKeyCode(10, for: action)
         settings.setModifiers([.command, .shift], for: action)
         let binding = try #require(settings.buildConfig().bindings.first { $0.action == action })
-        #expect(settings.keyCode(for: action) == 10)
-        #expect(settings.modifiers(for: action) == [.command, .shift])
+        #expect(settings.binding(for: action) == binding)
         #expect(binding.keyCode == 10)
         #expect(binding.modifiers == [.command, .shift])
         #expect(!HotkeySettings.isDefault(binding))
@@ -63,6 +62,31 @@ import Testing
 
         settings.resetAllToDefaults()
         #expect(settings.buildConfig().bindings == defaults)
+    }
+
+    @Test func settingsDisplayRefreshesAfterBindingsOrKeyboardLayoutChange() throws {
+        let initial = try #require(SettingsView.HotkeyDisplay().updated(bindings: settings.buildConfig().bindings) { _ in
+            "Initial layout"
+        })
+        #expect(!initial.hasDuplicates)
+        #expect(!initial.hasNonDefaults)
+        #expect(initial.updated(bindings: settings.buildConfig().bindings) { _ in
+            Issue.record("割り当てが変わらない場合は表示名を再計算しない")
+            return ""
+        } == nil)
+
+        let keyCode = settings.binding(for: .toggleGhostMode).keyCode
+        settings.setKeyCode(keyCode, for: .toggleVisibility)
+        let updated = try #require(initial.updated(bindings: settings.buildConfig().bindings) { "Key \($0.keyCode)" })
+        #expect(updated.labels[.toggleVisibility] == "Key \(keyCode)")
+        #expect(updated.hasDuplicates)
+        #expect(updated.hasNonDefaults)
+
+        let newLayout = try #require(updated.updated(bindings: updated.bindings, refreshLabels: true) { _ in "New layout" })
+        #expect(newLayout.labels[.toggleVisibility] == "New layout")
+        let disabled = try #require(newLayout.updated(bindings: []) { _ in "" })
+        #expect(disabled.labels.isEmpty)
+        #expect(!disabled.hasDuplicates && !disabled.hasNonDefaults)
     }
 
     @Test(arguments: [-1, 70_000, Int.max])
@@ -89,8 +113,9 @@ import Testing
         settings.defaults.set(-5, forKey: AppConstants.hotkeyToggleVisibilityKeyCodeKey)
         let polluted: NSEvent.ModifierFlags = [.option, .capsLock]
         settings.defaults.set(Int(polluted.rawValue), forKey: AppConstants.hotkeyToggleVisibilityModifiersKey)
-        #expect(settings.keyCode(for: .toggleVisibility) == AppConstants.optionHKeyCode)
-        #expect(settings.modifiers(for: .toggleVisibility) == .option)
+        let binding = settings.binding(for: .toggleVisibility)
+        #expect(binding.keyCode == AppConstants.optionHKeyCode)
+        #expect(binding.modifiers == .option)
     }
 
     @Test func setModifiersDropsUnsupportedFlags() {

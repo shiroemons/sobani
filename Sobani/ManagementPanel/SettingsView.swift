@@ -13,11 +13,8 @@ struct SettingsView: View {
     @State private var currentTheme = AppThemeSettings.currentTheme
     @State private var currentLanguage: Language
     @State private var areHotkeysEnabled = HotkeySettings.shared.isEnabled
-    @State private var hotkeyBindings: [AppDelegate.HotkeyBinding] = []
-    @State private var hotkeyLabels: [AppDelegate.KeyboardAction: String] = [:]
+    @State private var hotkeyDisplay = HotkeyDisplay()
     @State private var recordingAction: AppDelegate.KeyboardAction?
-    @State private var hasDuplicateHotkeys = false
-    @State private var hasNonDefaultHotkeys = false
     @State private var canCheckForUpdates = false
 
     init(
@@ -44,12 +41,10 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             syncSettingsFromStorage()
-            updateHotkeyState()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             guard let window = note.object as? NSWindow, window === viewModel.presentingWindow else { return }
             syncSettingsFromStorage()
-            updateHotkeyState()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             syncSettingsFromStorage()
@@ -60,7 +55,7 @@ struct SettingsView: View {
         }
         .onReceive(DistributedNotificationCenter.default().publisher(for: KeyCodeMapper.inputSourceDidChange)
             .receive(on: RunLoop.main)) { _ in
-            updateHotkeyState()
+            updateHotkeyState(refreshLabels: true)
         }
         .onDisappear {
             guard recordingAction != nil else { return }
@@ -88,6 +83,7 @@ struct SettingsView: View {
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
         let savedHotkeyEnabled = HotkeySettings.shared.isEnabled
         if areHotkeysEnabled != savedHotkeyEnabled { areHotkeysEnabled = savedHotkeyEnabled }
+        updateHotkeyState()
     }
 
     // MARK: - General
@@ -178,11 +174,11 @@ struct SettingsView: View {
             Toggle(L("management.hotkey_enabled"), isOn: hotkeyEnabledBinding())
 
             if areHotkeysEnabled {
-                ForEach(hotkeyBindings, id: \.action) { binding in
+                ForEach(hotkeyDisplay.bindings, id: \.action) { binding in
                     hotkeyRow(binding: binding)
                 }
 
-                if hasDuplicateHotkeys {
+                if hotkeyDisplay.hasDuplicates {
                     Label(
                         L("management.hotkey_duplicate_warning"),
                         systemImage: "exclamationmark.triangle"
@@ -194,7 +190,7 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
 
-                if hasNonDefaultHotkeys {
+                if hotkeyDisplay.hasNonDefaults {
                     HStack {
                         Spacer()
                         Button {
@@ -235,7 +231,7 @@ struct SettingsView: View {
                 .accessibilityLabel(L("management.hotkey_reset_default"))
             }
             HotkeyRecorderButton(
-                shortcutLabel: hotkeyLabels[action, default: ""],
+                shortcutLabel: hotkeyDisplay.labels[action, default: ""],
                 actionLabel: action.label,
                 isRecording: recordingBinding(for: action),
                 onCapture: { code, mods in
@@ -266,15 +262,12 @@ struct SettingsView: View {
         )
     }
 
-    private func updateHotkeyState() {
-        let bindings = HotkeySettings.shared.buildConfig().bindings
-        hotkeyBindings = bindings
-        let shortcuts = bindings.map { (keyCode: $0.keyCode, modifiers: $0.modifiers) }
-        hasDuplicateHotkeys = HotkeyInputValidator.containsDuplicates(shortcuts)
-        hasNonDefaultHotkeys = bindings.contains { !HotkeySettings.isDefault($0) }
-        hotkeyLabels = Dictionary(uniqueKeysWithValues: bindings.map { binding in
-            (binding.action, KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers))
-        })
+    private func updateHotkeyState(refreshLabels: Bool = false) {
+        let bindings = areHotkeysEnabled ? HotkeySettings.shared.buildConfig().bindings : []
+        let updated = hotkeyDisplay.updated(bindings: bindings, refreshLabels: refreshLabels) { binding in
+            KeyCodeMapper.shortcutDisplayString(keyCode: binding.keyCode, modifiers: binding.modifiers)
+        }
+        if let updated { hotkeyDisplay = updated }
     }
 
     // MARK: - Hotkey Bindings
@@ -315,6 +308,30 @@ struct SettingsView: View {
             .disabled(!canCheckForUpdates)
             // 確認中・ダウンロード中は押せない。状態の変化は KVO で受け取る
             .onReceive(SparkleManager.shared.canCheckForUpdatesPublisher) { canCheckForUpdates = $0 }
+        }
+    }
+}
+
+extension SettingsView {
+    struct HotkeyDisplay {
+        private(set) var bindings: [AppDelegate.HotkeyBinding] = []
+        private(set) var labels: [AppDelegate.KeyboardAction: String] = [:]
+        private(set) var hasDuplicates = false
+        private(set) var hasNonDefaults = false
+
+        func updated(
+            bindings: [AppDelegate.HotkeyBinding],
+            refreshLabels: Bool = false,
+            label: (AppDelegate.HotkeyBinding) -> String
+        ) -> Self? {
+            guard refreshLabels || bindings != self.bindings else { return nil }
+            let shortcuts = bindings.map { (keyCode: $0.keyCode, modifiers: $0.modifiers) }
+            return Self(
+                bindings: bindings,
+                labels: Dictionary(uniqueKeysWithValues: bindings.map { ($0.action, label($0)) }),
+                hasDuplicates: HotkeyInputValidator.containsDuplicates(shortcuts),
+                hasNonDefaults: bindings.contains { !HotkeySettings.isDefault($0) }
+            )
         }
     }
 }

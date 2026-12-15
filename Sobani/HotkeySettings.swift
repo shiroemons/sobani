@@ -116,14 +116,13 @@ struct HotkeySettings {
 
     // MARK: - Action-based Accessors
 
-    func keyCode(for action: AppDelegate.KeyboardAction) -> UInt16 {
-        let cfg = Self.actionConfig(for: action)
-        return storedKeyCode(forKey: cfg.keyCodeKey, default: cfg.defaultKeyCode)
-    }
-
-    func modifiers(for action: AppDelegate.KeyboardAction) -> NSEvent.ModifierFlags {
-        let cfg = Self.actionConfig(for: action)
-        return storedModifiers(forKey: cfg.modifiersKey, default: cfg.defaultModifiers)
+    func binding(for action: AppDelegate.KeyboardAction) -> AppDelegate.HotkeyBinding {
+        let config = Self.actionConfig(for: action)
+        return AppDelegate.HotkeyBinding(
+            action: action,
+            keyCode: storedKeyCode(forKey: config.keyCodeKey, default: config.defaultKeyCode),
+            modifiers: storedModifiers(forKey: config.modifiersKey, default: config.defaultModifiers)
+        )
     }
 
     func setKeyCode(_ keyCode: UInt16, for action: AppDelegate.KeyboardAction) {
@@ -138,33 +137,15 @@ struct HotkeySettings {
     }
 
     func buildConfig() -> AppDelegate.HotkeyConfig {
-        AppDelegate.HotkeyConfig(
-            bindings: AppDelegate.KeyboardAction.allCases.map { action in
-                AppDelegate.HotkeyBinding(
-                    action: action,
-                    keyCode: keyCode(for: action),
-                    modifiers: modifiers(for: action)
-                )
-            }
-        )
+        AppDelegate.HotkeyConfig(bindings: AppDelegate.KeyboardAction.allCases.map(binding(for:)))
     }
 
     // MARK: - Defaults
 
-    /// 指定アクションのデフォルトキーコードを返す
-    static func defaultKeyCode(for action: AppDelegate.KeyboardAction) -> UInt16 {
-        actionConfig(for: action).defaultKeyCode
-    }
-
-    /// 指定アクションのデフォルト修飾キーを返す
-    static func defaultModifiers(for action: AppDelegate.KeyboardAction) -> NSEvent.ModifierFlags {
-        actionConfig(for: action).defaultModifiers
-    }
-
     /// 指定アクションのホットキーがデフォルト値かどうかを返す
     static func isDefault(_ binding: AppDelegate.HotkeyBinding) -> Bool {
-        binding.keyCode == defaultKeyCode(for: binding.action)
-            && binding.modifiers == defaultModifiers(for: binding.action)
+        let config = actionConfig(for: binding.action)
+        return binding.keyCode == config.defaultKeyCode && binding.modifiers == config.defaultModifiers
     }
 
     // MARK: - Reset
