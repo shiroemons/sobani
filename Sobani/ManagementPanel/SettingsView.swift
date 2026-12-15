@@ -5,7 +5,6 @@ import SwiftUI
 
 struct SettingsView: View {
     let viewModel: ManagementPanelViewModel
-    private let appVersion = AppConstants.appVersion
     private let inputSourceNotifications: NotificationCenter
     private let preferences: AppPreferences
     // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
@@ -236,7 +235,7 @@ struct SettingsView: View {
             HStack {
                 Text(L("management.current_version"))
                 Spacer()
-                Text("v\(appVersion)")
+                Text("v\(AppConstants.versionInfo.version)")
                     .font(.body.monospaced())
                     .foregroundStyle(.secondary)
             }

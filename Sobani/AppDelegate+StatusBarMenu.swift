@@ -432,13 +432,12 @@ extension AppDelegate {
     }
 
     @objc func showAbout() {
-        let version = AppConstants.appVersion
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        let info = AppConstants.versionInfo
 
         // macOS 標準 About パネルが自動で「バージョン / Version」プレフィックスを付与するため値のみ渡す
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationVersion: version,
-            .version: build == version ? "" : build
+            .applicationVersion: info.version,
+            .version: info.buildLabel
         ])
         NSApp.activate()
     }

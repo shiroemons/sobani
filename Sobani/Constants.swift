@@ -263,9 +263,18 @@ enum AppConstants {
     static let minimapDragMinimumDistance: CGFloat = 3
 
     // App Version
-    static var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+    struct VersionInfo: Sendable {
+        let version: String
+        let buildLabel: String
+
+        init(info: [String: Any]?) {
+            let release = info?["CFBundleShortVersionString"] as? String ?? ""
+            let build = info?["CFBundleVersion"] as? String ?? ""
+            version = release.isEmpty ? "unknown" : release
+            buildLabel = build == version ? "" : build
+        }
     }
+    static let versionInfo = VersionInfo(info: Bundle.main.infoDictionary)
 
     // MARK: - Notifications
     static let imageWindowStateDidChange = Notification.Name(

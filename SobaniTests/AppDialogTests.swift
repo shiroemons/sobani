@@ -4,6 +4,21 @@ import Testing
 @testable import Sobani
 
 @Suite @MainActor struct AppDialogTests {
+    @Test func versionInfoOmitsDuplicateBuildsAndHandlesMissingMetadata() {
+        let unknown = AppConstants.VersionInfo(info: nil)
+        #expect(unknown.version == "unknown")
+        #expect(unknown.buildLabel.isEmpty)
+        let invalid = AppConstants.VersionInfo(info: ["CFBundleShortVersionString": "", "CFBundleVersion": 123])
+        #expect(invalid.version == "unknown")
+        #expect(invalid.buildLabel.isEmpty)
+        let same = AppConstants.VersionInfo(info: ["CFBundleShortVersionString": "1.2", "CFBundleVersion": "1.2"])
+        #expect(same.version == "1.2")
+        #expect(same.buildLabel.isEmpty)
+        let different = AppConstants.VersionInfo(info: ["CFBundleShortVersionString": "1.2", "CFBundleVersion": "123"])
+        #expect(different.version == "1.2")
+        #expect(different.buildLabel == "123")
+    }
+
     @Test("メニューから開いた「このアプリについて」に現在のバージョンを表示する")
     func aboutPanelShowsCurrentVersion() throws {
         let delegate = AppDelegate()
@@ -15,7 +30,7 @@ import Testing
         let panel = try #require(NSApp.windows.first { $0.isVisible && !visible.contains($0) && $0.canBecomeKey })
         defer { panel.orderOut(nil) }
         let labels = try #require(panel.contentView).descendants(of: NSTextField.self)
-        #expect(labels.contains { $0.stringValue.contains(AppConstants.appVersion) })
+        #expect(labels.contains { $0.stringValue.contains(AppConstants.versionInfo.version) })
     }
 
     @Test("確認ダイアログで選択したキャンセルを呼び出し元に返す")
