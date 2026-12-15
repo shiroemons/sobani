@@ -431,12 +431,6 @@ extension AppDelegate {
             SliderMenuItemFactory.updatePercentLabel(in: container, value: value)
         }
         applyGlobalGhostAlpha(value)
-        // 開いている管理パネルに共通値（「デフォルトを使用（xx%）」の表示）を反映させる
-        NotificationCenter.default.post(
-            name: AppConstants.imageWindowStateDidChange,
-            object: nil,
-            userInfo: [AppConstants.notificationTriggerKey: AppConstants.SnapshotTrigger.ghostAlpha.rawValue]
-        )
     }
 
     @objc func changeLanguage(_ sender: NSMenuItem) {

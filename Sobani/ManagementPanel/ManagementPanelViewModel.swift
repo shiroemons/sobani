@@ -102,6 +102,7 @@ final class ManagementPanelViewModel {
             windowCountByImageName = [:]
             return
         }
+        let globalGhostAlpha = GhostModeSettings.globalAlpha
         let newWindows = appDelegate.zOrderedWindows.map { imageWindow in
             // 位置・サイズは画像（imageView）基準。WindowState・プリセット・位置エディタと同じ座標系にそろえる
             let imageFrame = imageWindow.imageFrameInScreen
@@ -122,7 +123,7 @@ final class ManagementPanelViewModel {
                 originalImage: imageWindow.imageView.originalImage,
                 cropRect: imageWindow.imageView.cropRect,
                 customGhostAlpha: imageWindow.customGhostAlpha,
-                effectiveGhostAlpha: imageWindow.effectiveGhostAlpha,
+                effectiveGhostAlpha: imageWindow.customGhostAlpha ?? globalGhostAlpha,
                 isEditingCrop: imageWindow.isEditingCrop,
                 isRemovingBackground: imageWindow.isRemovingBackground,
                 originX: imageFrame.minX,
@@ -222,14 +223,6 @@ extension ManagementPanelViewModel {
         for window in appDelegate.zOrderedWindows where selection.isEmpty || selection.contains(window.windowId) {
             window.applyOpacity(opacity)
         }
-        triggerRefresh()
-    }
-
-    /// ゴーストモードの共通の不透明度を変更して各ウィンドウの見た目に反映し、パネルの表示も更新する。
-    ///
-    /// 見た目の再適用は状態変更通知を伴わないため、ここで再構築する。
-    func applyGlobalGhostAlpha(_ alpha: CGFloat) {
-        appDelegate?.applyGlobalGhostAlpha(alpha)
         triggerRefresh()
     }
 

@@ -56,7 +56,7 @@ struct SettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)) { _ in
-            syncSettingsFromStorage()
+            syncPreferences()
         }
         .onReceive(DistributedNotificationCenter.default().publisher(for: KeyCodeMapper.inputSourceDidChange)
             .receive(on: RunLoop.main)) { _ in
@@ -71,6 +71,11 @@ struct SettingsView: View {
 
     private func syncSettingsFromStorage() {
         loginStatus = loginManager.status
+        syncPreferences()
+    }
+
+    // スライダー操作などの設定保存では、OS のログイン項目を再照会しない。
+    private func syncPreferences() {
         let snapEnabled = SnapSettings.isEnabled
         if isSnapEnabled != snapEnabled { isSnapEnabled = snapEnabled }
         let savedGhostAlpha = GhostModeSettings.globalAlpha
@@ -120,14 +125,13 @@ struct SettingsView: View {
             HStack {
                 Text(L("management.ghost_alpha"))
                 OpacitySliderRow(
-                    value: $ghostAlpha,
+                    value: Binding(get: { ghostAlpha }, set: { value in
+                        ghostAlpha = value
+                        viewModel.appDelegate?.applyGlobalGhostAlpha(value)
+                    }),
                     range: AppConstants.ghostModeAlphaMin...AppConstants.ghostModeAlphaMax,
                     valueFont: .body.monospaced()
                 )
-                .onChange(of: ghostAlpha) {
-                    guard ghostAlpha != GhostModeSettings.globalAlpha else { return }
-                    viewModel.applyGlobalGhostAlpha(ghostAlpha)
-                }
             }
         }
     }

@@ -431,6 +431,8 @@ extension AppDelegate {
         if let raw = notification.userInfo?[AppConstants.notificationTriggerKey] as? String,
            let trigger = AppConstants.SnapshotTrigger(rawValue: raw) {
             guard trigger != .editing else { return }
+            // 共通値は設定側で保存済み。個別値が変わった窓だけを配置保存の対象にする。
+            if trigger == .ghostAlpha, notification.object == nil { return }
             if Self.userGeometryTriggers.contains(trigger), let imageWindow = notification.object as? ImageWindow {
                 guard zOrderedWindows.contains(where: { $0 === imageWindow }) else { return }
                 releaseAutomaticRestoration(windowId: imageWindow.windowId)

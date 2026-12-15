@@ -385,10 +385,6 @@ extension ImageWindow {
         customGhostAlpha ?? GhostModeSettings.globalAlpha
     }
 
-    private var composedImageAlpha: CGFloat {
-        GeometryUtils.effectiveOpacity(imageView.opacityLevel, isGhost: isGhostMode, ghostAlpha: effectiveGhostAlpha)
-    }
-
     @objc func toggleGhostMode() {
         setGhostMode(!isGhostMode)
     }
@@ -401,7 +397,7 @@ extension ImageWindow {
         } else {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = AppConstants.ghostModeAnimationDuration
-                imageView.animator().alphaValue = composedImageAlpha
+                refreshImageAlpha(animated: true)
             }
         }
         window.ignoresMouseEvents = enabled
@@ -423,8 +419,12 @@ extension ImageWindow {
     ///
     /// ゴーストの共通 alpha（`GhostModeSettings.globalAlpha`）を変えたときなど、
     /// ウィンドウ側の状態が変わらないまま見た目だけ更新したい場合に呼ぶ。
-    func refreshImageAlpha() {
-        imageView.alphaValue = composedImageAlpha
+    func refreshImageAlpha(globalGhostAlpha: CGFloat? = nil, animated: Bool = false) {
+        let target = animated ? imageView.animator() : imageView
+        target.alphaValue = GeometryUtils.effectiveOpacity(
+            imageView.opacityLevel, isGhost: isGhostMode,
+            ghostAlpha: customGhostAlpha ?? globalGhostAlpha ?? GhostModeSettings.globalAlpha
+        )
     }
 }
 

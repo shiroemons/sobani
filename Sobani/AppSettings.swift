@@ -8,10 +8,7 @@ enum SnapSettings {
 }
 
 enum GhostModeSettings {
-    static var globalAlpha: CGFloat {
-        get { loadAlpha(from: .standard) }
-        set { saveAlpha(newValue, to: .standard) }
-    }
+    static var globalAlpha: CGFloat { loadAlpha(from: .standard) }
 
     static func loadAlpha(from defaults: UserDefaults) -> CGFloat {
         let key = AppConstants.ghostModeAlphaKey
@@ -21,10 +18,13 @@ enum GhostModeSettings {
         return GeometryUtils.clampedGhostAlpha(CGFloat(value))
     }
 
-    static func saveAlpha(_ value: CGFloat, to defaults: UserDefaults) {
-        guard value.isFinite else { return }
+    @discardableResult
+    static func saveAlpha(_ value: CGFloat, to defaults: UserDefaults) -> CGFloat? {
+        guard value.isFinite else { return nil }
         let clamped = GeometryUtils.clampedGhostAlpha(value)
+        guard defaults.double(forKey: AppConstants.ghostModeAlphaKey) != Double(clamped) else { return nil }
         defaults.set(Double(clamped), forKey: AppConstants.ghostModeAlphaKey)
+        return clamped
     }
 }
 

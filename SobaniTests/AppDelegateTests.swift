@@ -441,6 +441,33 @@ extension WindowSessionTests {
 }
 
 extension WindowSessionTests {
+    @Test func globalGhostAlphaOnlyChangesWindowsUsingTheDefaultWithoutSavingPositions() throws {
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        var ghost = state()
+        ghost.isGhostMode = true
+        ghost.opacityLevel = 0.5
+        var custom = ghost
+        custom.windowId = 2
+        custom.customGhostAlpha = 0.4
+        session.restoreWindows([ghost, custom, state(id: 3)], images: images)
+        session.startWindowMonitoring()
+        let inherited = try #require(session.imageWindow(forWindowId: 1))
+        let overridden = try #require(session.imageWindow(forWindowId: 2))
+        let ordinary = try #require(session.imageWindow(forWindowId: 3))
+        session.applyGlobalGhostAlpha(0.8, in: defaults)
+        #expect(GeometryUtils.isApproximatelyEqual(inherited.imageView.alphaValue, 0.4))
+        #expect(GeometryUtils.isApproximatelyEqual(overridden.imageView.alphaValue, 0.2))
+        #expect(ordinary.imageView.alphaValue == 1)
+        #expect(GhostModeSettings.saveAlpha(0.8, to: defaults) == nil)
+        session.applyGlobalGhostAlpha(.nan, in: defaults)
+        #expect(!session.persistDebouncer.isPending)
+        #expect(!session.snapshotDebouncer.isPending)
+        overridden.setCustomGhostAlpha(0.6)
+        #expect(session.persistDebouncer.isPending)
+        session.persistDebouncer.flush()
+        #expect(session.stateManager.loadStates().first { $0.windowId == 2 }?.customGhostAlpha == 0.6)
+    }
+
     @Test func visibilityAndOrderingSurviveMenuAndKeyboardActions() throws {
         session.restoreWindows([state(), state(id: 2), state(id: 3)], images: images)
         let back = try #require(session.imageWindow(forWindowId: 1))
