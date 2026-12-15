@@ -42,12 +42,8 @@ final class ImageManager {
         thumbnailCache.totalCostLimit = 12 * 1024 * 1024
         let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
         self.appSupportURL = appDir
-        if let appDir {
-            self.imagesDirectoryURL = AppSupportDirectory.ensureSubdirectory(
-                "images", in: appDir, logger: logger
-            )
-        } else {
-            self.imagesDirectoryURL = nil
+        self.imagesDirectoryURL = appDir.map { [logger] directory in
+            AppSupportDirectory.ensureSubdirectory("images", in: directory, logger: logger)
         }
     }
 
@@ -86,15 +82,12 @@ final class ImageManager {
         let maxFileNameBytes = 255
         var finalURL = initialURL
         var counter = 1
-        while FileManager.default.fileExists(atPath: finalURL.path) {
+        // リンク先が失われても、そのリンク自体の名前は使用中。
+        while (try? FileManager.default.attributesOfItem(atPath: finalURL.path)) != nil {
             let counterSuffix = "_\(counter)\(extSuffix)"
             let maxBaseBytes = max(1, maxFileNameBytes - counterSuffix.utf8.count)
             let trimmedBase = PathSanitizer.truncate(baseName, maxByteCount: maxBaseBytes)
-            let candidateName = "\(trimmedBase)\(counterSuffix)"
-            guard let candidateURL = PathSanitizer.safeURL(name: candidateName, in: directory) else {
-                return nil
-            }
-            finalURL = candidateURL
+            finalURL = directory.appendingPathComponent("\(trimmedBase)\(counterSuffix)")
             counter += 1
         }
         return finalURL
@@ -310,7 +303,8 @@ extension ImageManager {
 
     /// CGImage を PNG データにエンコードする。ImageIO はスレッドセーフなため、どのキューから呼んでもよい。
     nonisolated static func pngData(from cgImage: CGImage) -> Data? {
-        guard let data = CFDataCreateMutable(nil, 0),
+        guard isAcceptableImageSize(width: cgImage.width, height: cgImage.height),
+              let data = CFDataCreateMutable(nil, 0),
               let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
         else { return nil }
         CGImageDestinationAddImage(destination, cgImage, nil)
@@ -392,17 +386,17 @@ extension ImageManager {
     func resetCustomDefault() -> Bool {
         guard let url = customDefaultURL else { return false }
         do {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) {
-                guard !isDirectory.boolValue else { return false }
-                try FileManager.default.removeItem(at: url)
-            }
-            invalidateDefaultImage()
-            return true
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType != .typeDirectory else { return false }
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            // 外部で削除済みでも、以前の画像を表示するキャッシュは破棄する。
         } catch {
             logger.error("Failed to reset custom default: \(error.localizedDescription)")
             return false
         }
+        invalidateDefaultImage()
+        return true
     }
 
     private func invalidateDefaultImage() {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import ImageIO
 import SwiftUI
@@ -459,6 +460,125 @@ extension ImageManagerRegressionTests {
 
         imageManager.removeRegisteredImage(named: "cached.png")
         #expect(imageManager.loadRegisteredImageCached(named: "sub/cached.png") == nil)
+    }
+}
+
+extension ImageManagerRegressionTests {
+    @Test func registeringBesideDanglingLinksPreservesTheirNamesAndTargets() throws {
+        let fm = FileManager.default
+        let images = tempDirectory.appendingPathComponent("images")
+        let missing = tempDirectory.appendingPathComponent("missing.png")
+        let occupied = ["photo.png", "photo_1.png"]
+        for name in occupied {
+            try fm.createSymbolicLink(at: images.appendingPathComponent(name), withDestinationURL: missing)
+        }
+        let data = try createTestPNGData()
+        let source = tempDirectory.appendingPathComponent("photo.png")
+        try data.write(to: source)
+        #expect(imageManager.registerImage(from: source) == "photo_2.png")
+        #expect(imageManager.registerPNGData(data, name: "photo.png") == "photo_3.png")
+        #expect(imageManager.registeredImageNames() == ["photo_2.png", "photo_3.png"])
+        for name in occupied {
+            #expect(try fm.destinationOfSymbolicLink(atPath: images.appendingPathComponent(name).path) == missing.path)
+        }
+        #expect(!fm.fileExists(atPath: missing.path))
+    }
+
+    @Test func unavailableImageDirectoryPreservesFilesAndRecoversAfterRestoration() throws {
+        let fm = FileManager.default
+        let data = try createTestPNGData()
+        let source = tempDirectory.appendingPathComponent("photo.png")
+        try data.write(to: source)
+        let name = try #require(imageManager.registerImage(from: source))
+        #expect(imageManager.registeredImageNames() == [name])
+        let directory = tempDirectory.appendingPathComponent("images")
+        let moved = tempDirectory.appendingPathComponent("moved")
+        try fm.moveItem(at: directory, to: moved)
+        let marker = Data("preserve".utf8)
+        try marker.write(to: directory)
+        var changes: [Set<String>] = []
+        let observation = imageManager.changedImageNames.sink { changes.append($0) }
+        defer { observation.cancel() }
+
+        #expect(imageManager.registeredImageNames().isEmpty)
+        #expect(imageManager.registerImage(from: source) == nil)
+        #expect(imageManager.registerPNGData(data, name: name) == nil)
+        #expect(changes.isEmpty)
+        #expect(try Data(contentsOf: directory) == marker)
+        #expect(try Data(contentsOf: source) == data)
+        try fm.removeItem(at: directory)
+        try fm.moveItem(at: moved, to: directory)
+        #expect(imageManager.registeredImageNames() == [name])
+        #expect(imageManager.image(named: name) != nil)
+    }
+
+    @Test func readOnlyDefaultDirectoryPreservesTheDisplayedImageAndSuppressesChanges() throws {
+        let fm = FileManager.default
+        let original = try createPNGData(width: 8, height: 12)
+        let replacement = try createPNGData(width: 12, height: 8)
+        let source = tempDirectory.appendingPathComponent("photo.png")
+        try original.write(to: source)
+        try #require(imageManager.setCustomDefault(from: source))
+        let defaultURL = try #require(imageManager.customDefaultURL)
+        let displayed = try #require(imageManager.image(named: AppConstants.defaultImageName))
+        try replacement.write(to: source)
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: tempDirectory.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tempDirectory.path) }
+        var changes: [Set<String>] = []
+        let observation = imageManager.changedImageNames.sink { changes.append($0) }
+        defer { observation.cancel() }
+
+        #expect(!imageManager.setCustomDefault(from: source))
+        #expect(!imageManager.resetCustomDefault())
+        #expect(changes.isEmpty)
+        #expect(imageManager.image(named: AppConstants.defaultImageName) === displayed)
+        #expect(try Data(contentsOf: defaultURL) == original)
+    }
+
+    @Test func registrationCannotOpenAnImageRemovedByAChangeObserver() throws {
+        let source = tempDirectory.appendingPathComponent("photo.png")
+        let data = try createTestPNGData()
+        try data.write(to: source)
+        let destination = try #require(imageManager.registeredImageURL(named: "photo.png"))
+        let observation = imageManager.changedImageNames.sink { names in
+            #expect(names == ["photo.png"])
+            do {
+                try FileManager.default.removeItem(at: destination)
+            } catch {
+                Issue.record(error)
+            }
+        }
+        defer { observation.cancel() }
+        #expect(imageManager.registerAndLoadImage(from: source) == nil)
+        #expect(imageManager.registeredImageNames().isEmpty)
+        #expect(try Data(contentsOf: source) == data)
+    }
+
+    @Test func registeringAnOversizedOriginalSkipsPNGEncoding() throws {
+        let data = try createPNGData(width: AppConstants.maxImagePixelDimension + 1, height: 1)
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let pixels = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let image = NSImage(cgImage: pixels, size: NSSize(width: pixels.width, height: pixels.height))
+        #expect(ImageManager.pngData(from: pixels) == nil)
+        #expect(imageManager.registerImage(image, name: "wide.png") == nil)
+        #expect(imageManager.registeredImageNames().isEmpty)
+    }
+
+    @Test func registeringManyImagesKeepsOnlyDisplayedOriginalsAlive() throws {
+        let data = try createTestPNGData()
+        let pinnedName = try #require(imageManager.registerPNGData(data, name: "pinned.png"))
+        let displayed = try #require(imageManager.image(named: pinnedName))
+        weak var lastReleased: NSImage?
+        for index in 1...40 {
+            try autoreleasepool {
+                let name = try #require(imageManager.registerPNGData(data, name: "\(index).png"))
+                let original = try #require(imageManager.image(named: name))
+                lastReleased = original
+            }
+            #expect(lastReleased == nil)
+        }
+        #expect(imageManager.image(named: pinnedName) === displayed)
+        #expect(imageManager.registeredImageNames().count == 41)
     }
 }
 
