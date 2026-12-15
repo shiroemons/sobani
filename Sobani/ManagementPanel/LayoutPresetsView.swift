@@ -27,9 +27,17 @@ struct LayoutPresetsView: View {
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
     @State private var presetToDelete: LayoutPreset?
-    @State private var isShowingDeleteConfirmation = false
     @State private var activeToast: ToastType?
     @State private var toastTimerTask: Task<Void, Never>?
+
+    private var isShowingDeleteConfirmation: Binding<Bool> {
+        Binding(
+            get: { presetToDelete != nil },
+            set: { presented in
+                if !presented { presetToDelete = nil }
+            }
+        )
+    }
 
     private enum ToastType: Equatable {
         case deleted(LayoutPreset)
@@ -109,7 +117,7 @@ struct LayoutPresetsView: View {
         .animation(.easeInOut(duration: 0.3), value: activeToast)
         .confirmationDialog(
             L("layout.delete_confirm_title"),
-            isPresented: $isShowingDeleteConfirmation,
+            isPresented: isShowingDeleteConfirmation,
             presenting: presetToDelete
         ) { preset in
             Button(L("layout.delete_button"), role: .destructive) {
@@ -128,8 +136,11 @@ struct LayoutPresetsView: View {
             )
         }
         .onAppear { refreshPresets() }
+        .onChange(of: viewModel.isPanelVisible) { _, visible in
+            if !visible { clearPresentations() }
+        }
         .onDisappear {
-            toastTimerTask?.cancel()
+            clearPresentations()
             browser.releasePreviews()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
@@ -402,7 +413,6 @@ extension LayoutPresetsView {
 
     private func confirmDeletePreset(_ preset: LayoutPreset) {
         presetToDelete = preset
-        isShowingDeleteConfirmation = true
     }
 
     private func performDeletePreset(_ preset: LayoutPreset) {
@@ -416,30 +426,37 @@ extension LayoutPresetsView {
 
     private func restoreDeletedPreset() {
         guard case .deleted(let preset) = activeToast else { return }
-        toastTimerTask?.cancel()
+        clearToast()
         if !viewModel.presetManager.restorePreset(preset) {
             AlertFactory.showLayoutError()
-        }
-        withAnimation {
-            activeToast = nil
         }
     }
 
     private func showToast(_ toast: ToastType) {
         toastTimerTask?.cancel()
-        withAnimation {
-            activeToast = toast
-        }
+        activeToast = toast
         toastTimerTask = Task {
             do {
                 try await Task.sleep(for: .seconds(AppConstants.layoutUndoTimeoutSeconds))
-                withAnimation {
-                    activeToast = nil
-                }
+                guard !Task.isCancelled else { return }
+                toastTimerTask = nil
+                activeToast = nil
             } catch {
-                // Cancelled — do nothing
+                return
             }
         }
+    }
+
+    private func clearPresentations() {
+        activeNameSheet = nil
+        presetToDelete = nil
+        clearToast()
+    }
+
+    private func clearToast() {
+        toastTimerTask?.cancel()
+        toastTimerTask = nil
+        activeToast = nil
     }
 }
 
@@ -553,6 +570,7 @@ struct PresetActionButtonsView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.green)
+                .accessibilityLabel(L("layout.apply"))
                 .help(L("layout.apply"))
 
                 Button { onUpdate() } label: {
@@ -560,6 +578,7 @@ struct PresetActionButtonsView: View {
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(L("layout.update"))
                 .help(L("layout.update"))
             }
 
@@ -569,6 +588,7 @@ struct PresetActionButtonsView: View {
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(L("layout.rename"))
                 .help(L("layout.rename"))
 
                 Button { onDelete() } label: {
@@ -577,6 +597,7 @@ struct PresetActionButtonsView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.red)
+                .accessibilityLabel(L("layout.delete"))
                 .help(L("layout.delete"))
             }
         }
