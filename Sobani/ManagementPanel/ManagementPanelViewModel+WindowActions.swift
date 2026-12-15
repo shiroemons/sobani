@@ -91,8 +91,9 @@ extension ManagementPanelViewModel {
     }
 
     func imageDeletion(named name: String) -> RegisteredImageDeletion? {
-        RegisteredImageDeletion(
-            name: name, windows: appDelegate?.allImageWindows ?? [], presets: presetManager, images: imageManager
+        guard let appDelegate else { return nil }
+        return RegisteredImageDeletion(
+            name: name, windows: appDelegate.allImageWindows, presets: presetManager, images: imageManager
         )
     }
 

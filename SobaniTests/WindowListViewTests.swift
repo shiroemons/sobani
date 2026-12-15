@@ -4,6 +4,17 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test func detachedPanelCannotPrepareAnImageDeletion() throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "retained.png"))
+        var owner: AppDelegate? = AppDelegate(presetManager: session.presetManager, imageManager: images)
+        let model = try ManagementPanelViewModel(appDelegate: #require(owner))
+        try #require(model.imageDeletion(named: name) != nil)
+        owner = nil
+        #expect(model.appDelegate == nil)
+        #expect(model.imageDeletion(named: name) == nil)
+        #expect(images.registeredImageNames() == [name])
+    }
+
     @Test(arguments: [true, false])
     func emptyListAddsImageToTheRequestedDestination(createWindow: Bool) async throws {
         let source = directory.appendingPathComponent("new.png")
