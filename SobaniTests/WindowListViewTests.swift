@@ -322,10 +322,14 @@ extension WindowSessionTests {
     }
 
     @Test func hidingWindowListDismissesTheImagePicker() async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "photo.png"))
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
         model.setPanelVisible(true)
         let host = ManagementPanelTestHost(WindowListView(viewModel: model))
-        defer { host.panel.close() }
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
         // ツールバー右端にある画像追加ボタンのフォーカス枠。
         let add = try #require(host.view.descendants(of: NSView.self).first {
             let frame = $0.convert($0.bounds, to: host.view)
@@ -335,6 +339,10 @@ extension WindowSessionTests {
         try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) == true }
         model.setPanelVisible(false)
         try await host.waitForLayout { host.panel.childWindows?.contains(where: { $0.isVisible }) != true }
+        try #require(images.removeRegisteredImage(named: name))
+        model.setPanelVisible(true)
+        try await host.waitForLayout { model.registeredImageNames.isEmpty }
+        #expect(host.panel.childWindows?.contains(where: { $0.isVisible }) != true)
         #expect(session.zOrderedWindows.isEmpty)
     }
 

@@ -224,7 +224,18 @@ struct RegisteredImagePreview<Content: View>: View {
     let name: String
     let maxPixelSize: CGFloat
     let content: (NSImage?) -> Content
-    @State private var source = RegisteredImagePreviewState()
+    @State private var source: RegisteredImagePreviewState
+
+    init(
+        viewModel: ManagementPanelViewModel, name: String, maxPixelSize: CGFloat,
+        content: @escaping (NSImage?) -> Content
+    ) {
+        self.viewModel = viewModel
+        self.name = name
+        self.maxPixelSize = maxPixelSize
+        self.content = content
+        _source = State(initialValue: RegisteredImagePreviewState())
+    }
 
     var body: some View {
         content(source.name == name ? source.preview : nil)

@@ -2,8 +2,13 @@ import SwiftUI
 
 struct WindowListView: View {
     @Bindable var viewModel: ManagementPanelViewModel
-    @State private var showingImagePicker = false
+    @State private var showingImagePicker: Bool
     @State private var pendingDeletion: ManagementPanelViewModel.WindowDeletion?
+
+    init(viewModel: ManagementPanelViewModel) {
+        self.viewModel = viewModel
+        _showingImagePicker = State(initialValue: false)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -156,7 +161,13 @@ struct RegisteredImagePreviewState {
 struct RegisteredImagePicker: View {
     let viewModel: ManagementPanelViewModel
     @Binding var isPresented: Bool
-    @State private var hover = RegisteredImagePreviewState()
+    @State private var hover: RegisteredImagePreviewState
+
+    init(viewModel: ManagementPanelViewModel, isPresented: Binding<Bool>) {
+        self.viewModel = viewModel
+        _isPresented = isPresented
+        _hover = State(initialValue: RegisteredImagePreviewState())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -194,10 +205,8 @@ struct RegisteredImagePicker: View {
             width: AppConstants.managementImagePickerPopoverWidth,
             height: AppConstants.managementImagePickerPopoverHeight
         )
+        // パネル非表示による閉じ方も親の WindowListView が制御するため、破棄はここに集約する。
         .onDisappear { hover.clear() }
-        .onChange(of: viewModel.isPanelVisible) { _, visible in
-            if !visible { hover.clear() }
-        }
         .onReceive(viewModel.imageManager.changedImageNames) { names in
             hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
         }
