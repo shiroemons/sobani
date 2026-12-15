@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let statusMenuCleanup = Debouncer(delay: 0, mode: .default)
     private enum QuitRequest { case save, discard }
     private var quitRequest: QuitRequest?
-    var presentQuitAlert: (NSAlert) -> NSApplication.ModalResponse = { alert in
+    var presentAlert: (NSAlert) -> NSApplication.ModalResponse = { alert in
         NSApp.activate()
         return alert.runModal()
     }
@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let screenRestorationManager: ScreenRestorationManager
     let positionLogger: PositionLogger
     let loginManager: LaunchAtLoginManager
+    let presetManager: LayoutPresetManager
     // ドラッグやメニュー操作の途中では自動再配置しない。
     let screenChangeDebouncer = Debouncer(delay: AppConstants.screenChangeDebounceInterval, mode: .default)
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
@@ -62,12 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stateManager: WindowStateManager = .shared,
         screenRestorationManager: ScreenRestorationManager = ScreenRestorationManager(),
         positionLogger: PositionLogger = .shared,
-        loginManager: LaunchAtLoginManager = .shared
+        loginManager: LaunchAtLoginManager = .shared,
+        presetManager: LayoutPresetManager = .shared
     ) {
         self.stateManager = stateManager
         self.screenRestorationManager = screenRestorationManager
         self.positionLogger = positionLogger
         self.loginManager = loginManager
+        self.presetManager = presetManager
         super.init()
     }
 
@@ -300,7 +303,7 @@ extension AppDelegate {
             okTitle: L("quit.button"),
             cancelTitle: L("quit.cancel")
         )
-        guard presentQuitAlert(alert) == .alertFirstButtonReturn else { return }
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return }
         terminate(.save)
     }
 

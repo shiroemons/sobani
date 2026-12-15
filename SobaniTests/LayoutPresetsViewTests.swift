@@ -1,6 +1,89 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Sobani
+
+extension WindowSessionTests {
+    @Test func layoutMenuSavesRenamesUpdatesAppliesAndDeletes() throws {
+        let manager = session.presetManager
+        let menu = NSMenu()
+        var input = "  Work  "
+        var messages: [String] = []
+        session.presentAlert = { alert in
+            messages.append(alert.messageText)
+            if let field = alert.accessoryView as? NSTextField {
+                if alert.messageText == L("layout.rename_title") { #expect(field.stringValue == "Work") }
+                field.stringValue = input
+            }
+            return .alertFirstButtonReturn
+        }
+        func perform(_ tag: MenuItemTag) throws {
+            session.updateLayoutMenu(menu, presets: manager.loadPresets())
+            let item = try #require(menu.item(withMenuTag: tag))
+            try #require(item.isEnabled)
+            if let submenu = item.submenu {
+                session.updateStatusSubmenu(submenu)
+                try #require(submenu.numberOfItems == 1)
+                submenu.performActionForItem(at: 0)
+            } else {
+                menu.performActionForItem(at: menu.index(of: item))
+            }
+        }
+        try perform(.createLayout)
+        let window = try #require(session.zOrderedWindows.first)
+        let original = try #require(manager.loadPreset(named: "Work"))
+        window.applyOpacity(0.4)
+        try perform(.updateLayout)
+        #expect(manager.loadPreset(named: "Work")?.states.first?.opacityLevel == 0.4)
+        input = " Home "
+        try perform(.renameLayout)
+        #expect(manager.loadPreset(named: "Home")?.id == original.id)
+        window.applyOpacity(1)
+        session.updateLayoutMenu(menu, presets: manager.loadPresets())
+        let saved = try #require(menu.item(withTitle: "Home"))
+        menu.performActionForItem(at: menu.index(of: saved))
+        #expect(session.zOrderedWindows.first?.imageView.opacityLevel == 0.4)
+        try perform(.deleteLayout)
+        #expect(manager.loadPresets().isEmpty)
+        try perform(.saveLayout)
+        #expect(manager.loadPreset(named: "Home")?.states.first?.opacityLevel == 0.4)
+        #expect(messages == [
+            L("layout.create_title"), L("layout.overwrite_title"), L("layout.rename_title"),
+            L("layout.delete_confirm_title"), L("layout.save_title")
+        ])
+    }
+
+    @Test func overwriteRejectsChangedContentsAndHonorsCancellation() throws {
+        let manager = session.presetManager
+        session.restoreWindows([state()], images: images)
+        try #require(manager.savePreset(name: "Work", states: [state(id: 2)]))
+        let original = try #require(manager.loadPreset(named: "Work"))
+        let latest = [state(id: 3)]
+        var errors = 0
+        var cancel = true
+        session.presentAlert = { alert in
+            if let field = alert.accessoryView as? NSTextField {
+                field.stringValue = "Work"
+            } else if alert.messageText == L("layout.overwrite_title") {
+                if cancel { return .alertSecondButtonReturn }
+                #expect(manager.updatePreset(original, states: latest))
+            } else {
+                #expect(alert.messageText == L("layout.operation_failed"))
+                errors += 1
+            }
+            return .alertFirstButtonReturn
+        }
+        session.saveLayoutFromMenu()
+        #expect(manager.loadPresets() == [original])
+        #expect(errors == 0)
+        cancel = false
+        session.saveLayoutFromMenu()
+        #expect(manager.loadPresets().first?.states == latest)
+        #expect(errors == 1)
+        #expect(!manager.updatePreset(original, states: [state(id: 4)]))
+        #expect(manager.loadPresets().first?.states == latest)
+    }
+}
 
 extension LayoutPresetManagerTests {
     @Test func deletionRemainsUndoableWhenPanelReopensWithoutKeepingPreviews() throws {

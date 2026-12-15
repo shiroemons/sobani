@@ -143,31 +143,31 @@ extension AppDelegate {
 
     @objc func saveLayoutFromMenu() {
         guard !zOrderedWindows.isEmpty else { return }
-        guard let name = promptLayoutName(
+        guard let input = promptLayoutName(
             messageText: L("layout.save_title"),
             informativeText: L("layout.save_message"),
             okTitle: L("layout.save_button")
         ) else { return }
 
         let states = persistableWindowStates()
-        if states.isEmpty || !LayoutPresetManager.shared.savePreset(name: name, states: states) {
-            AlertFactory.showLayoutError()
+        if states.isEmpty || !presetManager.savePreset(name: input.name, states: states, allowOverwrite: input.overwrite) {
+            showLayoutError()
         }
     }
 
     @objc func createNewLayoutFromMenu() {
-        guard let name = promptLayoutName(
+        guard let input = promptLayoutName(
             messageText: L("layout.create_title"),
             informativeText: L("layout.create_message"),
             okTitle: L("layout.create_button")
         ) else { return }
 
-        createNewLayout(name: name, overwriteConfirmed: true)
+        createNewLayout(name: input.name, overwriteConfirmed: input.overwrite, in: presetManager)
     }
 
     func createNewLayout(
         name rawName: String, overwriteConfirmed: Bool = false,
-        in manager: LayoutPresetManager = .shared, images: ImageManager = .shared
+        in manager: LayoutPresetManager, images: ImageManager = .shared
     ) {
         guard let name = LayoutPresetManager.normalizedName(rawName) else { return }
         let mainFrame = NSScreen.mainFrameOrFallback
@@ -185,20 +185,18 @@ extension AppDelegate {
             height: windowSize.height,
             isFlippedHorizontally: false
         )
-        guard manager.savePreset(name: name, states: [defaultState], allowOverwrite: overwriteConfirmed) else {
-            AlertFactory.showLayoutError()
+        guard manager.savePreset(name: name, states: [defaultState], allowOverwrite: overwriteConfirmed),
+              let preset = manager.loadPreset(named: name) else {
+            showLayoutError()
             return
         }
-
-        if let preset = manager.loadPreset(named: name) {
-            applyLayout(preset, images: images)
-        }
+        applyLayout(preset, images: images)
     }
 
     @objc func applyLayoutFromMenu(_ sender: NSMenuItem) {
         guard let selection = sender.representedObject as? LayoutPreset,
-              applySavedLayout(selection, in: .shared) else {
-            AlertFactory.showLayoutError()
+              applySavedLayout(selection, in: presetManager) else {
+            showLayoutError()
             return
         }
     }
@@ -212,28 +210,43 @@ extension AppDelegate {
     }
 
     @objc func updateLayoutFromMenu(_ sender: NSMenuItem) {
-        guard let existing = sender.representedObject as? LayoutPreset, !zOrderedWindows.isEmpty,
-              AlertFactory.confirmLayoutUpdate(existing.name) else { return }
-        let states = persistableWindowStates()
-        guard LayoutPresetManager.shared.updatePreset(existing, states: states) else {
-            AlertFactory.showLayoutError()
-            return
+        guard let existing = sender.representedObject as? LayoutPreset else { return }
+        updateLayout(existing, in: presetManager)
+    }
+
+    @discardableResult
+    func updateLayout(_ preset: LayoutPreset, in manager: LayoutPresetManager) -> Bool {
+        guard !zOrderedWindows.isEmpty else { return false }
+        let alert = AlertFactory.confirmation(
+            messageText: L("layout.overwrite_title"),
+            informativeText: String(format: L("layout.update_confirm_message"), preset.name),
+            okTitle: L("layout.overwrite_button")
+        )
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return false }
+        // 確認中にもホットキーで配置が変わるため、確定後に一度だけ取得する。
+        guard manager.updatePreset(preset, states: persistableWindowStates()) else {
+            showLayoutError()
+            return false
         }
+        return true
+    }
+
+    private func showLayoutError() {
+        _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("layout.operation_failed")))
     }
 
     @objc func deleteLayoutFromMenu(_ sender: NSMenuItem) {
         guard let preset = sender.representedObject as? LayoutPreset else { return }
 
-        NSApp.activate()
         let alert = AlertFactory.confirmation(
             messageText: L("layout.delete_confirm_title"),
             informativeText: String(format: L("layout.delete_confirm_message"), preset.name),
             okTitle: L("layout.delete_button")
         )
 
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if LayoutPresetManager.shared.deletePreset(preset) == nil {
-            AlertFactory.showLayoutError()
+        guard presentAlert(alert) == .alertFirstButtonReturn else { return }
+        if presetManager.deletePreset(preset) == nil {
+            showLayoutError()
         }
     }
 
@@ -242,18 +255,17 @@ extension AppDelegate {
         let name = preset.name
 
         // 大文字小文字だけの変更などで自分自身と同じファイルになる名前は「既存」とみなさない
-        guard let newName = promptLayoutName(
+        guard let input = promptLayoutName(
             messageText: L("layout.rename_title"),
             informativeText: L("layout.rename_message"),
             okTitle: L("layout.rename_button"),
-            initialValue: name,
             renaming: name
-        ), newName != name else { return }
+        ), input.name != name else { return }
 
-        if !LayoutPresetManager.shared.renamePreset(preset, to: newName) {
-            AlertFactory.showLayoutError()
+        if !presetManager.renamePreset(preset, to: input.name, allowOverwrite: input.overwrite) {
+            showLayoutError()
             layoutPresetLogger.warning(
-                "renamePreset failed: '\(name, privacy: .public)' -> '\(newName, privacy: .public)'"
+                "renamePreset failed: '\(name, privacy: .public)' -> '\(input.name, privacy: .public)'"
             )
         }
     }
@@ -275,16 +287,14 @@ extension AppDelegate {
     ///   - messageText: アラートのタイトル
     ///   - informativeText: アラートの説明文
     ///   - okTitle: OKボタンのラベル
-    ///   - initialValue: テキストフィールドの初期値（デフォルト: 空文字）
     ///   - originalName: リネーム元のプリセット名。上書き確認で自分自身を既存プリセットとみなさない
-    /// - Returns: 正規化（前後の空白を除去）した名前。キャンセル・空文字・上書きキャンセル時は nil
+    /// - Returns: 正規化した名前と上書きの許可。キャンセル・空文字の場合は nil。
     private func promptLayoutName(
         messageText: String,
         informativeText: String,
         okTitle: String,
-        initialValue: String = "",
         renaming originalName: String? = nil
-    ) -> String? {
+    ) -> (name: String, overwrite: Bool)? {
         let alert = AlertFactory.make(
             style: .informational,
             messageText: messageText,
@@ -292,15 +302,14 @@ extension AppDelegate {
             buttonTitles: [okTitle, L("common.cancel")]
         )
         let textField = makeLayoutNameField(for: alert)
-        textField.stringValue = initialValue
+        textField.stringValue = originalName ?? ""
         // 開いた直後から入力できるよう、テキストフィールドを最初のファーストレスポンダにする
-        NSApp.activate()
         alert.layout()
         alert.window.initialFirstResponder = textField
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let name = LayoutPresetManager.normalizedName(textField.stringValue),
-              confirmOverwriteIfNeeded(name: name, excluding: originalName) else { return nil }
-        return name
+        guard presentAlert(alert) == .alertFirstButtonReturn,
+              let name = LayoutPresetManager.normalizedName(textField.stringValue) else { return nil }
+        guard presetManager.presetExists(named: name, excluding: originalName) else { return (name, false) }
+        return confirmOverwrite(name: name) ? (name, true) : nil
     }
 
     private func makeLayoutNameField(for alert: NSAlert) -> NSTextField {
@@ -316,12 +325,9 @@ extension AppDelegate {
         return textField
     }
 
-    /// 指定された名前のプリセットが（`excludedName` 以外に）既に存在する場合、上書き確認ダイアログを表示する。
-    /// - Returns: 上書きOK（または存在しない）の場合は true、キャンセルの場合は false
-    private func confirmOverwriteIfNeeded(name: String, excluding excludedName: String? = nil) -> Bool {
-        guard LayoutPresetManager.shared.presetExists(named: name, excluding: excludedName) else { return true }
-        guard let target = LayoutPresetManager.shared.loadPreset(named: name) else {
-            AlertFactory.showLayoutError()
+    private func confirmOverwrite(name: String) -> Bool {
+        guard let target = presetManager.loadPreset(named: name) else {
+            showLayoutError()
             return false
         }
         let overwriteAlert = AlertFactory.confirmation(
@@ -329,9 +335,9 @@ extension AppDelegate {
             informativeText: String(format: L("layout.overwrite_message"), name),
             okTitle: L("layout.overwrite_button")
         )
-        guard overwriteAlert.runModal() == .alertFirstButtonReturn else { return false }
-        guard LayoutPresetManager.shared.currentPreset(for: target) != nil else {
-            AlertFactory.showLayoutError()
+        guard presentAlert(overwriteAlert) == .alertFirstButtonReturn else { return false }
+        guard presetManager.loadPreset(named: name) == target else {
+            showLayoutError()
             return false
         }
         return true

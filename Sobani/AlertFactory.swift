@@ -54,15 +54,6 @@ enum AlertFactory {
         make(style: .warning, messageText: L("layout.operation_failed")).runModal()
     }
 
-    static func confirmLayoutUpdate(_ name: String) -> Bool {
-        NSApp.activate()
-        return confirmation(
-            messageText: L("layout.overwrite_title"),
-            informativeText: String(format: L("layout.update_confirm_message"), name),
-            okTitle: L("layout.overwrite_button")
-        ).runModal() == .alertFirstButtonReturn
-    }
-
     /// 情報/警告アラートを生成
     static func make(
         style: NSAlert.Style = .informational,

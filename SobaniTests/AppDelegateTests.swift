@@ -216,10 +216,11 @@ final class WindowSessionTests {
         session = AppDelegate(
             stateManager: WindowStateManager(baseDirectory: directory),
             screenRestorationManager: ScreenRestorationManager(baseDirectory: directory),
-            positionLogger: logger
+            positionLogger: logger,
+            presetManager: LayoutPresetManager(baseDirectory: directory)
         )
         session.terminateApplication = { [weak self] in self?.terminationCount += 1 }
-        session.presentQuitAlert = { [weak self] alert in
+        session.presentAlert = { [weak self] alert in
             self?.quitButtons = alert.buttons.map(\.title)
             return self?.quitResponse ?? .alertSecondButtonReturn
         }

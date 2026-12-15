@@ -391,12 +391,7 @@ extension LayoutPresetsView {
     }
 
     private func updatePreset(_ preset: LayoutPreset) {
-        guard let states = viewModel.captureCurrentWindowStates(), !states.isEmpty else { return }
-        guard AlertFactory.confirmLayoutUpdate(preset.name) else { return }
-        guard viewModel.presetManager.updatePreset(preset, states: states) else {
-            AlertFactory.showLayoutError()
-            return
-        }
+        guard viewModel.appDelegate?.updateLayout(preset, in: viewModel.presetManager) == true else { return }
         browser.showToast(.success(String(format: L("layout.updated_message"), preset.name)))
     }
 

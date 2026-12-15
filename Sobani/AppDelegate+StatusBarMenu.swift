@@ -56,7 +56,7 @@ extension AppDelegate {
         case .showCount:
             updateImageWindowsSubmenu(menu)
         case .layoutSubmenu:
-            updateLayoutMenu(menu, presets: LayoutPresetManager.shared.loadPresets())
+            updateLayoutMenu(menu, presets: presetManager.loadPresets())
         case .settingsSubmenu:
             updateSettingsMenu(menu, language: LanguageManager.shared.currentLanguage)
         case .updateLayout:

@@ -137,7 +137,12 @@ final class LayoutPresetManager {
 
     @discardableResult
     func updatePreset(_ preset: LayoutPreset, states: [WindowState]) -> Bool {
-        guard !states.isEmpty, currentPreset(for: preset) != nil else { return false }
+        guard !states.isEmpty else { return false }
+        // 適用・削除と異なり、更新は確認中に保存された新しい配置を失わせる。
+        guard currentPreset(for: preset)?.states == preset.states else {
+            invalidateCache()
+            return false
+        }
         let updated = LayoutPreset(
             id: preset.id, name: preset.name, createdAt: preset.createdAt, states: states
         )
