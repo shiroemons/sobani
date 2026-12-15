@@ -43,13 +43,17 @@ import UniformTypeIdentifiers
     }
 
     @Test func resetAfterExternalRemovalClearsDefaultCache() throws {
+        let bundled = try #require(NSImage(named: "default_image"))
+        #expect(imageManager.defaultImage() === bundled)
+        #expect(!imageManager.hasCustomDefault)
         let url = tempDirectory.appendingPathComponent("custom.png")
         try createTestPNGData().write(to: url)
         try #require(imageManager.setCustomDefault(from: url))
         let custom = try #require(imageManager.defaultImage())
+        #expect(custom !== bundled)
         try FileManager.default.removeItem(at: #require(imageManager.customDefaultURL))
-        imageManager.resetCustomDefault()
-        #expect(imageManager.defaultImage() !== custom)
+        try #require(imageManager.resetCustomDefault())
+        #expect(imageManager.defaultImage() === bundled)
     }
 
     @Test func sharedOriginalIsReleasedAfterLastDisplayCloses() throws {

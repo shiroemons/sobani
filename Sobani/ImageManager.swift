@@ -312,22 +312,19 @@ final class ImageManager {
         appSupportURL?.appendingPathComponent("default.png")
     }
 
-    var hasCustomDefault: Bool {
-        guard let url = customDefaultURL else { return false }
-        return FileManager.default.fileExists(atPath: url.path)
+    private var existingCustomDefaultURL: URL? {
+        guard let url = customDefaultURL, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
+
+    var hasCustomDefault: Bool { existingCustomDefaultURL != nil }
 
     /// デフォルト画像を返す。カスタムデフォルトが存在すればそれを、なければ内蔵アセットを返す。
     func defaultImage() -> NSImage? {
         if let cached = cachedDefaultImage {
             return cached
         }
-        let image: NSImage?
-        if let url = customDefaultURL, let customImage = Self.loadNormalizedImage(at: url) {
-            image = customImage
-        } else {
-            image = NSImage(named: "default_image")
-        }
+        let image = existingCustomDefaultURL.flatMap(Self.loadNormalizedImage(at:)) ?? NSImage(named: "default_image")
         cachedDefaultImage = image
         return image
     }
