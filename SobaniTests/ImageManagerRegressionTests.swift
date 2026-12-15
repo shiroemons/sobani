@@ -9,6 +9,59 @@ import UniformTypeIdentifiers
 @testable import Sobani
 
 extension WindowSessionTests {
+    enum ExternalRemoval: CaseIterable {
+        case unchanged
+        case beforeConfirmation
+        case duringConfirmation
+    }
+
+    @Test(arguments: ExternalRemoval.allCases)
+    func registeredImageDetailsConfirmBeforeRemovingTheOpenImage(_ removal: ExternalRemoval) async throws {
+        let name = try #require(images.registerPNGData(createTestPNGData(), name: "photo.png"))
+        let url = try #require(images.registeredImageURL(named: name))
+        var messages: [String] = []
+        session.presentAlert = { alert in
+            messages.append(alert.messageText)
+            return .alertFirstButtonReturn
+        }
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.selectedTab = .registeredImages
+        model.setPanelVisible(true)
+        model.selectedRegisteredImageName = name
+        let host = ManagementPanelTestHost(RegisteredImagesView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let scroll = try #require(host.view.descendants(of: NSScrollView.self).first { !($0.documentView is NSTableView) })
+        let document = try #require(scroll.documentView)
+        // 詳細の下部で横幅いっぱいに並ぶ「追加」「削除」のフォーカス枠を使う。
+        let actions = document.descendants(of: NSView.self).filter {
+            !$0.bounds.isEmpty && $0.bounds.width > document.bounds.width / 2 && $0.bounds.width < document.bounds.width
+        }
+        try #require(actions.count == 2)
+        try host.click(actions[0])
+        try await host.waitForLayout { self.session.zOrderedWindows.first?.displayName == name }
+        try host.click(actions[1])
+        try await host.pressConfirmationButton(L("management.cancel"))
+        #expect(images.registeredImageNames() == [name])
+        if removal == .beforeConfirmation { try FileManager.default.removeItem(at: url) }
+        try host.click(actions[1])
+        if removal == .duringConfirmation {
+            try await host.waitForLayout { host.panel.attachedSheet != nil }
+            try FileManager.default.removeItem(at: url)
+        }
+        if removal != .beforeConfirmation {
+            try await host.pressConfirmationButton(L("registered_images.delete"))
+        }
+        try await host.waitForLayout { model.registeredImageNames.isEmpty }
+        #expect(host.panel.attachedSheet == nil)
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(model.selectedRegisteredImageName == nil)
+        #expect(messages == (removal == .unchanged ? [] : [L("registered_images.delete_failed")]))
+        #expect(session.zOrderedWindows.first?.displayName == (removal == .unchanged ? AppConstants.defaultImageName : name))
+    }
+
     @Test func contextMenuDeletionRechecksFileAfterConfirmation() throws {
         let data = try createTestPNGData()
         let name = try #require(images.registerPNGData(data, name: "photo.png"))

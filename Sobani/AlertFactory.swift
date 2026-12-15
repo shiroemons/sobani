@@ -63,13 +63,15 @@ struct RegisteredImageDeletion {
         )
     }
 
-    func perform(notifying delegate: ImageWindowDelegate?) {
+    @discardableResult
+    func perform(notifying delegate: ImageWindowDelegate?) -> Bool {
         let name = file.url.lastPathComponent
         guard images.removeRegisteredImage(named: name, matching: file) else {
             AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
-            return
+            return false
         }
         delegate?.imageWindowDidDeleteImage(named: name, in: images)
+        return true
     }
 }
 

@@ -28,7 +28,9 @@ struct RegisteredImagesView: View {
             presenting: imageToDelete
         ) { deletion in
             Button(L("registered_images.delete"), role: .destructive) {
-                deletion.perform(notifying: viewModel.appDelegate)
+                if !deletion.perform(notifying: viewModel.appDelegate) {
+                    viewModel.refreshRegisteredImageNames()
+                }
             }
             Button(L("management.cancel"), role: .cancel) {
                 imageToDelete = nil
@@ -189,6 +191,7 @@ struct RegisteredImagesView: View {
 
     private func requestDelete(name: String) {
         guard let deletion = viewModel.imageDeletion(named: name) else {
+            viewModel.refreshRegisteredImageNames()
             AlertFactory.showImageDeletionError(using: viewModel.appDelegate?.presentAlert)
             return
         }
