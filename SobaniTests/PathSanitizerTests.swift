@@ -8,6 +8,21 @@ import Testing
 
     // MARK: - safeURL tests
 
+    @Test func remoteDirectoryCannotBeUsedAsLocalImageStorage() throws {
+        let remote = try #require(URL(string: "https://example.invalid/images/"))
+        #expect(PathSanitizer.safeURL(name: "photo.png", in: remote) == nil)
+    }
+
+    @Test func filenameBudgetDoesNotSplitAComposedCharacter() {
+        let name = "a👩‍💻b"
+        let prefix = "a👩‍💻"
+        #expect(PathSanitizer.truncate(name, maxByteCount: -1).isEmpty)
+        #expect(PathSanitizer.truncate(name, maxByteCount: 0).isEmpty)
+        #expect(PathSanitizer.truncate(name, maxByteCount: prefix.utf8.count - 1) == "a")
+        #expect(PathSanitizer.truncate(name, maxByteCount: prefix.utf8.count) == prefix)
+        #expect(PathSanitizer.truncate(name, maxByteCount: name.utf8.count) == name)
+    }
+
     /// 正常なファイル名で正しいURLが生成されることを検証
     @Test func safeURLWithValidName() {
         let result = PathSanitizer.safeURL(name: "image.png", in: dir)

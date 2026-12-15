@@ -66,7 +66,7 @@ enum PathSanitizer {
         // 念のため、正規化後も directory の直下であることを確認する。
         // `standardizedFileURL` は実在するパスだけ `/private` を除去するなどファイルシステムに依存し、
         // 未作成のファイルと比較が食い違うため、字句的に `.` / `..` を解決する `standardized` を使う。
-        guard url.standardized.deletingLastPathComponent().path == directory.standardized.path else {
+        guard url.isFileURL, url.standardized.deletingLastPathComponent().path == directory.standardized.path else {
             return nil
         }
         return url
