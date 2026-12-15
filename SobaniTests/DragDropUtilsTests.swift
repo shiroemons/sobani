@@ -35,14 +35,14 @@ import Testing
     /// 全サポート形式のURLが全件返されることを検証
     @Test func filterSupportedImages_AllSupported() {
         let urls = ["a.png", "b.jpeg", "c.gif", "d.tiff", "e.heic", "f.jpg"].map { URL.temporaryDirectory.appendingPathComponent($0) }
-        let result = DragDropUtils.filterSupportedImages(urls)
+        let result = DragDropUtils.filterSupportedImages(urls, limit: urls.count).accepted
         #expect(result.count == 6)
     }
 
     /// サポート・非サポート混在時にサポートのみ返されることを検証
     @Test func filterSupportedImages_MixedFormats() {
         let urls = ["a.png", "b.txt", "c.gif", "d.pdf"].map { URL.temporaryDirectory.appendingPathComponent($0) }
-        let result = DragDropUtils.filterSupportedImages(urls)
+        let result = DragDropUtils.filterSupportedImages(urls, limit: 2).accepted
         #expect(result.count == 2)
         #expect(result[0].lastPathComponent == "a.png")
         #expect(result[1].lastPathComponent == "c.gif")
@@ -50,14 +50,14 @@ import Testing
 
     /// 空配列入力で空配列が返されることを検証
     @Test func filterSupportedImages_EmptyArray() {
-        let result = DragDropUtils.filterSupportedImages([])
+        let result = DragDropUtils.filterSupportedImages([], limit: 1).accepted
         #expect(result.isEmpty)
     }
 
     /// 全非サポート形式で空配列が返されることを検証
     @Test func filterSupportedImages_AllUnsupported() {
         let urls = ["a.txt", "b.pdf", "c.svg"].map { URL.temporaryDirectory.appendingPathComponent($0) }
-        let result = DragDropUtils.filterSupportedImages(urls)
+        let result = DragDropUtils.filterSupportedImages(urls, limit: 1).accepted
         #expect(result.isEmpty)
     }
 

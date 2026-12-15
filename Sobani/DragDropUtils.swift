@@ -4,21 +4,28 @@ import UniformTypeIdentifiers
 @MainActor
 enum DragDropUtils {
     static func firstImageURL(from pasteboard: NSPasteboard) -> URL? {
-        // NSURL はドラッグ&ドロップ API に必要
-        // swiftlint:disable legacy_objc_type
-        guard let items = pasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [
-                .urlReadingFileURLsOnly: true,
-                .urlReadingContentsConformToTypes: [UTType.image.identifier]
-            ]
-        ) as? [URL] else { return nil }
-        // swiftlint:enable legacy_objc_type
-        return items.first(where: isSupportedImageURL)
+        fileURLs(from: pasteboard, imagesOnly: true)?.first(where: isSupportedImageURL)
     }
 
-    nonisolated static func filterSupportedImages(_ urls: [URL]) -> [URL] {
-        urls.filter { isSupportedImageURL($0) }
+    static func fileURLs(from pasteboard: NSPasteboard, imagesOnly: Bool) -> [URL]? {
+        var options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if imagesOnly { options[.urlReadingContentsConformToTypes] = [UTType.image.identifier] }
+        // NSPasteboard の読み取りクラスには NSURL が必要。
+        // swiftlint:disable:next legacy_objc_type
+        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL]
+    }
+
+    nonisolated static func filterSupportedImages(_ urls: [URL], limit: Int) -> (accepted: [URL], skipped: Int) {
+        var accepted: [URL] = []
+        var skipped = 0
+        for url in urls where isSupportedImageURL(url) {
+            if accepted.count < limit {
+                accepted.append(url)
+            } else {
+                skipped += 1
+            }
+        }
+        return (accepted, skipped)
     }
 
     nonisolated static func isSupportedImageURL(_ url: URL) -> Bool {

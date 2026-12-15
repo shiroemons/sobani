@@ -1,9 +1,33 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Sobani
 
 @Suite("AppDelegate+Services テスト")
 struct AppDelegateServicesTests {
+    @Test(arguments: [0, -1])
+    func nonPositiveLimitSkipsOnlyImages(limit: Int) {
+        let urls = ["a.png", "b.pdf", "c.jpg"].map { URL.temporaryDirectory.appendingPathComponent($0) }
+        let result = AppDelegate.extractImageURLsFromService(urls, maxCount: limit)
+        #expect(result.imageURLs?.isEmpty == true)
+        #expect(result.skippedCount == 2)
+    }
+
+    @Test @MainActor func serviceIgnoresNonImagePasteboardItems() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate()
+        delegate.presentAlert = { _ in
+            Issue.record("非対応形式の通知はサービス呼び出し側に返す")
+            return .alertFirstButtonReturn
+        }
+        let url = URL.temporaryDirectory.appendingPathComponent("document.pdf")
+        board.declareTypes([.fileURL], owner: nil)
+        try #require(board.setString(url.absoluteString, forType: .fileURL))
+        #expect(DragDropUtils.fileURLs(from: board, imagesOnly: false) == [url])
+        delegate.openImageInSobani(board, userData: nil, error: nil)
+        #expect(delegate.zOrderedWindows.isEmpty)
+    }
+
     @Test("nil の場合はエラーを返す")
     func extractImageURLs_nil() {
         let result = AppDelegate.extractImageURLsFromService(nil)
@@ -83,5 +107,26 @@ struct AppDelegateServicesTests {
         for key in ["service.error.no_file_urls", "service.error.no_supported_images", "service.error.registration_failed"] {
             #expect(L(key) != key)
         }
+    }
+}
+
+extension WindowSessionTests {
+    @Test func serviceReportsFailuresWithoutOpeningExtraWindows() throws {
+        let source = directory.appendingPathComponent("valid.png")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try createTestPNGData().write(to: source)
+        let missing = directory.appendingPathComponent("missing.png")
+        var warnings: [String] = []
+        session.presentAlert = { alert in
+            warnings.append(alert.informativeText)
+            return .alertFirstButtonReturn
+        }
+        #expect(session.registerServiceImages([missing], in: images) == L("service.error.registration_failed"))
+        #expect(warnings.isEmpty)
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(session.registerServiceImages([source, missing], in: images) == nil)
+        #expect(session.zOrderedWindows.map(\.displayName) == ["valid.png"])
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.hasPrefix("missing.png\n\n") == true)
     }
 }
