@@ -355,7 +355,8 @@ final class WindowSessionTests {
         #expect(!session.snapshotDebouncer.isPending)
     }
 
-    @Test func discardRestoresInitialPendingPositionsAfterManualMove() throws {
+    @Test(arguments: [true, false])
+    func discardRestoresInitialPendingPositionsAfterManualMove(writeBlocked: Bool) throws {
         let queue = session.screenRestorationManager
         var original = state(x: -900)
         original.displayAnchor = DisplayAnchor(
@@ -374,8 +375,18 @@ final class WindowSessionTests {
         let reader = ScreenRestorationManager(baseDirectory: directory)
         reader.loadPending()
         #expect(!reader.hasPending)
+        let url = try #require(queue.pendingFileURL)
+        if writeBlocked {
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: url.path)
+        }
         session.requestQuitWithoutSaving()
         session.finishWindowSession()
+        if writeBlocked {
+            try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+            reader.loadPending()
+            #expect(!reader.hasPending)
+            #expect(queue.savePending(restoringInitial: true))
+        }
         #expect(session.stateManager.loadStates() == [original])
         reader.loadPending()
         #expect(reader.pendingRestorations.first?.originalState == original)

@@ -508,6 +508,32 @@ extension WindowStateManagerTests {
         #expect(try corruptBackups().count == 1)
     }
 
+    @Test("破損ファイルの退避に失敗した場合は、退避が成功するまで上書きしない", arguments: [true, false])
+    func protectsOriginalUntilBackupSucceeds(partial: Bool) throws {
+        let url = try #require(stateManager.statesFileURL)
+        let json = partial
+            ? #"[{"imageName":"ok.png","originX":1,"originY":2,"width":300,"height":400,"isFlippedHorizontally":false},null]"#
+            : "{"
+        let original = Data(json.utf8)
+        try original.write(to: url)
+        let expected = partial ? ["ok.png"] : []
+        let files = FileManager.default
+        try files.setAttributes([.immutable: true], ofItemAtPath: tempDirectory.path)
+        let loaded = stateManager.loadStates()
+        try files.setAttributes([.immutable: false], ofItemAtPath: tempDirectory.path)
+
+        // 書き込み可能に戻っても、再読み込みで退避できるまで元ファイルを保護する。
+        #expect(loaded.map(\.imageName) == expected)
+        #expect(try corruptBackups().isEmpty)
+        #expect(!stateManager.saveStates([]))
+        #expect(try Data(contentsOf: url) == original)
+        #expect(stateManager.loadStates().map(\.imageName) == expected)
+        let backup = try #require(corruptBackups().first)
+        #expect(try Data(contentsOf: tempDirectory.appendingPathComponent(backup)) == original)
+        #expect(stateManager.saveStates([makeState()]))
+        #expect(stateManager.loadStates() == [makeState()])
+    }
+
     /// 正常なファイルの読み込みではバックアップを作らないことを検証
     @Test func loadStatesValidFileDoesNotBackUp() throws {
         stateManager.saveStates([makeState()])
