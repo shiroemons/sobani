@@ -198,7 +198,7 @@ import Testing
         checkLayout(WindowManagementView(viewModel: model))
         #expect(model.windows.isEmpty)
 
-        // 窓は画面に出さず、並べ替えによる orderFront も全窓を非表示にしてから検証する。
+        // 非表示のまま並べ替え、再表示時に順序と選択が保たれることを確かめる。
         let image = try DraggableImageViewImageReplacementTests.makeImage(width: 20, height: 20)
         let windows = [1, 2, 3].map { id in
             delegate.makeImageWindow(image: image, displayName: "test-\(id).png", windowId: id)
@@ -256,6 +256,11 @@ import Testing
         #expect(model.windowStates.map(\.windowId) == [2, 3, 1])
         #expect(model.windows.map(\.windowId) == delegate.zOrderedWindows.map(\.windowId))
         #expect(windows.allSatisfy { !$0.window.isVisible })
+        model.showAllWindows()
+        #expect(model.visibleWindowCount == windows.count)
+        #expect(model.selectedWindowIds == [1, 3])
+        #expect(model.windowStates.map(\.windowId) == [2, 3, 1])
+        #expect(windows.allSatisfy { $0.window.isVisible && !$0.isHidden })
     }
 
     @Test(arguments: [SMAppService.Status.notRegistered, .enabled, .requiresApproval])
@@ -612,6 +617,10 @@ import Testing
         #expect(window.imageFrameInScreen.origin == origin)
         model.finishWindowDrag(windowId: 1, origin: origin)
         #expect(model.windowStates.first?.frame == CGRect(origin: origin, size: size))
+        let release = CGPoint(x: 180, y: 190)
+        model.finishWindowDrag(windowId: 1, origin: release)
+        #expect(window.imageFrameInScreen.origin == release)
+        #expect(model.windowStates.first?.frame == CGRect(origin: release, size: size))
         model.centerWindow(windowId: 1)
         #expect(model.windowStates.first?.frame == window.imageFrameInScreen)
         #expect(window.imageFrameInScreen.size == size)
