@@ -38,7 +38,7 @@ struct PresetDetailView: View {
     private func infoSection(state: WindowState, index: Int) -> some View {
         DetailInfoLabels(
             name: state.imageName,
-            number: String(format: L("layout.front_position"), index + 1),
+            number: LayoutPresetText.frontPosition(at: index),
             detail: FormatUtils.formatDimensions(width: state.width, height: state.height)
         )
     }

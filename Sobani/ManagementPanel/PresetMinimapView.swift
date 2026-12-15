@@ -128,7 +128,9 @@ struct PresetMinimapView: View {
         let displayOffset = activeDrag?.offset ?? .zero
         let width = max(windowRect.width, Self.minWindowSize)
         let height = max(windowRect.height, Self.minWindowSize)
-        minimapWindow(state: state, displayImage: imageAt(index), isSelected: selectedIndices.contains(index))
+        let isSelected = selectedIndices.contains(index)
+        let select: () -> Void = { onWindowTapped?(index) }
+        minimapWindow(state: state, displayImage: imageAt(index), isSelected: isSelected)
             .frame(width: width, height: height)
             .rotationEffect(.degrees(Double(state.rotationAngle)))
             .offset(
@@ -157,9 +159,13 @@ struct PresetMinimapView: View {
                     finishDrag()
                 }
             )
-            .onTapGesture {
-                onWindowTapped?(index)
-            }
+            .onTapGesture(perform: select)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(state.imageName)
+            .accessibilityValue(LayoutPresetText.frontPosition(at: index))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(.default, select)
     }
 
     @ViewBuilder

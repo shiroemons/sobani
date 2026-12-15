@@ -194,6 +194,7 @@ struct LayoutPresetsView: View {
 
     @ViewBuilder
     private func presetRow(for preset: LayoutPreset) -> some View {
+        let select = { browser.select(preset) }
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(preset.name)
@@ -229,9 +230,11 @@ struct LayoutPresetsView: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture {
-            browser.select(preset)
-        }
+        .onTapGesture(perform: select)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(preset.name)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, select)
         .hoverRowHighlight()
         .contextMenu {
             Button { applyPreset(preset) } label: {
@@ -473,6 +476,10 @@ struct PresetNameSheetView: View {
 
 enum LayoutPresetText {
     private static let itemsCountKey = "layout.items_count"
+
+    static func frontPosition(at index: Int) -> String {
+        String(format: L("layout.front_position"), index + 1)
+    }
 
     /// プリセットのウィンドウ数の表示（例: "1 item" / "3 items" / "3件"）。
     ///

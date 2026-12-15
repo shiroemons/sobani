@@ -34,6 +34,9 @@ disabled_rules:
   - trailing_comma
 
 opt_in_rules:
+  - accessibility_trait_for_button
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
   - convenience_type
   - discouraged_assert
   - discouraged_object_literal
