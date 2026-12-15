@@ -1,0 +1,69 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Sobani
+
+/// 実際の管理パネルと同じく、アプリが非アクティブでも入力を受け付ける。
+@MainActor struct ManagementPanelTestHost {
+    let panel: NSPanel
+    let view: NSView
+
+    init(
+        _ content: some View,
+        size: CGSize = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
+    ) {
+        let host = NSHostingController(rootView: content)
+        panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentViewController = host
+        panel.isReleasedWhenClosed = false
+        panel.setContentSize(size)
+        panel.makeKeyAndOrderFront(nil)
+        view = host.view
+        view.layoutSubtreeIfNeeded()
+    }
+
+    func waitForLayout(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        repeat {
+            view.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        } while ContinuousClock.now < deadline
+        try #require(condition(), sourceLocation: sourceLocation)
+    }
+
+    func click(_ target: NSView) throws {
+        try send(.leftMouseDown, in: target)
+        try send(.leftMouseUp, in: target)
+    }
+
+    func send(_ type: NSEvent.EventType, in target: NSView? = nil, offset: CGSize = .zero) throws {
+        let target = target ?? view
+        try #require(target.window === panel)
+        let point = CGPoint(
+            x: target.bounds.midX + offset.width,
+            y: target.bounds.midY + (target.isFlipped ? offset.height : -offset.height)
+        )
+        let event = try #require(NSEvent.mouseEvent(
+            with: type, location: target.convert(point, to: nil), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+        ))
+        panel.sendEvent(event)
+    }
+}
+
+extension NSView {
+    func descendants<Control: NSView>(of type: Control.Type) -> [Control] {
+        var result: [Control] = []
+        func visit(_ view: NSView) {
+            for child in view.subviews {
+                if let control = child as? Control { result.append(control) }
+                visit(child)
+            }
+        }
+        visit(self)
+        return result
+    }
+}

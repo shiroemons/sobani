@@ -196,6 +196,42 @@ import Testing
 // MARK: - ログの閲覧
 
 extension PositionLoggerTests {
+    @Test func recordingCanBeEnabledFromTheEmptyLogAndReloaded() async throws {
+        positionLogger.isEnabled = false
+        let delegate = AppDelegate(positionLogger: positionLogger)
+        let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: ImageManager(baseDirectory: tempDir))
+        model.setPanelVisible(true)
+        let browser = PositionLogBrowser(logger: positionLogger)
+        let host = ManagementPanelTestHost(PositionLogView(viewModel: model, browser: browser))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let scroll = try #require(host.view.descendants(of: NSScrollView.self).first)
+        let document = try #require(scroll.documentView)
+        // 空表示の操作は記録開始だけ。SwiftUI のフォーカス枠は OS によって NSButton にならない。
+        let button = try #require(document.descendants(of: NSView.self).first { !$0.bounds.isEmpty && $0.bounds.width < document.bounds.width })
+        try host.click(button)
+        try await host.waitForLayout { self.positionLogger.isEnabled }
+        positionLogger.log(event: "wake")
+        let reload = try #require(host.view.descendants(of: NSButton.self).first { $0.isEnabled })
+        reload.performClick(nil)
+        try await host.waitForLayout { browser.entryCount == 1 }
+        #expect(browser.visibleEntries.map(\.event) == ["wake"])
+        browser.filterText = "missing"
+        let field = try #require(host.view.descendants(of: NSTextField.self).first { $0.isEditable })
+        try await host.waitForLayout { field.stringValue == "missing" }
+        #expect(browser.visibleEntries.isEmpty)
+        let fieldFrame = field.convert(field.bounds, to: host.view)
+        let clear = try #require(host.view.descendants(of: NSView.self).first {
+            let frame = $0.convert($0.bounds, to: host.view)
+            return frame.minX > fieldFrame.maxX && frame.width <= fieldFrame.height && frame.contains(CGPoint(x: frame.midX, y: fieldFrame.midY))
+        })
+        try host.click(clear)
+        try await host.waitForLayout { browser.filterText.isEmpty }
+        #expect(browser.visibleEntries.map(\.event) == ["wake"])
+    }
+
     @Test(arguments: PositionLogger.ExportFormat.allCases)
     func browserExportsToChosenFileOnly(_ format: PositionLogger.ExportFormat) async throws {
         let browser = PositionLogBrowser(logger: positionLogger)
