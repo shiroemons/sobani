@@ -308,9 +308,11 @@ final class PositionLogBrowser {
     }
 
     func reload() {
-        entries = logger.loadEntries()
-        entries.sort(using: sortOrder)
+        entries = logger.loadEntries().sorted(using: sortOrder)
         eventNames = Set(entries.lazy.map(\.event)).sorted()
+        if let selectedEntryId, !entries.contains(where: { $0.id == selectedEntryId }) {
+            self.selectedEntryId = nil
+        }
         if let selectedEventFilter, !eventNames.contains(selectedEventFilter) {
             self.selectedEventFilter = nil
         }

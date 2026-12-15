@@ -181,13 +181,17 @@ import Testing
         checkLogLayout(browser)
     }
 
-    @Test func logBrowserReloadDropsUnavailableEventAndPreservesSearchText() {
+    @Test func logBrowserReloadDropsUnavailableEventAndPreservesSearchText() throws {
         positionLogger.isEnabled = true
         positionLogger.log(event: "wake")
         let browser = PositionLogBrowser(logger: positionLogger)
         browser.setVisible(true)
+        let selected = try #require(browser.visibleEntries.first)
+        browser.selectedEntryId = selected.id
         browser.selectedEventFilter = "wake"
         browser.filterText = "display"
+        browser.reload()
+        #expect(browser.selectedEntryId == selected.id)
         browser.setVisible(false)
         #expect(browser.entryCount == 0)
         #expect(browser.eventNames == ["wake"])
@@ -196,6 +200,7 @@ import Testing
         positionLogger.clearAll()
         positionLogger.log(event: "sleep", context: ["source": "display"])
         browser.setVisible(true)
+        #expect(browser.selectedEntryId == nil)
         #expect(browser.eventNames == ["sleep"])
         #expect(browser.selectedEventFilter == nil)
         #expect(browser.filterText == "display")
