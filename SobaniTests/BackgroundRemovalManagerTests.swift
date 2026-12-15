@@ -1,7 +1,9 @@
 import AppKit
+import Combine
 import CoreImage
 import Foundation
 import Testing
+import Vision
 
 @testable import Sobani
 
@@ -210,6 +212,55 @@ import Testing
         let source = try createTestImage(pixelWidth: 10)
         await #expect(throws: BackgroundRemovalError.cancelled) { try await removeBackground(from: source, using: manager).get() }
     }
+}
+
+extension BackgroundRemovalManagerTests {
+    @Test(arguments: [false, true])
+    func failedCropRollsBackNewImageAndPreservesTheWindow(fileAlreadyRemoved: Bool) async throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let images = ImageManager(baseDirectory: directory)
+        let source = try createTestImage(pixelWidth: 20)
+        let window = ImageWindow(image: source, imageManager: images)
+        defer {
+            window.dismiss()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        window.displayName = "sample.png"
+        let crop = CropRect.full.with(width: 0)
+        window.imageView.restoreCrop(crop, reusing: nil)
+        try #require(window.imageView.savedCrop == crop && window.imageView.cropRect == nil)
+        let delegate = AppDelegate()
+        window.delegate = delegate
+        var warnings: [String] = []
+        delegate.presentAlert = {
+            warnings.append($0.informativeText)
+            return .alertFirstButtonReturn
+        }
+        let name = "sample_nobg.png"
+        let file = try #require(images.registeredImageURL(named: name))
+        var notifications: [Set<String>] = []
+        let subscription = images.changedImageNames.sink { names in
+            notifications.append(names)
+            if fileAlreadyRemoved, notifications.count == 1 {
+                do {
+                    try FileManager.default.removeItem(at: file)
+                } catch {
+                    Issue.record(error)
+                }
+            }
+        }
+        defer { subscription.cancel() }
+        let processor = BackgroundRemovalManager { image, _ in CIImage(cgImage: image) }
+        await withCheckedContinuation { continuation in
+            window.removeBackground(using: processor) { continuation.resume() }
+        }
+        #expect(notifications == Array(repeating: Set([name]), count: fileAlreadyRemoved ? 1 : 2))
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(warnings == [L("crop.apply_failed")])
+        #expect(window.imageView.sourceImage === source)
+        #expect(window.imageView.savedCrop == crop)
+        #expect(window.displayName == "sample.png")
+    }
 
     private func removeBackground(
         from source: NSImage, using manager: BackgroundRemovalManager
@@ -312,5 +363,65 @@ import Testing
                 return false
             }())
         }
+    }
+}
+
+extension BackgroundRemovalManagerTests {
+    private struct MaskObservation: ForegroundMaskObservation {
+        let allInstances: IndexSet
+        let mask: CVPixelBuffer?
+
+        func generateScaledMaskForImage(
+            forInstances instances: IndexSet, from requestHandler: VNImageRequestHandler
+        ) throws -> CVPixelBuffer {
+            #expect(instances == allInstances)
+            guard let mask else { throw CocoaError(.fileReadUnknown) }
+            return mask
+        }
+    }
+
+    @Test func renderRejectsMissingOutputEmptyExtentAndOversizedPNG() {
+        let manager = BackgroundRemovalManager(ciContext: CIContext(options: [.useSoftwareRenderer: true]))
+        let image = CIImage(color: .white)
+        let extent = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let progress = Progress(totalUnitCount: 1)
+        #expect(throws: BackgroundRemovalError.filterOutputFailed) {
+            try manager.render(nil, extent: extent, progress: progress)
+        }
+        #expect(throws: BackgroundRemovalError.finalImageConversionFailed) {
+            try manager.render(image, extent: .zero, progress: progress)
+        }
+        let width = AppConstants.maxImagePixelDimension + 1
+        #expect(throws: BackgroundRemovalError.finalImageConversionFailed) {
+            try manager.render(image, extent: CGRect(x: 0, y: 0, width: width, height: 1), progress: progress)
+        }
+        progress.cancel()
+        #expect(throws: BackgroundRemovalError.cancelled) {
+            try manager.render(image, extent: extent, progress: progress)
+        }
+    }
+
+    @Test func scalesAllForegroundInstancesAndReportsAnUnavailableMask() throws {
+        let source = try createTestImage(pixelWidth: 10)
+        let pixels = try #require(CropImageSource.extractCGImage(from: source))
+        let handler = VNImageRequestHandler(cgImage: pixels, options: [:])
+        #expect(throws: BackgroundRemovalError.noForegroundDetected) {
+            try BackgroundRemovalManager.scaledForegroundMask(from: nil, handler: handler)
+        }
+        let empty = MaskObservation(allInstances: [], mask: nil)
+        #expect(throws: BackgroundRemovalError.noForegroundDetected) {
+            try BackgroundRemovalManager.scaledForegroundMask(from: empty, handler: handler)
+        }
+        let instances = IndexSet([1, 3])
+        let unavailable = MaskObservation(allInstances: instances, mask: nil)
+        #expect(throws: BackgroundRemovalError.maskGenerationFailed) {
+            try BackgroundRemovalManager.scaledForegroundMask(from: unavailable, handler: handler)
+        }
+        var buffer: CVPixelBuffer?
+        try #require(CVPixelBufferCreate(kCFAllocatorDefault, 10, 10, kCVPixelFormatType_OneComponent8, nil, &buffer) == kCVReturnSuccess)
+        let observation = MaskObservation(allInstances: instances, mask: buffer)
+        let mask = try BackgroundRemovalManager.scaledForegroundMask(from: observation, handler: handler)
+        #expect(mask.extent == CGRect(x: 0, y: 0, width: 10, height: 10))
+        #expect(mask.pixelBuffer === buffer)
     }
 }

@@ -1,5 +1,6 @@
 import Cocoa
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import os.log
 import Vision
 
@@ -41,6 +42,13 @@ struct BackgroundRemovalResult: Sendable {
 }
 
 // MARK: - Background Removal Manager
+
+protocol ForegroundMaskObservation {
+    var allInstances: IndexSet { get }
+    func generateScaledMaskForImage(forInstances instances: IndexSet, from requestHandler: VNImageRequestHandler) throws -> CVPixelBuffer
+}
+
+extension VNInstanceMaskObservation: ForegroundMaskObservation {}
 
 final class BackgroundRemovalManager: @unchecked Sendable {
     @MainActor final class Request {
@@ -115,20 +123,17 @@ final class BackgroundRemovalManager: @unchecked Sendable {
         guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
         let inputCIImage = CIImage(cgImage: cgImage)
 
-        guard let filter = CIFilter(name: "CIBlendWithMask") else {
-            throw BackgroundRemovalError.filterOutputFailed
-        }
-        filter.setValue(inputCIImage, forKey: kCIInputImageKey)
-        filter.setValue(maskCIImage, forKey: kCIInputMaskImageKey)
-        filter.setValue(CIImage.empty(), forKey: kCIInputBackgroundImageKey)
+        let filter = CIFilter.blendWithMask()
+        filter.inputImage = inputCIImage
+        filter.maskImage = maskCIImage
+        filter.backgroundImage = CIImage.empty()
 
-        guard let outputCIImage = filter.outputImage else {
-            throw BackgroundRemovalError.filterOutputFailed
-        }
+        return try render(filter.outputImage, extent: inputCIImage.extent, progress: progress)
+    }
 
-        guard let outputCGImage = ciContext.createCGImage(
-            outputCIImage, from: inputCIImage.extent
-        ) else {
+    func render(_ output: CIImage?, extent: CGRect, progress: Progress) throws -> (CGImage, Data) {
+        guard let output else { throw BackgroundRemovalError.filterOutputFailed }
+        guard let outputCGImage = ciContext.createCGImage(output, from: extent) else {
             throw BackgroundRemovalError.finalImageConversionFailed
         }
         guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
@@ -145,12 +150,18 @@ final class BackgroundRemovalManager: @unchecked Sendable {
         try handler.perform([request])
         guard !progress.isCancelled else { throw BackgroundRemovalError.cancelled }
 
-        guard let observation = request.results?.first, !observation.allInstances.isEmpty else {
+        return try scaledForegroundMask(from: request.results?.first, handler: handler)
+    }
+
+    static func scaledForegroundMask(from observation: (any ForegroundMaskObservation)?, handler: VNImageRequestHandler) throws -> CIImage {
+        guard let observation else { throw BackgroundRemovalError.noForegroundDetected }
+        let instances = observation.allInstances
+        guard !instances.isEmpty else {
             throw BackgroundRemovalError.noForegroundDetected
         }
 
         do {
-            let mask = try observation.generateScaledMaskForImage(forInstances: observation.allInstances, from: handler)
+            let mask = try observation.generateScaledMaskForImage(forInstances: instances, from: handler)
             return CIImage(cvPixelBuffer: mask)
         } catch {
             throw BackgroundRemovalError.maskGenerationFailed
