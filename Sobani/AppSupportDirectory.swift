@@ -13,23 +13,21 @@ enum AppSupportDirectory {
             ).first else { return nil }
             appDir = appSupport.appendingPathComponent(AppConstants.appName)
         }
-        do {
-            try fm.createDirectory(at: appDir, withIntermediateDirectories: true)
-        } catch {
-            logger.error("Failed to create app support directory: \(error.localizedDescription)")
-        }
-        return appDir
+        return ensureDirectory(at: appDir, logger: logger)
     }
 
-    static func ensureSubdirectory(_ name: String, in baseURL: URL, logger: Logger) -> URL {
-        let subdir = baseURL.appendingPathComponent(name)
-        let fm = FileManager.default
+    static func ensureSubdirectory(_ name: String, in baseURL: URL, logger: Logger) -> URL? {
+        ensureDirectory(at: baseURL.appendingPathComponent(name), logger: logger)
+    }
+
+    private static func ensureDirectory(at url: URL, logger: Logger) -> URL? {
         do {
-            try fm.createDirectory(at: subdir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
         } catch {
-            logger.error("Failed to create \(name) directory: \(error.localizedDescription)")
+            logger.error("Failed to create \(url.lastPathComponent) directory: \(error.localizedDescription)")
+            return nil
         }
-        return subdir
     }
 }
 

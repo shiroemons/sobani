@@ -64,7 +64,7 @@ final class LayoutPresetManager {
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
     convenience init(baseDirectory: URL? = nil) {
-        let directory = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger).map {
+        let directory = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger).flatMap {
             AppSupportDirectory.ensureSubdirectory("layouts", in: $0, logger: logger)
         }
         self.init(layoutsDirectoryURL: directory)

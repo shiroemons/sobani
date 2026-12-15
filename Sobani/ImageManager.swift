@@ -42,7 +42,7 @@ final class ImageManager {
         thumbnailCache.totalCostLimit = 12 * 1024 * 1024
         let appDir = AppSupportDirectory.url(baseDirectory: baseDirectory, logger: logger)
         self.appSupportURL = appDir
-        self.imagesDirectoryURL = appDir.map { [logger] directory in
+        self.imagesDirectoryURL = appDir.flatMap { [logger] directory in
             AppSupportDirectory.ensureSubdirectory("images", in: directory, logger: logger)
         }
     }

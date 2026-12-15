@@ -151,6 +151,31 @@ import os.log
         #expect(result?.path == tempDir.path)
     }
 
+    @Test("保存ディレクトリと同名のファイルを保護し、利用可能な保存先だけを有効にする", arguments: [true, false])
+    func unavailableStoragePreservesExistingFiles(blockRoot: Bool) throws {
+        let base = makeTempDirectory()
+        let files = FileManager.default
+        defer { try? files.removeItem(at: base) }
+        if !blockRoot { try files.createDirectory(at: base, withIntermediateDirectories: true) }
+        let occupied = blockRoot ? [base] : ["images", "layouts"].map { base.appendingPathComponent($0) }
+        let marker = Data("preserve".utf8)
+        for url in occupied { try marker.write(to: url) }
+
+        let windows = WindowStateManager(baseDirectory: base)
+        #expect(windows.loadStates().isEmpty)
+        #expect(windows.isSaveBlocked == blockRoot)
+        #expect(windows.saveStates([]) == !blockRoot)
+        let queue = ScreenRestorationManager(baseDirectory: base)
+        #expect(queue.savePending() == !blockRoot)
+        let images = ImageManager(baseDirectory: base)
+        #expect(images.registeredImageNames().isEmpty)
+        #expect(try images.registerPNGData(createTestPNGData(), name: "sample") == nil)
+        let presets = LayoutPresetManager(baseDirectory: base)
+        #expect(presets.layoutsDirectoryURL == nil)
+        #expect(!presets.savePreset(name: "sample", states: []))
+        for url in occupied { #expect(try Data(contentsOf: url) == marker) }
+    }
+
     /// nil baseDirectoryでデフォルトパスが使用されることを検証
     @Test func appSupportDirectory_NilBaseDirectoryUsesDefault() {
         let result = AppSupportDirectory.url(baseDirectory: nil, logger: logger)
