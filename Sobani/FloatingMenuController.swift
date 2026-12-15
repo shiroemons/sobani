@@ -20,7 +20,10 @@ protocol FloatingMenuDelegate: AnyObject {
 
 @MainActor
 final class FloatingMenuController {
+    typealias GlobalEventMonitor = (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?
+
     private let logger = Logger(category: "FloatingMenuController")
+    private let addGlobalEventMonitor: GlobalEventMonitor
 
     // Layout constants
     private static let aboveOffset: CGFloat = 8
@@ -60,6 +63,10 @@ final class FloatingMenuController {
 
     var isVisible: Bool {
         panel?.isVisible ?? false
+    }
+
+    init(addGlobalEventMonitor: @escaping GlobalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching:handler:)) {
+        self.addGlobalEventMonitor = addGlobalEventMonitor
     }
 
     isolated deinit {
@@ -344,8 +351,7 @@ extension FloatingMenuController {
     private func installEventMonitors() {
         let generation = showGeneration
         let mouseDownMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: mouseDownMask) { [weak self] _ in
+        globalMonitor = addGlobalEventMonitor(mouseDownMask) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, self.showGeneration == generation else { return }
                 self.dismiss()

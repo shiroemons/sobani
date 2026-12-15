@@ -4,7 +4,7 @@ import Testing
 @testable import Sobani
 
 /// FloatingMenuControllerのテスト可能なロジックを検証するテスト
-@Suite @MainActor struct FloatingMenuControllerTests {
+@Suite(.serialized) @MainActor struct FloatingMenuControllerTests {
 
     // MARK: - Initial State
 
@@ -66,6 +66,72 @@ import Testing
         #expect(sut.isVisible)
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         #expect(!sut.isVisible)
+    }
+
+    @Test func menuIgnoresIncompleteActivationAndClosesWhenAnotherAppActivates() throws {
+        let otherApp = try #require(NSWorkspace.shared.runningApplications.first {
+            $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        })
+        let sut = FloatingMenuController()
+        let window = NSWindow()
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: .zero, in: window)
+        try #require(sut.isVisible)
+
+        let center = NSWorkspace.shared.notificationCenter
+        let name = NSWorkspace.didActivateApplicationNotification
+        center.post(name: name, object: nil)
+        #expect(sut.isVisible)
+        center.post(name: name, object: nil, userInfo: [NSWorkspace.applicationUserInfoKey: otherApp])
+        #expect(!sut.isVisible)
+    }
+
+    @Test func clickOutsideAppDismissesOnlyTheMenuThatWasOpenWhenItArrived() async throws {
+        var onGlobalEvent: ((NSEvent) -> Void)?
+        let sut = FloatingMenuController { mask, handler in
+            #expect(mask == [.leftMouseDown, .rightMouseDown, .otherMouseDown])
+            onGlobalEvent = handler
+            return nil
+        }
+        let window = NSWindow()
+        let click = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        defer { sut.dismiss() }
+        sut.show(atScreenPoint: .zero, in: window)
+        try #require(sut.isVisible)
+        let firstHandler = try #require(onGlobalEvent)
+        firstHandler(click)
+
+        sut.show(atScreenPoint: .zero, in: window)
+        await waitForQueuedGlobalEvent()
+        #expect(sut.isVisible)
+
+        let currentHandler = try #require(onGlobalEvent)
+        currentHandler(click)
+        await waitForQueuedGlobalEvent()
+        #expect(!sut.isVisible)
+    }
+
+    private func waitForQueuedGlobalEvent() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    @Test func menuOpensBelowClickAtTopOfVisibleScreen() throws {
+        let screen = try #require(NSScreen.main)
+        let visibleFrame = screen.visibleFrame
+        let sut = FloatingMenuController()
+        let window = NSWindow()
+        defer { sut.dismiss() }
+        let clickPoint = NSPoint(x: visibleFrame.midX, y: visibleFrame.maxY - 1)
+        sut.show(atScreenPoint: clickPoint, in: window)
+
+        let panel = try #require(controls(for: sut).first?.window)
+        #expect(panel.frame.maxY < clickPoint.y)
+        #expect(visibleFrame.contains(panel.frame))
     }
 
     @Test func movingToAnotherSpaceDismissesAnOpenMenu() {
