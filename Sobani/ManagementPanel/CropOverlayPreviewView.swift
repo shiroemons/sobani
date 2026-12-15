@@ -7,16 +7,6 @@ struct CropOverlayPreviewView: View {
     private static let strokeOpacity: CGFloat = 0.8
     private static let strokeWidth: CGFloat = 1
 
-    // MARK: - Computed Properties
-
-    private var imageAspectRatio: CGFloat {
-        let size = originalImage.size
-        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else {
-            return 1
-        }
-        return size.width / size.height
-    }
-
     // MARK: - Body
 
     var body: some View {
@@ -43,7 +33,7 @@ struct CropOverlayPreviewView: View {
             CropShapeOutline(cropRect: cropRect)
                 .stroke(Color.white.opacity(Self.strokeOpacity), lineWidth: Self.strokeWidth)
         }
-        .aspectRatio(imageAspectRatio, contentMode: .fit)
+        .aspectRatio(GeometryUtils.aspectRatio(of: originalImage.size) ?? 1, contentMode: .fit)
         // 画像外まで広がるクロップ枠がはみ出さないようにする
         .clipped()
     }

@@ -41,11 +41,8 @@ enum CropImageSource {
     private static func needsOrientationNormalization(
         nsImage: NSImage, cgImage: CGImage
     ) -> Bool {
-        let imageSize = nsImage.size
-        guard imageSize.width > 0, imageSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
-            return false
-        }
-        let imageRatio = imageSize.width / imageSize.height
+        guard let imageRatio = GeometryUtils.aspectRatio(of: nsImage.size),
+              cgImage.width > 0, cgImage.height > 0 else { return false }
         let pixelRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
         return abs(imageRatio - pixelRatio) / max(imageRatio, pixelRatio) > 0.01
     }

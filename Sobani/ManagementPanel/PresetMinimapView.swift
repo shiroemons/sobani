@@ -66,14 +66,12 @@ struct PresetMinimapView: View {
         let effectiveBounds = totalBounds.isNull
             ? MinimapLayout.computeTotalBounds(states: states, screenFrames: screenFrames)
             : totalBounds
-        let contentAspectRatio = effectiveBounds.width > 0 && effectiveBounds.height > 0 && !screenFrames.isEmpty
-            ? effectiveBounds.width / effectiveBounds.height
-            : 16.0 / 9.0
+        let contentAspectRatio = screenFrames.isEmpty ? nil : GeometryUtils.aspectRatio(of: effectiveBounds.size)
 
         // Color.clear properly accepts size constraints from .aspectRatio
         // GeometryReader inside .overlay receives the actual rendered frame size
         Color.clear
-            .aspectRatio(contentAspectRatio, contentMode: .fit)
+            .aspectRatio(contentAspectRatio ?? 16.0 / 9.0, contentMode: .fit)
             .frame(minHeight: MinimapLayout.minimapFallbackHeight, maxHeight: Self.maxHeight)
             .clipped()
             .background { WindowDragBlocker(isEnabled: isDragEnabled) }

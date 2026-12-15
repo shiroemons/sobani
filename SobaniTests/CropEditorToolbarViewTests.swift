@@ -36,6 +36,20 @@ struct CropEditorToolbarViewTests {
         #expect(editor.currentCropRect.isEffectivelyEqual(to: combined))
     }
 
+    @MainActor @Test func lockedAspectRatioUsesRotatedImageDimensions() throws {
+        let canvas = CropEditorCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 100, height: 50))
+        for turns in [0, 1] {
+            let rotated = CropRect.full.with(quarterTurns: turns)
+            canvas.initializeFromCropRect(rotated.with(aspectRatioPreset: AspectRatioPreset.original.rawValue))
+            #expect(canvas.resolveLockedAspectRatio() == 1)
+            canvas.initializeFromCropRect(rotated.with(aspectRatioPreset: AspectRatioPreset.square.rawValue))
+            #expect(canvas.resolveLockedAspectRatio() == (turns == 0 ? 0.5 : 2))
+            canvas.initializeFromCropRect(rotated.with(aspectRatioPreset: AspectRatioPreset.free.rawValue))
+            #expect(canvas.resolveLockedAspectRatio() == nil)
+        }
+    }
+
     @MainActor @Test func smallestSavedCropKeepsBothOffsets() throws {
         let canvas = CropEditorCanvasView(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
         canvas.setImage(try DraggableImageViewImageReplacementTests.makeImage(width: 10_000, height: 100))

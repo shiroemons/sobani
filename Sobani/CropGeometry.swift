@@ -166,10 +166,7 @@ enum CropGeometry {
         ratio: CGFloat, within bounds: CGSize, centered: Bool = true
     ) -> CropRect {
         guard ratio.isFinite, ratio > 0,
-              bounds.width.isFinite, bounds.width > 0,
-              bounds.height.isFinite, bounds.height > 0 else { return .full }
-        let boundsRatio = bounds.width / bounds.height
-        guard boundsRatio.isFinite, boundsRatio > 0 else { return .full }
+              let boundsRatio = GeometryUtils.aspectRatio(of: bounds) else { return .full }
         let cropW: CGFloat
         let cropH: CGFloat
         if ratio > boundsRatio {
@@ -191,9 +188,7 @@ enum CropGeometry {
         _ rect: CropRect, toAspectRatio ratio: CGFloat, within bounds: CGSize
     ) -> CropRect {
         guard ratio.isFinite, ratio > 0,
-              bounds.width.isFinite, bounds.width > 0,
-              bounds.height.isFinite, bounds.height > 0 else { return rect }
-        let boundsRatio = bounds.width / bounds.height
+              let boundsRatio = GeometryUtils.aspectRatio(of: bounds) else { return rect }
         let normalizedRatio = ratio / boundsRatio
         guard normalizedRatio.isFinite, normalizedRatio > 0 else { return rect }
         // 回転後も比率が合う枠は、画像外に配置された透明余白も含めて保つ。

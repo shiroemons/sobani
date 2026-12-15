@@ -142,11 +142,12 @@ extension CropEditorCanvasView {
     /// アスペクト比プリセットから正規化比率を解決する
     /// - Returns: 正規化されたアスペクト比（ratio / boundsRatio）。フリーの場合はnil
     func resolveLockedAspectRatio() -> CGFloat? {
-        let imageSize = effectiveImageSize
-        guard imageSize.width > 0, imageSize.height > 0,
-              let preset = AspectRatioPreset.from(presetName: cropRect.aspectRatioPreset),
-              let ratio = preset.ratio(forImageSize: imageSize) else { return nil }
-        return ratio / (imageSize.width / imageSize.height)
+        guard let preset = AspectRatioPreset.from(presetName: cropRect.aspectRatioPreset),
+              let imageRatio = GeometryUtils.aspectRatio(of: effectiveImageSize) else { return nil }
+        if preset == .original { return 1 }
+        guard let ratio = preset.ratio else { return nil }
+        let normalized = ratio / imageRatio
+        return normalized.isFinite && normalized > 0 ? normalized : nil
     }
 
     // MARK: - Handle Resize
