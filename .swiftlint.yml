@@ -34,7 +34,13 @@ disabled_rules:
   - trailing_comma
 
 opt_in_rules:
+  - accessibility_label_for_image
   - accessibility_trait_for_button
+  - non_overridable_class_declaration
+  - operator_usage_whitespace
+  - return_value_from_void_function
+  - static_operator
+  - superfluous_else
   - unneeded_parentheses_in_closure_argument
   - yoda_condition
   - convenience_type

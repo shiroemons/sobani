@@ -214,9 +214,15 @@ extension ImagePreviewPanel {
         registeredImageActions: Set<Selector>,
         defaultImageActions: Set<Selector>
     ) {
-        guard let item, let action = item.action else { return hide() }
+        guard let item, let action = item.action else {
+            hide()
+            return
+        }
         let name = registeredImageActions.contains(action) ? item.representedObject as? String : nil
-        guard name != nil || defaultImageActions.contains(action) else { return hide() }
+        guard name != nil || defaultImageActions.contains(action) else {
+            hide()
+            return
+        }
 
         let mouseLocation = NSEvent.mouseLocation
         let mouseScreen = NSScreen.screen(containingPoint: mouseLocation)
@@ -226,7 +232,10 @@ extension ImagePreviewPanel {
         } else {
             CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixels)
         }
-        guard let image else { return hide() }
-        show(image: image, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
+        if let image {
+            show(image: image, mouseLocation: mouseLocation, mouseScreen: mouseScreen)
+        } else {
+            hide()
+        }
     }
 }

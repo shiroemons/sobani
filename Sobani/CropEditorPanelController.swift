@@ -31,11 +31,11 @@ final class CropEditorPanelController: NSObject {
     /// 現在の外観に応じたピル背景色を返す
     static func pillBackgroundCGColor() -> CGColor {
         if NSApp.effectiveAppearance.isDark {
-            return NSColor(
+            NSColor(
                 white: 1.0, alpha: AppConstants.cropEditorPillBackgroundDarkAlpha
             ).cgColor
         } else {
-            return NSColor.white.cgColor
+            NSColor.white.cgColor
         }
     }
 
@@ -46,11 +46,10 @@ final class CropEditorPanelController: NSObject {
 
     /// 現在の外観に応じたツールバー背景NSColorを返す
     static func toolbarBackgroundNSColor() -> NSColor {
-        if NSApp.effectiveAppearance.isDark {
-            return NSColor(white: AppConstants.cropEditorToolbarBackgroundDark, alpha: 1.0)
-        } else {
-            return NSColor(white: AppConstants.cropEditorToolbarBackgroundLight, alpha: 1.0)
-        }
+        let white = NSApp.effectiveAppearance.isDark
+            ? AppConstants.cropEditorToolbarBackgroundDark
+            : AppConstants.cropEditorToolbarBackgroundLight
+        return NSColor(white: white, alpha: 1.0)
     }
 
     /// 現在の外観に応じたツールバー背景CGColorを返す

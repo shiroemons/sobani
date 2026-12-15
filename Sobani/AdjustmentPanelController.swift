@@ -333,9 +333,9 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         newAxisValue: CGFloat, currentRelative: CGPoint, isXField: Bool
     ) -> CGPoint {
         if isXField {
-            return CGPoint(x: newAxisValue, y: currentRelative.y)
+            CGPoint(x: newAxisValue, y: currentRelative.y)
         } else {
-            return CGPoint(x: currentRelative.x, y: newAxisValue)
+            CGPoint(x: currentRelative.x, y: newAxisValue)
         }
     }
 
