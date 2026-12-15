@@ -82,7 +82,7 @@ import Testing
     }
 }
 
-@Suite @MainActor struct ManagementPanelHostingTests {
+@Suite @MainActor struct WindowMinimapTests {
     @Test func minimapReusesEachWindowsRenderedImageAcrossReordering() throws {
         let delegate = AppDelegate()
         let model = ManagementPanelViewModel(appDelegate: delegate)
@@ -111,8 +111,15 @@ import Testing
         #expect(after.imageAt(0) === replacement)
         #expect(after.imageAt(1) === first.imageView.image)
         #expect(before.imageAt(0) === first.imageView.image)
+        delegate.zOrderedWindows = [second]
+        model.triggerRefresh()
+        before.onWindowTapped?(0)
+        #expect(model.selectedWindowIds == [2])
     }
 
+}
+
+@Suite @MainActor struct ManagementPanelHostingTests {
     private func checkLayout<Content: View>(_ content: Content) {
         let host = NSHostingController(rootView: content)
         let size = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
@@ -178,7 +185,7 @@ import Testing
         #expect(model.windowStates.map(\.opacityLevel) == windows.map { $0.imageView.opacityLevel })
         model.hideAllWindows()
         try #require(windows.allSatisfy { $0.isHidden })
-        model.moveWindows(from: IndexSet(integer: 0), to: 3)
+        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: model.windows)
         checkLayout(WindowManagementView(viewModel: model))
         #expect(model.selectedWindowIds == [1, 3])
         #expect(model.visibleWindowCount == 0)
@@ -451,7 +458,7 @@ import Testing
         #expect(model.windows.prefix(2).map(\.imageName) == ["b.png", "a.png"])
         let selected = Set(model.windows.prefix(2).map(\.windowId))
         model.selectedWindowIds = selected
-        model.moveWindows(from: IndexSet(integer: 0), to: 0)
+        model.moveWindows(from: IndexSet(integer: 0), to: 0, in: model.windows)
         model.deleteWindows(windowIds: selected)
         #expect(model.selectedWindowIds.isEmpty)
         #expect(model.windows.count == 1)
@@ -658,8 +665,28 @@ import Testing
         delegate.setWindowsHidden(false)
         try await waitForVisibleCount(3)
         try checkOrder([0.4, 0.6, 0.8])
-        model.moveWindows(from: IndexSet(integer: 0), to: 3)
+        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: model.windows)
         try checkOrder([0.6, 0.8, 0.4])
+    }
+}
+
+extension WindowSessionTests {
+    @Test func dragIgnoresStaleOrInvalidRows() {
+        session.restoreWindows([state(id: 1), state(id: 2), state(id: 3)], images: images)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let rows = model.windows
+        model.moveWindows(from: IndexSet(integer: 3), to: 0, in: rows)
+        model.moveWindows(from: IndexSet(integer: 0), to: 4, in: rows)
+        #expect(session.zOrderedWindows.map(\.windowId) == [3, 2, 1])
+        model.moveWindows(from: IndexSet([0, 1]), to: 3, in: rows)
+        #expect(session.zOrderedWindows.map(\.windowId) == [1, 3, 2])
+        model.moveWindows(from: IndexSet(integer: 0), to: 3, in: rows)
+        #expect(session.zOrderedWindows.map(\.windowId) == [1, 3, 2])
+        model.deleteWindows(windowIds: [2])
+        model.moveWindows(from: IndexSet(integer: 2), to: 0, in: rows)
+        #expect(session.zOrderedWindows.map(\.windowId) == [1, 3])
     }
 }
 

@@ -123,8 +123,14 @@ extension ManagementPanelViewModel {
         updateWindow(windowId) { $0.centerOnScreen() }
     }
 
-    func moveWindows(from source: IndexSet, to destination: Int) {
-        appDelegate?.reorderWindows(from: source, to: destination)
+    func moveWindows(from source: IndexSet, to destination: Int, in rows: [WindowInfo]) {
+        // ドラッグ中の追加・削除や前面への移動で、同じ行番号が別の窓を指すことがある。
+        guard let appDelegate, let last = source.last, last < rows.count,
+              (0...rows.count).contains(destination),
+              appDelegate.zOrderedWindows.elementsEqual(rows, by: { $0.windowId == $1.windowId }) else { return }
+        var updated = appDelegate.zOrderedWindows
+        updated.move(fromOffsets: source, toOffset: destination)
+        appDelegate.applyWindowOrder(updated, trigger: .reorder)
     }
 
     // MARK: - Layout Delegate Methods

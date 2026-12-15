@@ -35,12 +35,6 @@ extension AppDelegate {
         quitIfNoWindows()
     }
 
-    func reorderWindows(from sourceIndices: IndexSet, to destination: Int) {
-        var updated = zOrderedWindows
-        updated.move(fromOffsets: sourceIndices, toOffset: destination)
-        applyWindowOrder(updated, trigger: .reorder)
-    }
-
     /// Z-order（背面→前面）順でウィンドウ状態をキャプチャする
     func captureCurrentWindowStates(screens: [ScreenInfo] = ScreenInfo.current()) -> [WindowState] {
         zOrderedWindows.reversed().map {

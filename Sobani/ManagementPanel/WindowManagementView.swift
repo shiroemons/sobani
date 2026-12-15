@@ -46,7 +46,9 @@ struct WindowManagementView: View {
             selectedIndices: Set(windows.indices.lazy.filter { selection.contains(windows[$0].windowId) }),
             onWindowTapped: { index in
                 guard windows.indices.contains(index) else { return }
-                viewModel.selectedWindowIds = [windows[index].windowId]
+                let id = windows[index].windowId
+                guard viewModel.findImageWindow(by: id) != nil else { return }
+                viewModel.selectedWindowIds = [id]
             },
             isDragEnabled: isMinimapUnlocked,
             onWindowDragChanged: { windowId, newOrigin in

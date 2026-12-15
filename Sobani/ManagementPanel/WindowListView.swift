@@ -101,8 +101,9 @@ struct WindowListView: View {
 
     @ViewBuilder
     private var windowList: some View {
+        let rows = viewModel.windows
         List(selection: $viewModel.selectedWindowIds) {
-            ForEach(viewModel.windows, id: \.windowId) { windowInfo in
+            ForEach(rows) { windowInfo in
                 WindowListRow(
                     windowInfo: windowInfo,
                     viewModel: viewModel,
@@ -112,7 +113,7 @@ struct WindowListView: View {
                 .tag(windowInfo.windowId)
             }
             .onMove { source, destination in
-                viewModel.moveWindows(from: source, to: destination)
+                viewModel.moveWindows(from: source, to: destination, in: rows)
             }
         }
         .onDeleteCommand {
