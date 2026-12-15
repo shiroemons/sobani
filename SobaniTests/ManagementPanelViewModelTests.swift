@@ -178,11 +178,10 @@ import Testing
         defaults.set(Language.english.rawValue, forKey: AppConstants.appLanguageKey)
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
         let service = MockLoginItemService(mockStatus: status)
-        let delegate = AppDelegate()
+        let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
         let model = ManagementPanelViewModel(appDelegate: delegate)
         let host = NSHostingController(rootView: SettingsView(
             viewModel: model,
-            loginManager: LaunchAtLoginManager(service: service),
             languageManager: language
         ))
         let panel = NSPanel(contentViewController: host)

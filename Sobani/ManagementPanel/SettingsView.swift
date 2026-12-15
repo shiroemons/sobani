@@ -22,10 +22,10 @@ struct SettingsView: View {
 
     init(
         viewModel: ManagementPanelViewModel,
-        loginManager: LaunchAtLoginManager = .shared,
         languageManager: LanguageManager = .shared
     ) {
         self.viewModel = viewModel
+        let loginManager = viewModel.appDelegate?.loginManager ?? .shared
         self.loginManager = loginManager
         self.languageManager = languageManager
         _loginStatus = State(initialValue: loginManager.status)
@@ -90,15 +90,7 @@ struct SettingsView: View {
     // システム側からの同期では再登録せず、ユーザーの切り替えだけを反映する。
     private var launchAtLogin: Binding<Bool> {
         Binding(get: { loginStatus.isRegistered }, set: { requested in
-            do {
-                try loginManager.setEnabled(requested)
-                if requested { loginManager.openSystemSettingsIfApprovalRequired() }
-            } catch {
-                if !loginManager.openSystemSettingsIfApprovalRequired() {
-                    AlertFactory.make(style: .warning, messageText: error.localizedDescription).runModal()
-                }
-            }
-            loginStatus = loginManager.status
+            loginStatus = loginManager.applySelection(requested)
         })
     }
 

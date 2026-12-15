@@ -1,10 +1,53 @@
-import Foundation
+import AppKit
 import ServiceManagement
 import Testing
 @testable import Sobani
 
 /// シングルトンの一貫性、ステータス取得、トグル動作を検証するテスト（SMAppServiceはコード署名環境でのみ完全動作）
 @Suite @MainActor struct LaunchAtLoginManagerTests {
+
+    @Test(arguments: [SMAppService.Status.enabled, .notRegistered, .requiresApproval])
+    func menuHonorsDisplayedIntentAfterExternalChange(displayed: SMAppService.Status) throws {
+        let service = MockLoginItemService(mockStatus: displayed)
+        let manager = LaunchAtLoginManager(service: service)
+        let delegate = AppDelegate(loginManager: manager)
+        let menu = NSMenu()
+        delegate.updateSettingsMenu(menu, language: .english)
+        let action = #selector(AppDelegate.toggleLaunchAtLogin(_:))
+        let item = try #require(menu.items.first { $0.action == action })
+        #expect(item.state == displayed.menuState)
+        service.mockStatus = displayed.isRegistered ? .notRegistered : .enabled
+        try #require(NSApp.sendAction(action, to: item.target, from: item))
+        #expect(!service.registerCalled)
+        #expect(!service.unregisterCalled)
+        #expect(item.state == (displayed.isRegistered ? .off : .on))
+    }
+
+    @Test func pendingApprovalOpensSettingsAndCanBeCancelledFromMenu() throws {
+        let service = MockLoginItemService(mockStatus: .requiresApproval)
+        var opened = 0
+        let manager = LaunchAtLoginManager(service: service, openSettings: { opened += 1 })
+        #expect(manager.applySelection(true) == .requiresApproval)
+        #expect(opened == 1)
+        let delegate = AppDelegate(loginManager: manager)
+        let menu = NSMenu()
+        delegate.updateSettingsMenu(menu, language: .english)
+        let item = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleLaunchAtLogin(_:)) })
+        #expect(item.state == .mixed)
+        delegate.toggleLaunchAtLogin(item)
+        #expect(service.unregisterCalled)
+        #expect(item.state == .off)
+        #expect(opened == 1)
+    }
+
+    @Test func failedSelectionKeepsSystemStatusAndReportsError() {
+        let service = MockLoginItemService(mockStatus: .notRegistered, shouldThrow: true)
+        let manager = LaunchAtLoginManager(service: service)
+        var errors = 0
+        let result = manager.applySelection(true) { _ in errors += 1 }
+        #expect(result == .notRegistered)
+        #expect(errors == 1)
+    }
 
     @Test func pendingApprovalCanBeCancelled() throws {
         let service = MockLoginItemService(mockStatus: .requiresApproval)
@@ -102,10 +145,8 @@ import Testing
 }
 
 /// テスト用のモックログインアイテムサービス
-/// `@unchecked Sendable` は `@MainActor` テストスイート内でのみ使用すること。
-/// 並行テストではレースコンディションのリスクがある。
-final class MockLoginItemService: LoginItemService, @unchecked Sendable {
-    let mockStatus: SMAppService.Status
+@MainActor final class MockLoginItemService: LoginItemService {
+    var mockStatus: SMAppService.Status
     private let shouldThrow: Bool
     var registerCalled = false
     var unregisterCalled = false
@@ -124,11 +165,13 @@ final class MockLoginItemService: LoginItemService, @unchecked Sendable {
     func register() throws {
         if shouldThrow { throw MockError.testError }
         registerCalled = true
+        mockStatus = .enabled
     }
 
     func unregister() throws {
         if shouldThrow { throw MockError.testError }
         unregisterCalled = true
+        mockStatus = .notRegistered
     }
 
     enum MockError: Error {

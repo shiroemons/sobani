@@ -351,12 +351,11 @@ extension AppDelegate {
 
         let loginItem = NSMenuItem(
             title: L("menu.launch_at_login"),
-            action: #selector(toggleLaunchAtLogin),
+            action: #selector(toggleLaunchAtLogin(_:)),
             keyEquivalent: ""
         )
         loginItem.target = self
-        let loginStatus = LaunchAtLoginManager.shared.status
-        loginItem.state = loginStatus == .enabled ? .on : (loginStatus == .requiresApproval ? .mixed : .off)
+        loginItem.state = loginManager.status.menuState
         loginItem.image = menuIcon("play.circle")
         submenu.addItem(loginItem)
 

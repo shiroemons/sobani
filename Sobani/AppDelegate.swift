@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let stateManager: WindowStateManager
     let screenRestorationManager: ScreenRestorationManager
     let positionLogger: PositionLogger
+    let loginManager: LaunchAtLoginManager
     // ドラッグやメニュー操作の途中では自動再配置しない。
     let screenChangeDebouncer = Debouncer(delay: AppConstants.screenChangeDebounceInterval, mode: .default)
     /// ウィンドウ状態の変更からスナップショットを更新するまでのデバウンス間隔
@@ -59,11 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     init(
         stateManager: WindowStateManager = .shared,
         screenRestorationManager: ScreenRestorationManager = ScreenRestorationManager(),
-        positionLogger: PositionLogger = .shared
+        positionLogger: PositionLogger = .shared,
+        loginManager: LaunchAtLoginManager = .shared
     ) {
         self.stateManager = stateManager
         self.screenRestorationManager = screenRestorationManager
         self.positionLogger = positionLogger
+        self.loginManager = loginManager
         super.init()
     }
 
@@ -437,18 +440,9 @@ extension AppDelegate: ImageWindowDelegate {
 // MARK: - Settings Actions
 
 extension AppDelegate {
-    @objc func toggleLaunchAtLogin() {
-        let manager = LaunchAtLoginManager.shared
-        let desired = !manager.isRegistered
-        do {
-            try manager.setEnabled(desired)
-            if desired {
-                manager.openSystemSettingsIfApprovalRequired()
-            }
-        } catch {
-            logger.error("Failed to toggle launch at login: \(error.localizedDescription, privacy: .public)")
-            manager.openSystemSettingsIfApprovalRequired()
-        }
+    @objc func toggleLaunchAtLogin(_ sender: NSMenuItem) {
+        // メニュー表示中にシステム側で登録状態が変わっても、表示していた状態を基準にする。
+        sender.state = loginManager.applySelection(sender.state == .off).menuState
     }
 
     @objc func toggleWindowSnap(_ sender: NSMenuItem) {
