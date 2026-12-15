@@ -171,23 +171,22 @@ final class StraightenSliderView: NSView {
         let deltaX = point.x - dragStartX
         // ドラッグ方向と角度変化の関係: 左ドラッグ → 角度増加（ルーラーが左にスクロール）
         let deltaAngle = -deltaX / AppConstants.cropEditorRulerTickSpacing
-        let newAngle = CropGeometry.clampStraightenAngle(dragStartAngle + deltaAngle)
+        angle = dragStartAngle + deltaAngle
 
         // 慣性用の速度計算（高ポーリング環境で 1ms 未満の連続イベントが来ても更新できるよう閾値未満時は基準時刻を保つ）
         let currentTime = event.timestamp
         let timeDelta = currentTime - lastDragTime
         if timeDelta >= Self.minDragTimeDelta {
-            let rawVelocity = (newAngle - lastDragAngle) / CGFloat(timeDelta)
+            let rawVelocity = (angle - lastDragAngle) / CGFloat(timeDelta)
                 * CGFloat(AppConstants.straightenInertiaFrameInterval)
             inertiaVelocity = max(-Self.maxInertiaVelocity, min(Self.maxInertiaVelocity, rawVelocity))
             lastDragTime = currentTime
-            lastDragAngle = newAngle
+            lastDragAngle = angle
         } else if timeDelta < 0 {
             lastDragTime = currentTime
-            lastDragAngle = newAngle
+            lastDragAngle = angle
         }
 
-        angle = newAngle
         onAngleChanged?(angle)
     }
 
@@ -206,11 +205,11 @@ final class StraightenSliderView: NSView {
     /// ホイール・トラックパッドで角度を変える。0° 付近でもスナップせず、操作が落ち着いたら履歴に記録する
     override func scrollWheel(with event: NSEvent) {
         guard !isDragging else { return }
-        stopInertia()
         let lines = event.verticalScrollLines
         let delta = lines * AppConstants.straightenScrollSensitivity
         guard delta.isFinite, abs(delta) >= AppConstants.normalizedTolerance else { return }
-        angle = CropGeometry.clampStraightenAngle(angle - delta)
+        stopInertia()
+        angle -= delta
         // 通知先が操作中（isInteracting）と判定できるよう、通知より先に終了待ちを予約する
         scrollEndDebouncer.schedule { [weak self] in
             self?.onDragEnded?()
@@ -239,14 +238,20 @@ final class StraightenSliderView: NSView {
         suppressesFadeTrail = false
     }
 
-    /// 進行中のスクロール・慣性を確定停止し、待機中の履歴記録を実行する
+    /// 別の編集に移る前に進行中の操作を確定し、以降のドラッグイベントを無視する
     func commitPendingInteraction() {
         scrollEndDebouncer.flush()
         stopInertia(notify: true)
+        if isDragging {
+            isDragging = false
+            snapToZeroAndNotifyIfNeeded()
+            onDragEnded?()
+        }
     }
 
-    /// 進行中のスクロール・慣性・フェードを通知なしで停止する（Undo/Redo・破棄用）
+    /// 進行中の操作とフェードを通知なしで停止する（Undo/Redo・破棄用）
     func cancelPendingInteraction() {
+        isDragging = false
         scrollEndDebouncer.cancel()
         stopInertia(notify: false)
         stopFadeTrail()
@@ -284,37 +289,18 @@ final class StraightenSliderView: NSView {
 
     private func updateInertia() {
         inertiaVelocity *= AppConstants.straightenInertiaDecayRate
-        let newAngle = CropGeometry.clampStraightenAngle(angle + inertiaVelocity)
-
-        // 0°スナップ判定: 0°付近かつ速度が低い場合
-        if abs(newAngle) <= AppConstants.straightenZeroSnapThreshold
-            && abs(inertiaVelocity) < AppConstants.straightenInertiaMinVelocity * Self.zeroSnapVelocityFactor {
-            angle = 0
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        // 端到達で停止
+        let nextAngle = angle + inertiaVelocity
+        let speed = abs(inertiaVelocity)
+        let shouldSnap = abs(nextAngle) <= AppConstants.straightenZeroSnapThreshold
+            && speed < AppConstants.straightenInertiaMinVelocity * Self.zeroSnapVelocityFactor
+        angle = shouldSnap ? 0 : nextAngle
         let tolerance = AppConstants.floatingPointTolerance
-        if newAngle <= AppConstants.straightenMinAngle + tolerance
-            || newAngle >= AppConstants.straightenMaxAngle - tolerance {
-            angle = newAngle
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        // 速度閾値以下で停止
-        if abs(inertiaVelocity) < AppConstants.straightenInertiaMinVelocity {
-            angle = newAngle
-            onAngleChanged?(angle)
-            stopInertia()
-            return
-        }
-
-        angle = newAngle
+        let reachedLimit = angle <= AppConstants.straightenMinAngle + tolerance
+            || angle >= AppConstants.straightenMaxAngle - tolerance
         onAngleChanged?(angle)
+        if shouldSnap || reachedLimit || speed < AppConstants.straightenInertiaMinVelocity {
+            stopInertia()
+        }
     }
 
     private func stopInertia(notify: Bool = true) {
@@ -373,8 +359,8 @@ extension StraightenSliderView {
 
     private func updateFade() {
         let now = CACurrentMediaTime()
-        fadingTicks = fadingTicks.filter {
-            now - $0.value < Double(AppConstants.straightenFadeDuration)
+        for (tick, start) in fadingTicks where now - start >= Double(AppConstants.straightenFadeDuration) {
+            fadingTicks.removeValue(forKey: tick)
         }
         if fadingTicks.isEmpty {
             fadeTimer?.invalidate()

@@ -166,9 +166,12 @@ struct CropEditorInteractionTests {
         return bitmap
     }
 
-    private func mouse(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat, in window: NSWindow) throws -> NSEvent {
+    private func mouse(
+        _ type: NSEvent.EventType, x: CGFloat, y: CGFloat, in window: NSWindow,
+        timestamp: TimeInterval = 0
+    ) throws -> NSEvent {
         try #require(NSEvent.mouseEvent(
-            with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+            with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: timestamp,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
         ))
     }
@@ -232,6 +235,76 @@ struct CropEditorInteractionTests {
             #expect(indicator.greenComponent - indicator.blueComponent > 0.4)
             #expect(try #require(bitmap.colorAt(x: 103, y: 94)).alphaComponent == 0)
         }
+    }
+
+    @Test("ドラッグの確定と破棄は、その後に届く同じドラッグのイベントを無視する", arguments: [true, false])
+    func interruptStraightenDrag(commit: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        var changes: [CGFloat] = []
+        var commits = 0
+        ruler.onAngleChanged = { changes.append($0) }
+        ruler.onDragEnded = { commits += 1 }
+        let end = 100 - AppConstants.cropEditorRulerTickSpacing / 2
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: end, y: 100, in: window))
+        if commit {
+            ruler.commitPendingInteraction()
+        } else {
+            ruler.cancelPendingInteraction()
+        }
+        #expect(!ruler.isInteracting)
+        ruler.setAngleSilently(12)
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: 50, y: 100, in: window))
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: 50, y: 100, in: window))
+        #expect(ruler.angle == 12)
+        #expect(changes == (commit ? [0.5, 0] : [0.5]))
+        #expect(commits == (commit ? 1 : 0))
+    }
+
+    @Test("素早く離した場合だけ慣性が続き、無移動のスクロールで終了しない", arguments: [true, false])
+    func straightenInertiaOnRelease(immediate: Bool) throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        var commits = 0
+        ruler.onDragEnded = { commits += 1 }
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window, timestamp: 1))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: 70, y: 100, in: window, timestamp: 1.01))
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: 70, y: 100, in: window, timestamp: immediate ? 1.02 : 2))
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0))
+        ruler.scrollWheel(with: try #require(NSEvent(cgEvent: scroll)))
+        #expect(ruler.isInteracting == immediate)
+        #expect(commits == (immediate ? 0 : 1))
+        ruler.commitPendingInteraction()
+        #expect(!ruler.isInteracting)
+        #expect(commits == 1)
+    }
+
+    @Test("慣性が上限か0度に達したときの確定は一度だけ", arguments: [true, false])
+    func straightenInertiaStopsAtTarget(limit: Bool) async throws {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let ruler = StraightenSliderView(frame: frame)
+        window.contentView = ruler
+        defer { ruler.stopTimers() }
+        ruler.setAngleSilently(limit ? AppConstants.straightenMaxAngle - 1.5 : 0)
+        var commits: [CGFloat] = []
+        ruler.onDragEnded = { [weak ruler] in
+            if let ruler { commits.append(ruler.angle) }
+        }
+        let end = 100 - AppConstants.cropEditorRulerTickSpacing * (limit ? 1 : 0.5)
+        let time = limit ? 1.01 : 1.04
+        ruler.mouseDown(with: try mouse(.leftMouseDown, x: 100, y: 100, in: window, timestamp: 1))
+        ruler.mouseDragged(with: try mouse(.leftMouseDragged, x: end, y: 100, in: window, timestamp: time))
+        ruler.mouseUp(with: try mouse(.leftMouseUp, x: end, y: 100, in: window, timestamp: time))
+        try #require(ruler.isInteracting)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ruler.isInteracting && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!ruler.isInteracting)
+        #expect(commits == [limit ? AppConstants.straightenMaxAngle : 0])
     }
 
     @Test("回転ダイヤルの針は角度の更新で時計回りに移動する")
