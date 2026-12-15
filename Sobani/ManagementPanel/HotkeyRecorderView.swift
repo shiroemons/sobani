@@ -73,9 +73,10 @@ final class KeyCaptureView: NSView {
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
-            // 同一パネル内の別コントロールをクリックしてフォーカスを失った場合も録音を終了する
+            // SwiftUI の再配置中に一時的にフォーカスが外れても、戻っていれば録音を継続する。
             DispatchQueue.main.async { [weak self] in
-                self?.onCancel?()
+                guard let self, window?.firstResponder !== self else { return }
+                onCancel?()
             }
         }
         return resigned

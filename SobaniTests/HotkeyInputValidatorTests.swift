@@ -10,6 +10,38 @@ import Testing
     private let leftArrow = UInt16(kVK_LeftArrow)
 
     @MainActor
+    @Test func recordingSurvivesImmediateRefocusAndEndsOnFocusLoss() async throws {
+        let suite = "HotkeyInput-\(UUID().uuidString)"
+        let settings = HotkeySettings(defaults: try #require(UserDefaults(suiteName: suite)))
+        defer { settings.defaults.removePersistentDomain(forName: suite) }
+        let registrations = CarbonHotkeyManagerTests.Recorder()
+        let manager = CarbonHotkeyManager(backend: registrations.backend)
+        let editor = HotkeyEditor(settings: settings, manager: manager)
+        editor.sync()
+        let button = HotkeyRecorderButton(editor: editor, action: .toggleVisibility, shortcutLabel: "⌥H")
+        let host = ManagementPanelTestHost(button, size: CGSize(width: 240, height: 60))
+        defer { host.panel.close() }
+        try host.click(host.view)
+        try await host.waitForLayout { host.panel.firstResponder is KeyCaptureView }
+        let capture = try #require(host.panel.firstResponder as? KeyCaptureView)
+        try #require(host.panel.makeFirstResponder(nil))
+        try #require(host.panel.makeFirstResponder(capture))
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(editor.recordingAction == .toggleVisibility)
+        #expect(registrations.ids.isEmpty)
+        try #require(host.panel.makeFirstResponder(nil))
+        try await host.waitForLayout { editor.recordingAction == nil }
+        #expect(registrations.ids.count == AppDelegate.KeyboardAction.allCases.count)
+        try host.click(host.view)
+        try await host.waitForLayout { host.panel.firstResponder is KeyCaptureView }
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: host.panel)
+        #expect(editor.recordingAction == nil)
+        #expect(manager.registeredBinding(for: .toggleVisibility) == settings.binding(for: .toggleVisibility))
+    }
+
+    @MainActor
     @Test("キーの確定・キャンセル後に届いた入力で設定を上書きしない", arguments: [true, false])
     func recordingEndsOnce(cancel: Bool) throws {
         let suite = "HotkeyInput-\(UUID().uuidString)"
