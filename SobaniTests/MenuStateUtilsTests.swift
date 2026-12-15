@@ -362,6 +362,39 @@ struct MenuStateUtilsTests {
 }
 
 @Suite @MainActor struct StatusBarMenuTests {
+    @Test func windowActionsRecheckVisibilityAndPreserveOrderAfterDismissal() throws {
+        let delegate = AppDelegate()
+        let image = NSImage(size: NSSize(width: 100, height: 100))
+        let windows = (1...3).map { delegate.makeImageWindow(image: image, displayName: "test", windowId: $0) }
+        delegate.zOrderedWindows = windows
+        defer { windows.forEach { $0.dismiss() } }
+        let menu = NSMenu()
+        let target = windows[1]
+        delegate.updateWindowActions(menu, windowID: target.windowId)
+        func perform(_ action: Selector) throws {
+            let item = try #require(menu.items.first { $0.action == action })
+            try #require(item.isEnabled)
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        try perform(#selector(AppDelegate.moveWindowForwardByWindowId(_:)))
+        #expect(delegate.zOrderedWindows.map(\.windowId) == [2, 1, 3])
+        try perform(#selector(AppDelegate.moveWindowToBackByWindowId(_:)))
+        #expect(delegate.zOrderedWindows.map(\.windowId) == [1, 3, 2])
+        try perform(#selector(AppDelegate.moveWindowToFrontByWindowId(_:)))
+        try perform(#selector(AppDelegate.moveWindowBackwardByWindowId(_:)))
+        #expect(delegate.zOrderedWindows.map(\.windowId) == [1, 2, 3])
+        target.setHidden(true)
+        try perform(#selector(AppDelegate.moveWindowForwardByWindowId(_:)))
+        try perform(#selector(AppDelegate.toggleFlipByWindowId(_:)))
+        try perform(#selector(AppDelegate.showAdjustmentPanelByWindowId(_:)))
+        #expect(delegate.zOrderedWindows.map(\.windowId) == [1, 2, 3])
+        #expect(!target.imageView.isFlippedHorizontally)
+        #expect(target.adjustmentPanelController == nil)
+        try perform(#selector(AppDelegate.closeWindowByWindowId(_:)))
+        try perform(#selector(AppDelegate.moveWindowToBackByWindowId(_:)))
+        #expect(delegate.zOrderedWindows.map(\.windowId) == [1, 3])
+    }
+
     @Test func statusMenuDefersSubmenusAndRefreshesWindowList() throws {
         let delegate = AppDelegate()
         let root = NSMenu()
