@@ -172,9 +172,12 @@ extension AppDelegate {
         setWindowsHidden(false)
     }
 
-    @objc func toggleAllWindowsVisibility() {
+    func toggleAllWindowsVisibility() {
         toggleWindows(zOrderedWindows)
     }
+
+    @objc func showAllWindows() { setWindowsHidden(false) }
+    @objc func hideAllWindows() { setWindowsHidden(true) }
 
     /// 指定ウィンドウ（省略時は全ウィンドウ）の表示状態をまとめて変更する。
     ///
@@ -447,9 +450,9 @@ extension AppDelegate {
     }
 
     @objc func toggleWindowSnap(_ sender: NSMenuItem) {
-        let current = SnapSettings.isEnabled
-        SnapSettings.isEnabled = !current
-        sender.state = !current ? .on : .off
+        let enabled = sender.state == .off
+        if SnapSettings.isEnabled != enabled { SnapSettings.isEnabled = enabled }
+        sender.state = enabled ? .on : .off
     }
 
     @objc func showManagementPanel() {

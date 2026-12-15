@@ -490,6 +490,12 @@ struct MenuStateUtilsTests {
                 .filter { $0.action == #selector(AppDelegate.changeLanguage(_:)) && $0.state == .on }
             #expect(choices.compactMap { $0.representedObject as? String } == [language.rawValue])
         }
+        let snap = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleWindowSnap(_:)) })
+        let current = SnapSettings.isEnabled
+        snap.state = current ? .off : .on
+        menu.performActionForItem(at: menu.index(of: snap))
+        #expect(snap.state == (current ? .on : .off))
+        #expect(SnapSettings.isEnabled == current)
     }
 
     @Test func summarySeparatesHiddenGhostsFromVisibleBadges() {

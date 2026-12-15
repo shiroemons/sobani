@@ -19,7 +19,7 @@ extension ImageWindow {
         menu.addItem(registeredItem)
         menu.addItem(NSMenuItem.separator())
 
-        let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(toggleFlip), keyEquivalent: "")
+        let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(applyFlipFromMenu(_:)), keyEquivalent: "")
         flipItem.tag = MenuItemTag.flipContext.rawValue
         flipItem.target = self
         flipItem.image = SFSymbolUtils.icon("arrow.left.and.right.righttriangle.left.righttriangle.right")
@@ -73,6 +73,16 @@ extension ImageWindow {
         )
         item.tag = MenuItemTag.opacitySliderContext.rawValue
         return item
+    }
+
+    @objc func applyFlipFromMenu(_ sender: NSMenuItem) {
+        let flipped = sender.state == .off
+        guard !isHidden, imageView.isFlippedHorizontally != flipped else { return }
+        toggleFlip()
+    }
+
+    @objc func applyGhostModeFromMenu(_ sender: NSMenuItem) {
+        setGhostMode(sender.state == .off)
     }
 
     @objc private func contextMenuOpacitySliderChanged(_ sender: NSSlider) {

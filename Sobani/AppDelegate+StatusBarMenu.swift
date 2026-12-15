@@ -500,12 +500,12 @@ extension AppDelegate {
 
     @objc func toggleGhostModeByWindowId(_ sender: NSMenuItem) {
         guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
-        imageWindow.setGhostMode(!imageWindow.isGhostMode)
+        imageWindow.applyGhostModeFromMenu(sender)
     }
 
-    @objc func toggleHiddenByWindowId(_ sender: NSMenuItem) {
-        guard let imageWindow = imageWindow(forWindowId: sender.tag) else { return }
-        imageWindow.setHidden(!imageWindow.isHidden)
+    @objc func setHiddenByWindowId(_ sender: NSMenuItem) {
+        guard let hidden = sender.representedObject as? Bool else { return }
+        imageWindow(forWindowId: sender.tag)?.setHidden(hidden)
     }
 
 }

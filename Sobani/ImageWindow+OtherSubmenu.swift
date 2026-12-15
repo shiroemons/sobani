@@ -56,7 +56,7 @@ extension ImageWindow {
         otherSubmenu.addItem(NSMenuItem.separator())
 
         let ghostItem = NSMenuItem(
-            title: L("ghost.toggle"), action: #selector(toggleGhostMode), keyEquivalent: ""
+            title: L("ghost.toggle"), action: #selector(applyGhostModeFromMenu(_:)), keyEquivalent: ""
         )
         ghostItem.tag = MenuItemTag.ghostModeToggle.rawValue
         ghostItem.target = self

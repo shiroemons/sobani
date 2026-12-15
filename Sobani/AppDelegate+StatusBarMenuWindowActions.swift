@@ -86,11 +86,12 @@ extension AppDelegate {
             : AppConstants.hiddenWindowSymbol
         let hideItem = NSMenuItem(
             title: hideTitle,
-            action: #selector(toggleHiddenByWindowId(_:)),
+            action: #selector(setHiddenByWindowId(_:)),
             keyEquivalent: ""
         )
         hideItem.target = self
         hideItem.tag = windowId
+        hideItem.representedObject = !imageWindow.isHidden
         hideItem.image = menuIcon(hideIcon)
         submenu.addItem(hideItem)
 
@@ -209,7 +210,7 @@ extension AppDelegate {
 
     @objc func toggleFlipByWindowId(_ sender: NSMenuItem) {
         guard let imageWindow = visibleWindow(for: sender) else { return }
-        imageWindow.toggleFlip()
+        imageWindow.applyFlipFromMenu(sender)
     }
 
     @objc func showAdjustmentPanelByWindowId(_ sender: NSMenuItem) {

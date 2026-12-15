@@ -163,7 +163,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         cropEditorController = nil
     }
 
-    @objc func toggleFlip() {
+    func toggleFlip() {
         imageView.isFlippedHorizontally.toggle()
         notifyStateDidChange(.flip)
     }
@@ -386,7 +386,7 @@ extension ImageWindow {
         customGhostAlpha ?? GhostModeSettings.globalAlpha
     }
 
-    @objc func toggleGhostMode() {
+    func toggleGhostMode() {
         setGhostMode(!isGhostMode)
     }
 

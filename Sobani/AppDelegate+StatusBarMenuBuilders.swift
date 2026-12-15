@@ -62,7 +62,7 @@ extension AppDelegate {
         let toggleTitle = summary.allHidden ? L("window.show_all") : L("window.hide_all")
         let toggleItem = NSMenuItem(
             title: toggleTitle,
-            action: #selector(toggleAllWindowsVisibility),
+            action: summary.allHidden ? #selector(showAllWindows) : #selector(hideAllWindows),
             keyEquivalent: ""
         )
         applyShortcut(.toggleVisibility, to: toggleItem)
