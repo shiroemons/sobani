@@ -49,8 +49,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var isGhostMode: Bool = false
     private(set) var isHidden: Bool = false
     private(set) var customGhostAlpha: CGFloat?
-    private var floatingMenuController: FloatingMenuController?
-    private var cropEditorController: CropEditorPanelController?
+    private(set) var floatingMenuController: FloatingMenuController?
+    private(set) var cropEditorController: CropEditorPanelController?
 
     init(image: NSImage) {
         let aspectRatio = Self.aspectRatio(of: image.size) ?? 1
@@ -420,6 +420,7 @@ extension ImageWindow {
     func dismiss() {
         cancelPendingBackgroundRemoval()
         floatingMenuController?.dismiss()
+        floatingMenuController = nil
         adjustmentPanelController?.close()
         closeCropEditor()
         window.orderOut(nil)
@@ -450,16 +451,14 @@ extension ImageWindow {
 
 extension ImageWindow: FloatingMenuDelegate {
     func showFloatingMenu(at screenPoint: NSPoint) {
-        guard cropEditorController?.isVisible != true else { return }
-        if floatingMenuController == nil {
-            floatingMenuController = FloatingMenuController()
-            floatingMenuController?.delegate = self
-        }
-        floatingMenuController?.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
-        floatingMenuController?.isCropEnabled = !isRemovingBackground
-        let windowPoint = window.convertPoint(fromScreen: screenPoint)
-        floatingMenuController?.currentOpacity = imageView.opacityLevel
-        floatingMenuController?.show(at: windowPoint, in: window)
+        guard !isHidden, !isEditingCrop else { return }
+        let menu = floatingMenuController ?? FloatingMenuController()
+        floatingMenuController = menu
+        menu.delegate = self
+        menu.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
+        menu.isCropEnabled = !isRemovingBackground
+        menu.currentOpacity = imageView.opacityLevel
+        menu.show(atScreenPoint: screenPoint, in: window)
     }
 
     func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) { enterCropMode() }

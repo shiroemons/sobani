@@ -68,35 +68,8 @@ final class FloatingMenuController {
 
     // MARK: - Show / Dismiss
 
-    func show(at point: NSPoint, in window: NSWindow) {
+    func show(atScreenPoint screenPoint: NSPoint, in window: NSWindow) {
         ownerWindow = window
-        let buttonSpecs = Self.buttonSpecs()
-        let buttonCount = buttonSpecs.count
-        let panelWidth = AppConstants.floatingMenuPadding * 2
-            + AppConstants.floatingMenuColumnWidth * CGFloat(buttonCount)
-            + AppConstants.floatingMenuGap * CGFloat(buttonCount - 1)
-        let panelHeight = AppConstants.floatingMenuPadding * 2 + AppConstants.floatingMenuButtonSize
-            + Self.labelTopGap + Self.labelHeight
-            + AppConstants.floatingMenuSeparatorHeight + AppConstants.floatingMenuSliderRowHeight
-
-        // Convert window-local point to screen coordinates
-        let screenPoint = window.convertPoint(toScreen: point)
-
-        // Determine position: prefer above, fall back to below if off-screen
-        var origin = NSPoint(x: screenPoint.x - panelWidth / 2, y: screenPoint.y + Self.aboveOffset)
-
-        let targetScreen = NSScreen.screen(containingPoint: screenPoint) ?? NSScreen.main
-        if let screen = targetScreen {
-            // If panel would go above visible area, show below instead
-            if origin.y + panelHeight > screen.visibleFrame.maxY {
-                origin.y = screenPoint.y - panelHeight - Self.aboveOffset
-            }
-            // Clamp horizontally and vertically to visible area
-            origin.x = max(
-                screen.visibleFrame.minX, min(origin.x, screen.visibleFrame.maxX - panelWidth))
-            origin.y = max(
-                screen.visibleFrame.minY, min(origin.y, screen.visibleFrame.maxY - panelHeight))
-        }
 
         // アプリ内言語が変わっていたらパネルを作り直してラベル・ツールチップを最新言語へ揃える
         let currentLanguage = LanguageManager.shared.currentLanguage
@@ -107,8 +80,15 @@ final class FloatingMenuController {
         }
         showGeneration &+= 1
 
-        // Lazy-initialize the panel on first show
         if panel == nil {
+            let buttonSpecs = Self.buttonSpecs()
+            let buttonCount = buttonSpecs.count
+            let panelWidth = AppConstants.floatingMenuPadding * 2
+                + AppConstants.floatingMenuColumnWidth * CGFloat(buttonCount)
+                + AppConstants.floatingMenuGap * CGFloat(buttonCount - 1)
+            let panelHeight = AppConstants.floatingMenuPadding * 2 + AppConstants.floatingMenuButtonSize
+                + Self.labelTopGap + Self.labelHeight
+                + AppConstants.floatingMenuSeparatorHeight + AppConstants.floatingMenuSliderRowHeight
             let panelRect = NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
             let newPanel = NSPanel(
                 contentRect: panelRect,
@@ -139,8 +119,18 @@ final class FloatingMenuController {
             panel = newPanel
         }
 
-        panel?.setFrameOrigin(origin)
-        panel?.orderFront(nil)
+        guard let panel else { return }
+        let size = panel.frame.size
+        var origin = NSPoint(x: screenPoint.x - size.width / 2, y: screenPoint.y + Self.aboveOffset)
+        if let screen = NSScreen.screen(containingPoint: screenPoint) ?? NSScreen.main {
+            let frame = screen.visibleFrame
+            if origin.y + size.height > frame.maxY {
+                origin.y = screenPoint.y - size.height - Self.aboveOffset
+            }
+            origin = ScreenRestorationUtils.clampOrigin(origin, windowSize: size, to: frame)
+        }
+        panel.setFrameOrigin(origin)
+        panel.orderFront(nil)
 
         opacitySlider?.doubleValue = Double(currentOpacity)
         opacityLabel?.stringValue = FormatUtils.formatOpacity(currentOpacity)

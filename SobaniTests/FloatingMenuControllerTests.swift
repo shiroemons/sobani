@@ -29,7 +29,7 @@ import Testing
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         defer { sut.dismiss() }
-        sut.show(at: NSPoint(x: 50, y: 50), in: window)
+        sut.show(atScreenPoint: NSPoint(x: 150, y: 150), in: window)
         #expect(sut.isVisible)
 
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)

@@ -338,6 +338,61 @@ struct ImageWindowMenuTests {
         #expect(!add.items.contains { $0.representedObject as? String == name })
     }
 
+    @Test func floatingMenuReusesControlsUntilHidden() throws {
+        let window = ImageWindow(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64))
+        defer { window.dismiss() }
+        window.imageView.onDoubleClick?()
+        weak var retainedMenu: FloatingMenuController?
+        do {
+            let menu = try #require(window.floatingMenuController)
+            retainedMenu = menu
+            #expect(menu.isVisible)
+            menu.dismiss()
+            window.floatingMenu(menu, didChangeOpacity: 0.5)
+            window.floatingMenuDidSelectFlip(menu)
+            #expect(window.imageView.isFlippedHorizontally)
+            window.imageView.onDoubleClick?()
+            #expect(window.floatingMenuController === menu)
+            #expect(menu.currentOpacity == 0.5)
+            window.floatingMenuDidSelectGhostMode(menu)
+            #expect(window.window.ignoresMouseEvents)
+            window.floatingMenuDidSelectResetDisplay(menu)
+            #expect(!window.isGhostMode)
+            #expect(!window.imageView.isFlippedHorizontally)
+            #expect(window.imageView.opacityLevel == 1)
+            window.floatingMenuDidSelectHide(menu)
+            #expect(!menu.isVisible)
+        }
+        window.imageView.onDoubleClick?()
+        #expect(window.floatingMenuController == nil)
+        #expect(retainedMenu == nil)
+    }
+
+    @Test func cropFromMenuBlocksReentryAndDismissesOnHide() throws {
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = ImageWindow(image: image)
+        defer { window.dismiss() }
+        window.floatingMenuDidSelectCrop(FloatingMenuController())
+        let editor = try #require(window.cropEditorController)
+        window.enterCropModeAction()
+        window.imageView.onDoubleClick?()
+        #expect(window.cropEditorController === editor)
+        #expect(window.floatingMenuController == nil)
+        editor.flipTapped()
+        editor.doneTapped()
+        #expect(!window.isEditingCrop)
+        #expect(window.imageView.savedCrop?.isFlippedInCrop == true)
+        window.resetCrop()
+        #expect(window.imageView.savedCrop == nil)
+        #expect(window.imageView.image === image)
+        window.enterCropMode()
+        let pending = try #require(window.cropEditorController)
+        pending.flipTapped()
+        window.setHidden(true)
+        #expect(!pending.isVisible)
+        #expect(window.cropEditorController == nil)
+        #expect(window.imageView.savedCrop == nil)
+    }
 }
 
 @Suite("ImageWindow Notification Tests")
