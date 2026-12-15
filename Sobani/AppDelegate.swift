@@ -77,16 +77,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         super.init()
     }
 
-    /// ユニットテストのホストとして起動されたか。
-    ///
-    /// テストはこのアプリをホストに実行されるため、通常起動すると実ユーザーの
-    /// `window_states.json` などを読み書きし、ステータスバーやホットキーも登録してしまう。
-    nonisolated static var isRunningUnitTests: Bool {
-        let environment = ProcessInfo.processInfo.environment
-        return ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
-            .contains { environment[$0] != nil }
-    }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         preferences.applyAppearance(preferences.theme.nsAppearance)
         setupStatusBar()

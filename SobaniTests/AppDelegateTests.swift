@@ -2,6 +2,28 @@ import Cocoa
 import Testing
 @testable import Sobani
 
+@Suite @MainActor struct AppLaunchTests {
+    @Test("テストホストは起動時の優先言語の書き込みとアプリのサービス登録を行わない",
+          arguments: ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"])
+    func launchSeparatesHostFromUserSession(key: String) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("ja", forKey: AppConstants.appLanguageKey)
+        defaults.set(["en"], forKey: AppConstants.appleLanguagesKey)
+
+        let host = AppLaunch(environment: [key: "session"], defaults: defaults)
+        #expect(host.application === NSApp)
+        #expect(host.delegate == nil)
+        #expect(defaults.stringArray(forKey: AppConstants.appleLanguagesKey) == ["en"])
+
+        let normal = AppLaunch(environment: [:], defaults: defaults)
+        #expect(normal.application === NSApp)
+        #expect(normal.delegate != nil)
+        #expect(defaults.stringArray(forKey: AppConstants.appleLanguagesKey) == ["ja"])
+    }
+}
+
 @Suite("ウィンドウ ID の復元と発行")
 struct WindowIDAllocatorTests {
     private static let last = Int(Int32.max)
