@@ -94,7 +94,7 @@ extension AppDelegate {
         menu.addItem(onboardingItem)
 
         menu.addItem(NSMenuItem.separator())
-        menu.addQuitItems(target: self, quit: #selector(quitFromMenu), quitWithoutSaving: #selector(quitWithoutSavingFromMenu))
+        menu.addQuitItems(target: self, quit: #selector(requestQuit), quitWithoutSaving: #selector(requestQuitWithoutSaving))
     }
 
     private func applyShortcut(_ action: KeyboardAction, to item: NSMenuItem) {

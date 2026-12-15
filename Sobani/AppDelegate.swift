@@ -14,8 +14,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Z順（前面→背面）でウィンドウを管理する単一配列。
     var zOrderedWindows: [ImageWindow] = []
     var statusItem: NSStatusItem?
-    private var shouldTerminate = false
-    private var shouldSkipSave = false
+    private enum QuitRequest { case save, discard }
+    private var quitRequest: QuitRequest?
+    var presentQuitAlert: (NSAlert) -> NSApplication.ModalResponse = { alert in
+        NSApp.activate()
+        return alert.runModal()
+    }
+    var terminateApplication: () -> Void = { NSApp.terminate(nil) }
     /// 直近に willPowerOff（ログアウト・再起動・システム終了）を受けた時刻
     var powerOffRequestedAt: Date?
     /// すべてのウィンドウが非表示か。各ウィンドウの `isHidden` から導出する（二重管理による不整合を防ぐ）。
@@ -276,39 +281,31 @@ extension AppDelegate {
         quitIfNoWindows()
     }
 
-    /// すべてのウィンドウが閉じられた場合にアプリを終了する。
-    ///
-    /// `applicationShouldTerminate` は常に `.terminateCancel` を返すため、
-    /// 終了は `shouldTerminate` フラグを設定してからこのメソッドを呼ぶか、
-    /// 明示的な終了アクション経由で行う必要がある。
     func quitIfNoWindows() {
         guard zOrderedWindows.isEmpty else { return }
-        shouldTerminate = true
-        NSApp.terminate(nil)
+        terminate(.save)
     }
 
-    @objc func quitFromMenu() {
-        NSApp.activate()
+    @objc func requestQuit() {
         let alert = AlertFactory.confirmation(
             messageText: L("quit.confirm_title"),
             informativeText: L("quit.confirm_message"),
             okTitle: L("quit.button"),
             cancelTitle: L("quit.cancel")
         )
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        shouldTerminate = true
-        NSApp.terminate(nil)
+        guard presentQuitAlert(alert) == .alertFirstButtonReturn else { return }
+        terminate(.save)
     }
 
-    func requestQuit() { quitFromMenu() }
-
-    @objc func quitWithoutSavingFromMenu() {
-        shouldSkipSave = true
-        shouldTerminate = true
-        NSApp.terminate(nil)
+    @objc func requestQuitWithoutSaving() {
+        terminate(.discard)
     }
 
-    func requestQuitWithoutSaving() { quitWithoutSavingFromMenu() }
+    private func terminate(_ request: QuitRequest) {
+        guard quitRequest == nil else { return }
+        quitRequest = request
+        terminateApplication()
+    }
 
     /// 新しいキャラクターウィンドウを作成して表示する。
     ///
@@ -375,12 +372,12 @@ extension AppDelegate {
         let quitReason = NSAppleEventManager.shared().currentAppleEvent?
             .attributeDescriptor(forKeyword: kAEQuitReason)?.enumCodeValue
         let reply = Self.terminateReply(
-            shouldTerminate: shouldTerminate,
+            shouldTerminate: quitRequest != nil,
             isInstallingUpdate: SparkleManager.shared.isInstallingUpdate,
             quitReason: quitReason,
             powerOffRequestedAt: powerOffRequestedAt
         )
-        if reply == .terminateNow && !shouldTerminate {
+        if reply == .terminateNow && quitRequest == nil {
             logger.notice("Terminating for system quit (reason=\(quitReason ?? 0, privacy: .public))")
         }
         return reply
@@ -388,14 +385,14 @@ extension AppDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard !Self.isRunningUnitTests else { return }
-        finishWindowSession(discardChanges: shouldSkipSave)
+        finishWindowSession()
         CarbonHotkeyManager.shared.teardown()
     }
 
-    func finishWindowSession(discardChanges: Bool) {
+    func finishWindowSession() {
         teardownScreenRestorationObservers()
         teardownStatePersistenceObservers()
-        if discardChanges {
+        if quitRequest == .discard {
             // 随時保存でセッション中の変更が書き込まれているため、起動時の状態に戻す
             if stateManager.saveStates(statesAtLaunch),
                !screenRestorationManager.savePending(restoringInitial: true) {

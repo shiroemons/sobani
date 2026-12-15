@@ -202,6 +202,9 @@ final class WindowSessionTests {
     let directory: URL
     let images: ImageManager
     let session: AppDelegate
+    private var terminationCount = 0
+    private var quitResponse: NSApplication.ModalResponse = .alertFirstButtonReturn
+    private var quitButtons: [String] = []
     private let suite = "SobaniTests-\(UUID().uuidString)"
 
     init() throws {
@@ -215,6 +218,11 @@ final class WindowSessionTests {
             screenRestorationManager: ScreenRestorationManager(baseDirectory: directory),
             positionLogger: logger
         )
+        session.terminateApplication = { [weak self] in self?.terminationCount += 1 }
+        session.presentQuitAlert = { [weak self] alert in
+            self?.quitButtons = alert.buttons.map(\.title)
+            return self?.quitResponse ?? .alertSecondButtonReturn
+        }
     }
 
     isolated deinit {
@@ -277,7 +285,8 @@ final class WindowSessionTests {
         window.toggleFlip()
         session.persistDebouncer.flush()
         #expect(session.stateManager.loadStates().first?.isFlippedHorizontally == true)
-        session.finishWindowSession(discardChanges: true)
+        session.requestQuitWithoutSaving()
+        session.finishWindowSession()
         #expect(session.stateManager.loadStates().isEmpty)
         #expect(!session.applicationShouldTerminateAfterLastWindowClosed(NSApp))
     }
@@ -298,7 +307,16 @@ final class WindowSessionTests {
         #expect(saved.map(\.isFlippedHorizontally) == [false, true, false])
         window.applyOpacity(0.5)
         #expect(session.persistDebouncer.isPending)
-        session.finishWindowSession(discardChanges: discard)
+        let menu = NSMenu()
+        session.updateStatusMenu(menu)
+        let tag: MenuItemTag = discard ? .quitWithoutSaving : .quit
+        let item = try #require(menu.item(withTag: tag.rawValue))
+        let action = try #require(item.action)
+        try #require(NSApp.sendAction(action, to: item.target, from: item))
+        #expect(quitButtons == (discard ? [] : [L("quit.button"), L("quit.cancel")]))
+        #expect(terminationCount == 1)
+        #expect(session.applicationShouldTerminate(NSApp) == .terminateNow)
+        session.finishWindowSession()
         let result = session.stateManager.loadStates()
         if discard {
             #expect(result == initial)
@@ -330,7 +348,8 @@ final class WindowSessionTests {
         let reader = ScreenRestorationManager(baseDirectory: directory)
         reader.loadPending()
         #expect(!reader.hasPending)
-        session.finishWindowSession(discardChanges: true)
+        session.requestQuitWithoutSaving()
+        session.finishWindowSession()
         #expect(session.stateManager.loadStates() == [original])
         reader.loadPending()
         #expect(reader.pendingRestorations.first?.originalState == original)
@@ -339,6 +358,27 @@ final class WindowSessionTests {
 }
 
 extension WindowSessionTests {
+    @Test func cancelledQuitKeepsMonitoringUntilLastWindowCloses() throws {
+        try #require(session.stateManager.saveStates([state(), state(id: 2)]))
+        session.restoreWindowSession(images: images)
+        session.startWindowMonitoring()
+        quitResponse = .alertSecondButtonReturn
+        session.requestQuit()
+        #expect(terminationCount == 0)
+        #expect(session.applicationShouldTerminate(NSApp) == .terminateCancel)
+        let first = try #require(session.zOrderedWindows.first)
+        first.closeThisWindow()
+        #expect(terminationCount == 0)
+        #expect(session.persistDebouncer.isPending)
+        session.closeAllWindows()
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(terminationCount == 1)
+        session.requestQuitWithoutSaving()
+        #expect(terminationCount == 1)
+        session.finishWindowSession()
+        #expect(session.stateManager.loadStates().isEmpty)
+    }
+
     @Test(arguments: [true, false])
     func autosaveRetriesOnlyFailedWrite(pending: Bool) throws {
         let queue = session.screenRestorationManager
