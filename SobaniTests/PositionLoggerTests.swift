@@ -57,6 +57,25 @@ import Testing
 
     // MARK: - 複数エントリ
 
+    @Test func appendingAfterAnInterruptedLinePreservesReadableEntries() throws {
+        positionLogger.isEnabled = true
+        let url = tempDir.appendingPathComponent("position_log.jsonl")
+        try Data().write(to: url)
+        positionLogger.log(event: "first")
+        var data = try Data(contentsOf: url)
+        #expect(data.first == UInt8(ascii: "{"))
+        try #require(data.popLast() == UInt8(ascii: "\n"))
+        try data.write(to: url)
+        positionLogger.log(event: "second")
+        #expect(positionLogger.loadEntries().map(\.event) == ["first", "second"])
+        data = try Data(contentsOf: url)
+        data.append(contentsOf: "{incomplete".utf8)
+        try data.write(to: url)
+        positionLogger.log(event: "third")
+        #expect(positionLogger.loadEntries().map(\.event) == ["first", "second", "third"])
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("{incomplete\n"))
+    }
+
     @Test func appendsMultipleEntries() {
         positionLogger.isEnabled = true
         positionLogger.log(event: "first")
@@ -418,5 +437,9 @@ extension PositionLoggerTests {
         #expect(entries.count == PositionLogger.trimTarget)
         #expect(entries.first?.event == "e\(total - PositionLogger.trimTarget)")
         #expect(entries.last?.event == "e\(total - 1)")
+        positionLogger.log(event: "next")
+        let updated = positionLogger.loadEntries()
+        #expect(updated.count == PositionLogger.trimTarget + 1)
+        #expect(updated.last?.event == "next")
     }
 }

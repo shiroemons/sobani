@@ -14,6 +14,7 @@ final class PositionLogger {
     static let maxEntries = 1000
     static let trimTarget = 900
     private static let logFileName = "position_log.jsonl"
+    private static let newline = UInt8(ascii: "\n")
     private static let lineEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -26,10 +27,7 @@ final class PositionLogger {
         return decoder
     }()
 
-    private lazy var entryCount: Int = {
-        guard let url = logFileURL, let data = try? Data(contentsOf: url) else { return 0 }
-        return data.split(separator: UInt8(ascii: "\n")).count
-    }()
+    private var fileState: (size: UInt64, count: Int)?
 
     /// テスト DI 用。プロダクションコードでは `shared` を使用すること。
     init(baseDirectory: URL? = nil, defaults: UserDefaults = .standard) {
@@ -102,7 +100,7 @@ final class PositionLogger {
         guard let url = logFileURL,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         return data
-            .split(separator: UInt8(ascii: "\n"))
+            .split(separator: Self.newline)
             .compactMap { line in
                 try? Self.lineDecoder.decode(LogEntry.self, from: line)
             }
@@ -124,7 +122,7 @@ final class PositionLogger {
                 return
             }
         }
-        entryCount = 0
+        fileState = nil
         logger.info("Position log cleared")
     }
 
@@ -142,7 +140,7 @@ final class PositionLogger {
             throw CocoaError(.fileWriteFileExists)
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let lines = data.split(separator: UInt8(ascii: "\n"))
+        let lines = data.split(separator: Self.newline)
         switch format {
         case .jsonl:
             for line in lines {
@@ -215,8 +213,7 @@ final class PositionLogger {
     private func appendEntry(_ entry: LogEntry) {
         guard let url = logFileURL else { return }
         guard var lineData = try? Self.lineEncoder.encode(entry) else { return }
-        lineData.append(UInt8(ascii: "\n"))
-        let previousCount = entryCount
+        lineData.append(Self.newline)
 
         do {
             if FileManager.default.fileExists(atPath: url.path) {
@@ -224,35 +221,43 @@ final class PositionLogger {
                 // クラッシュするため、throws 版を使う
                 let handle = try FileHandle(forWritingTo: url)
                 defer { try? handle.close() }
-                try handle.seekToEnd()
+                let end = try handle.seekToEnd()
+                let previousCount: Int
+                if let fileState, fileState.size == end {
+                    previousCount = fileState.count
+                } else {
+                    // 再起動や書き込み中断の後は、改行のない末尾に新しい記録を連結しない。
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    previousCount = data.split(separator: Self.newline).count
+                    if !data.isEmpty, data.last != Self.newline {
+                        lineData.insert(Self.newline, at: lineData.startIndex)
+                    }
+                }
                 try handle.write(contentsOf: lineData)
+                fileState = (end + UInt64(lineData.count), previousCount + 1)
             } else {
                 try lineData.write(to: url, options: .atomic)
+                fileState = (UInt64(lineData.count), 1)
             }
         } catch {
+            fileState = nil
             logger.error("Failed to append position log: \(error.localizedDescription)")
             return
         }
 
-        entryCount = previousCount + 1
         trimIfNeeded()
     }
 
     private func trimIfNeeded() {
-        guard entryCount > Self.maxEntries, let url = logFileURL else { return }
-        guard let data = try? Data(contentsOf: url) else { return }
-        let newline = UInt8(ascii: "\n")
-        // JSON デコード/再エンコードを行わず生行単位で末尾を保持する
-        let lines = data.split(separator: newline, omittingEmptySubsequences: true)
-        let kept = lines.suffix(Self.trimTarget)
-        var trimmed = Data()
-        for line in kept {
-            trimmed.append(line)
-            trimmed.append(newline)
-        }
+        guard let count = fileState?.count, count > Self.maxEntries, let url = logFileURL else { return }
         do {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let kept = data.split(separator: Self.newline).suffix(Self.trimTarget)
+            // 末尾の連続領域をそのまま書き出し、全行分のバッファを再構築しない。
+            guard let first = kept.first else { return }
+            let trimmed = data[first.startIndex...]
             try trimmed.write(to: url, options: .atomic)
-            entryCount = kept.count
+            fileState = (UInt64(trimmed.count), kept.count)
         } catch {
             logger.error("Failed to trim position log: \(error.localizedDescription)")
         }
