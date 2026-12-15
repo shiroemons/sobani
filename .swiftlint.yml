@@ -73,6 +73,7 @@ opt_in_rules:
   - contains_over_first_not_nil
   - prefer_self_in_static_references
   - prefer_condition_list
+  - prefer_zero_over_explicit_init
   - prefer_self_type_over_type_of_self
   - self_binding
   - private_swiftui_state

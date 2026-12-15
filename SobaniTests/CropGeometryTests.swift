@@ -394,6 +394,7 @@ extension CropGeometryTests {
 extension CropGeometryTests {
 
     private static let tol = AppConstants.normalizedTolerance
+    private static let transformSamples = [CGPoint.zero, CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)]
 
     /// 変換の組み合わせを網羅したテスト用 CropRect（回転・反転・傾き・パース・はみ出し）
     static let transformCases: [CropRect] = [
@@ -502,7 +503,7 @@ extension CropGeometryTests {
         )
         let canvas = CropGeometry.imageTransform(for: crop, sourceSize: pointSize, imageRect: imageDrawRect)
 
-        let samples = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0.3, y: 0.8), CGPoint(x: 1, y: 1)]
+        let samples = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 0.3, y: 0.8), CGPoint(x: 1, y: 1)]
         for sample in samples {
             let pixel = CGPoint(x: sample.x * pixelSize.width, y: sample.y * pixelSize.height)
             let pointInSource = CGPoint(x: sample.x * pointSize.width, y: sample.y * pointSize.height)
@@ -525,7 +526,7 @@ extension CropGeometryTests {
         let after = displayTransform(rotated, sourceSize: sourceSize)
         let displayWidth = CropGeometry.effectiveSize(sourceSize, quarterTurns: crop.quarterTurns).width
 
-        for sample in [CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)] {
+        for sample in Self.transformSamples {
             let old = sample.applying(before)
             let new = sample.applying(after)
             // 時計回り 90°: (X, Y) → (Y, 旧表示幅 - X)
@@ -566,7 +567,7 @@ extension CropGeometryTests {
             for: flipped, sourceSize: sourceSize,
             imageRect: CropGeometry.outputImageRect(for: flipped, effectiveSize: effective)
         )
-        for sample in [CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 0), CGPoint(x: 120, y: 260)] {
+        for sample in Self.transformSamples {
             let old = sample.applying(before)
             let new = sample.applying(after)
             #expect(abs(new.x - (outputWidth - old.x)) < AppConstants.floatingPointTolerance)

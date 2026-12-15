@@ -443,7 +443,7 @@ struct DraggableImageViewHitTestTests {
     @Test("(0, 0) → インデックス 0")
     func alphaMaskPixelIndexOrigin() throws {
         let result = DraggableImageView.alphaMaskPixelIndex(
-            imagePoint: CGPoint(x: 0, y: 0),
+            imagePoint: .zero,
             imageSize: CGSize(width: 10, height: 10),
             mask: mask10x10
         )

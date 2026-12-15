@@ -108,7 +108,7 @@ import Testing
     /// プライマリモニター（原点 0,0）での座標変換を検証
     @Test func globalToMonitorRelative_primaryMonitor() {
         let result = AdjustmentPanelController.globalToMonitorRelative(
-            CGPoint(x: 100, y: 200), screenOrigin: CGPoint(x: 0, y: 0)
+            CGPoint(x: 100, y: 200), screenOrigin: .zero
         )
         #expect(abs(result.x - 100) < AppConstants.floatingPointTolerance)
         #expect(abs(result.y - 200) < AppConstants.floatingPointTolerance)
@@ -137,7 +137,7 @@ import Testing
     /// プライマリモニターでのグローバル座標への変換を検証
     @Test func monitorRelativeToGlobal_primaryMonitor() {
         let result = AdjustmentPanelController.monitorRelativeToGlobal(
-            CGPoint(x: 100, y: 200), screenOrigin: CGPoint(x: 0, y: 0)
+            CGPoint(x: 100, y: 200), screenOrigin: .zero
         )
         #expect(abs(result.x - 100) < AppConstants.floatingPointTolerance)
         #expect(abs(result.y - 200) < AppConstants.floatingPointTolerance)
