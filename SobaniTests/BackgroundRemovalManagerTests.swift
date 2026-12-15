@@ -427,6 +427,22 @@ extension BackgroundRemovalManagerTests {
 }
 
 extension WindowSessionTests {
+    @Test func cancellingRemovalFromPanelKeepsTheSourceAndRestoresActions() throws {
+        let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
+        let window = session.makeImageWindow(image: source, displayName: "photo.png", windowId: 1, in: images)
+        session.zOrderedWindows = [window]
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        model.removeBackground(windowId: 1)
+        try #require(window.isRemovingBackground)
+        window.cancelPendingBackgroundRemoval()
+        #expect(window.imageView.sourceImage === source)
+        #expect(window.spinnerOverlay == nil)
+        #expect(model.canRemoveBackground(windowId: 1))
+        #expect(images.registeredImageNames().isEmpty)
+    }
+
     @Test func windowMenuRechecksVisibilityAndTransparencyBeforeApplyingActions() throws {
         let source = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 64)
         let window = session.makeImageWindow(image: source, displayName: "photo.png", windowId: 11, in: images)
