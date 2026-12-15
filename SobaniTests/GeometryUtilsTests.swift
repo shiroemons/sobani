@@ -1,9 +1,28 @@
-import CoreGraphics
+import AppKit
 import Testing
 @testable import Sobani
 
 /// 回転バウンディングボックス計算と角度正規化の正確性を検証するテスト
 @Suite @MainActor struct GeometryUtilsTests {
+    @Test func mainFrameUsesPrimaryThenFirstThenFallback() {
+        let left = ScreenInfo(frame: CGRect(x: -800, y: 0, width: 800, height: 600), displayID: 2, isMain: false)
+        let primary = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1280, height: 900), displayID: 1, isMain: true)
+        #expect(ScreenInfo.mainFrame(from: [left, primary]) == primary.frame)
+        #expect(ScreenInfo.mainFrame(from: [left]) == left.frame)
+        #expect(ScreenInfo.mainFrame(from: []) == CGRect(origin: .zero, size: AppConstants.fallbackScreenSize))
+    }
+
+    @Test func auxiliaryPanelStaysOnNegativeCoordinateDisplay() {
+        let screen = CGRect(x: -800, y: -100, width: 800, height: 600)
+        func origin(_ window: CGRect, height: CGFloat = 200) -> CGPoint {
+            NSPanel.auxiliaryPanelOrigin(near: window, panelSize: CGSize(width: 200, height: height), gap: 10, screenFrame: screen)
+        }
+        #expect(origin(CGRect(x: -780, y: -100, width: 80, height: 80)) == CGPoint(x: -690, y: -100))
+        #expect(origin(CGRect(x: -100, y: 400, width: 80, height: 80)) == CGPoint(x: -310, y: 300))
+        #expect(origin(screen) == CGPoint(x: -500, y: 100))
+        #expect(origin(screen, height: 700) == CGPoint(x: -500, y: -200))
+    }
+
     @Test func aspectRatioRejectsInvalidAndOverflowingDimensions() {
         #expect(GeometryUtils.aspectRatio(of: CGSize(width: 3, height: 2)) == 1.5)
         for size in [

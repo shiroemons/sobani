@@ -149,13 +149,10 @@ final class DraggableImageView: NSImageView {
 
             if let otherFrames = cachedOtherWindowFrames {
                 let proposedFrame = NSRect(origin: origin, size: currentWindow.frame.size)
-                let screenFrame = currentWindow.screen?.visibleFrame
-                    ?? NSScreen.main?.visibleFrame
-                    ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
                 let snap = SnapUtils.calculateSnap(
                     draggingFrame: proposedFrame,
                     otherFrames: otherFrames,
-                    screenVisibleFrame: screenFrame
+                    screenVisibleFrame: currentWindow.visibleScreenFrame
                 )
                 if !GeometryUtils.isApproximatelyZero(snap.deltaX) {
                     origin.x += snap.deltaX

@@ -47,11 +47,8 @@ extension NSPanel {
     /// `window` が表示されている画面（なければメイン画面）の可視領域を基準に付属パネルの原点を計算する。
     @MainActor
     static func auxiliaryPanelOrigin(near window: NSWindow, panelSize: NSSize, gap: CGFloat) -> NSPoint {
-        let screenFrame = window.screen?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-            ?? NSScreen.mainFrameOrFallback
-        return auxiliaryPanelOrigin(
-            near: window.frame, panelSize: panelSize, gap: gap, screenFrame: screenFrame
+        auxiliaryPanelOrigin(
+            near: window.frame, panelSize: panelSize, gap: gap, screenFrame: window.visibleScreenFrame
         )
     }
 }

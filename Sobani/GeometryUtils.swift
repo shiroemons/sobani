@@ -1,6 +1,8 @@
 import Cocoa
 
 struct ScreenInfo: Sendable {
+    static let fallbackFrame = NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+
     let frame: NSRect
     let displayID: CGDirectDisplayID
     let isMain: Bool
@@ -29,7 +31,7 @@ struct ScreenInfo: Sendable {
     static func mainFrame(from screens: [Self]) -> NSRect {
         screens.first(where: { $0.isMain })?.frame
             ?? screens.first?.frame
-            ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+            ?? fallbackFrame
     }
 }
 
@@ -94,9 +96,14 @@ enum GeometryUtils {
     }
 }
 
+extension NSWindow {
+    var visibleScreenFrame: NSRect {
+        (screen ?? NSScreen.main)?.visibleFrame ?? ScreenInfo.fallbackFrame
+    }
+}
+
 extension NSScreen {
-    /// Returns the main screen frame, or a fallback rect when no screen is available.
     static var mainFrameOrFallback: NSRect {
-        main?.frame ?? NSRect(origin: .zero, size: AppConstants.fallbackScreenSize)
+        main?.frame ?? ScreenInfo.fallbackFrame
     }
 }
