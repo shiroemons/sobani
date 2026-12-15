@@ -4,6 +4,30 @@ import Testing
 @testable import Sobani
 
 extension WindowSessionTests {
+    @Test(arguments: [true, false])
+    func emptyListAddsImageToTheRequestedDestination(createWindow: Bool) async throws {
+        let source = directory.appendingPathComponent("new.png")
+        try createTestPNGData().write(to: source)
+        let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
+        model.selectedTab = createWindow ? .images : .registeredImages
+        model.setPanelVisible(true)
+        let host = createWindow
+            ? ManagementPanelTestHost(WindowListView(viewModel: model))
+            : ManagementPanelTestHost(RegisteredImagesView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        model.presentFileDialog = { _, _ in [source] }
+        // 登録画像の一覧にはボタンの上にヒントがもう一行ある。
+        let offset = CGSize(width: 0, height: createWindow ? 51 : 58)
+        try host.send(.leftMouseDown, offset: offset)
+        try host.send(.leftMouseUp, offset: offset)
+        try await host.waitForLayout { model.registeredImageNames == ["new.png"] }
+        #expect(session.zOrderedWindows.map(\.displayName) == (createWindow ? ["new.png"] : []))
+    }
+
     @Test func closingPanelCancelsAttachedSaveDialog() async throws {
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
         model.setPanelVisible(true)
@@ -292,6 +316,11 @@ extension WindowSessionTests {
         try await host.waitForLayout { session.zOrderedWindows.count == 2 }
         let duplicate = try #require(session.zOrderedWindows.first { $0 !== window })
         #expect(duplicate.imageView.sourceImage === window.imageView.sourceImage)
+        let closeIndex = menu.indexOfItem(withTitle: L("management.context.close"))
+        try #require(closeIndex >= 0)
+        menu.performActionForItem(at: closeIndex)
+        try await host.waitForLayout { session.zOrderedWindows.count == 1 }
+        #expect(session.zOrderedWindows.first === duplicate)
         #expect(duplicate.imageFrameInScreen.origin == CGPoint(x: window.imageFrameInScreen.minX + 20, y: window.imageFrameInScreen.minY - 20))
     }
 }
