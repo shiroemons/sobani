@@ -238,6 +238,14 @@ import Testing
         checkLayout(WindowManagementView(viewModel: model))
         #expect(windows.map { $0.imageView.opacityLevel } == [0.7, 0.5, 0.7])
         #expect(model.windowStates.map(\.opacityLevel) == windows.map { $0.imageView.opacityLevel })
+        let row = WindowListRow(windowInfo: model.windows[1], viewModel: model) {
+            Issue.record("行の状態切り替えで削除が要求された")
+        }
+        row.toggleGhostMode()
+        row.toggleVisibility()
+        #expect(model.windows.map(\.isGhostMode) == [false, true, false])
+        #expect(model.windows.map(\.isHidden) == [false, true, false])
+        #expect(model.selectedWindowIds == [1, 3])
         model.hideAllWindows()
         try #require(windows.allSatisfy { $0.isHidden })
         model.moveWindows(from: IndexSet(integer: 0), to: 3, in: model.windows)

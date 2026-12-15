@@ -46,21 +46,13 @@ struct WindowListView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                ToolbarIconButton(systemImage: AppConstants.visibleWindowSymbol, help: L("management.show_all")) {
-                    viewModel.showAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.visibleWindowSymbol, help: L("management.show_all"), action: viewModel.showAllWindows)
 
-                ToolbarIconButton(systemImage: AppConstants.hiddenWindowSymbol, help: L("management.hide_all")) {
-                    viewModel.hideAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.hiddenWindowSymbol, help: L("management.hide_all"), action: viewModel.hideAllWindows)
 
-                ToolbarIconButton(systemImage: AppConstants.ghostModeSymbol, help: L("management.ghost_all")) {
-                    viewModel.ghostAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.ghostModeSymbol, help: L("management.ghost_all"), action: viewModel.ghostAllWindows)
 
-                ToolbarIconButton(systemImage: AppConstants.normalModeSymbol, help: L("management.unghost_all")) {
-                    viewModel.unghostAllWindows()
-                }
+                ToolbarIconButton(systemImage: AppConstants.normalModeSymbol, help: L("management.unghost_all"), action: viewModel.unghostAllWindows)
             }
 
             Spacer()
@@ -258,6 +250,14 @@ struct WindowListRow: View {
     let viewModel: ManagementPanelViewModel
     let onRequestDelete: () -> Void
 
+    func toggleVisibility() {
+        viewModel.toggleHidden(windowId: windowInfo.windowId)
+    }
+
+    func toggleGhostMode() {
+        viewModel.toggleGhostMode(windowId: windowInfo.windowId)
+    }
+
     private var windowDescription: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(windowInfo.displayName)
@@ -304,9 +304,7 @@ struct WindowListRow: View {
             Spacer()
 
             // Visibility toggle
-            Button {
-                viewModel.toggleHidden(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleVisibility) {
                 Image(systemName: visibilityStateIcon)
                     .frame(width: 24, height: 24)
             }
@@ -315,9 +313,7 @@ struct WindowListRow: View {
             .accessibilityLabel(visibilityLabel)
 
             // Ghost toggle
-            Button {
-                viewModel.toggleGhostMode(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleGhostMode) {
                 Image(systemName: ghostStateIcon)
                     .frame(width: 24, height: 24)
             }
@@ -327,15 +323,11 @@ struct WindowListRow: View {
         }
         .padding(.vertical, 4)
         .contextMenu {
-            Button {
-                viewModel.toggleHidden(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleVisibility) {
                 Label(visibilityLabel, systemImage: visibilityActionIcon)
             }
 
-            Button {
-                viewModel.toggleGhostMode(windowId: windowInfo.windowId)
-            } label: {
+            Button(action: toggleGhostMode) {
                 Label(ghostLabel, systemImage: ghostActionIcon)
             }
 
@@ -355,9 +347,7 @@ struct WindowListRow: View {
 
             Divider()
 
-            Button {
-                onRequestDelete()
-            } label: {
+            Button(action: onRequestDelete) {
                 Label(L("management.context.close"), systemImage: AppConstants.closeSymbol)
             }
         }
