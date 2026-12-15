@@ -49,3 +49,6 @@ jobs:
           path: tmp/coverage-details.json
           retention-days: 14
           if-no-files-found: error
+      - name: UIを含むアプリ全体の行カバレッジが100%であることを確認
+        run: |
+          jq -e '.name == "Sobani.app" and .executableLines > 0 and .coveredLines == .executableLines' tmp/coverage-details.json
