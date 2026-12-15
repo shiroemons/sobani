@@ -20,6 +20,9 @@ extension CropGeometry {
     /// 角丸ハンドルの角
     enum Corner: CaseIterable {
         case topLeft, topRight, bottomLeft, bottomRight
+
+        var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+        var isTop: Bool { self == .topLeft || self == .topRight }
     }
 
     /// 4隅個別の角丸矩形パスを構築
@@ -81,28 +84,10 @@ extension CropGeometry {
     ) -> CGPoint {
         let shorterSide = min(cropFrame.width, cropFrame.height)
         let pixelRadius = pixelCornerRadius(normalized: normalizedRadius, shorterSide: shorterSide)
-        switch corner {
-        case .topLeft:
-            return CGPoint(
-                x: cropFrame.minX + pixelRadius,
-                y: cropFrame.maxY - pixelRadius
-            )
-        case .topRight:
-            return CGPoint(
-                x: cropFrame.maxX - pixelRadius,
-                y: cropFrame.maxY - pixelRadius
-            )
-        case .bottomLeft:
-            return CGPoint(
-                x: cropFrame.minX + pixelRadius,
-                y: cropFrame.minY + pixelRadius
-            )
-        case .bottomRight:
-            return CGPoint(
-                x: cropFrame.maxX - pixelRadius,
-                y: cropFrame.minY + pixelRadius
-            )
-        }
+        return CGPoint(
+            x: corner.isLeft ? cropFrame.minX + pixelRadius : cropFrame.maxX - pixelRadius,
+            y: corner.isTop ? cropFrame.maxY - pixelRadius : cropFrame.minY + pixelRadius
+        )
     }
 
     /// ドラッグ操作から正規化された角丸半径を算出
@@ -114,26 +99,9 @@ extension CropGeometry {
               dragPoint.x.isFinite, dragPoint.y.isFinite else { return 0 }
         let halfShorter = shorterSide / 2
 
-        let pixelDistance: CGFloat
-        switch corner {
-        case .topLeft:
-            let deltaX = dragPoint.x - cropFrame.minX
-            let deltaY = cropFrame.maxY - dragPoint.y
-            pixelDistance = min(deltaX, deltaY)
-        case .topRight:
-            let deltaX = cropFrame.maxX - dragPoint.x
-            let deltaY = cropFrame.maxY - dragPoint.y
-            pixelDistance = min(deltaX, deltaY)
-        case .bottomLeft:
-            let deltaX = dragPoint.x - cropFrame.minX
-            let deltaY = dragPoint.y - cropFrame.minY
-            pixelDistance = min(deltaX, deltaY)
-        case .bottomRight:
-            let deltaX = cropFrame.maxX - dragPoint.x
-            let deltaY = dragPoint.y - cropFrame.minY
-            pixelDistance = min(deltaX, deltaY)
-        }
-        let normalized = pixelDistance / halfShorter
+        let deltaX = corner.isLeft ? dragPoint.x - cropFrame.minX : cropFrame.maxX - dragPoint.x
+        let deltaY = corner.isTop ? cropFrame.maxY - dragPoint.y : dragPoint.y - cropFrame.minY
+        let normalized = min(deltaX, deltaY) / halfShorter
         return max(AppConstants.cornerRadiusMin, min(AppConstants.cornerRadiusMax, normalized))
     }
 

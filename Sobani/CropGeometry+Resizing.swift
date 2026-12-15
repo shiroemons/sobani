@@ -8,13 +8,6 @@ extension CropGeometry {
         case topLeft, topRight, bottomLeft, bottomRight
         case top, bottom, left, right
 
-        var isCorner: Bool {
-            switch self {
-            case .topLeft, .topRight, .bottomLeft, .bottomRight: return true
-            default: return false
-            }
-        }
-
         /// ハンドルの反対側を固定したまま、ドラッグ量を枠の幅・高さの変化量に変換する。
         func sizeDelta(for drag: CGVector) -> CGSize {
             let width: CGFloat
@@ -74,27 +67,24 @@ extension CropGeometry {
     /// 比率を保って拡大縮小する。範囲に収まらない場合も固定側は動かさず、全体を同じ倍率で縮める。
     static func constrainedResize(input: ConstrainedResizeInput) -> ConstrainedResizeResult {
         let start = input.start
+        let unchanged = ConstrainedResizeResult(
+            width: start.width, height: start.height, originX: start.x, originY: start.y
+        )
         guard input.normalizedRatio.isFinite, input.normalizedRatio > 0,
               input.newWidth.isFinite, input.newHeight.isFinite,
-              input.minSize.isFinite else {
-            return ConstrainedResizeResult(
-                width: start.width, height: start.height, originX: start.x, originY: start.y
-            )
-        }
+              input.minSize.isFinite else { return unchanged }
         var size = proportionalSize(input: input)
-        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
-            return ConstrainedResizeResult(
-                width: start.width, height: start.height, originX: start.x, originY: start.y
-            )
-        }
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return unchanged }
 
         // 最小サイズ（比率を保ったまま拡大）
         let growScale = max(1, input.minSize / size.width, input.minSize / size.height)
         // 固定側から使える範囲に収める（比率を保ったまま縮小）
         let available = availableSize(start: start, handle: input.handle, bounds: input.bounds)
         let grown = CGSize(width: size.width * growScale, height: size.height * growScale)
+        guard grown.width.isFinite, grown.height.isFinite else { return unchanged }
         let fitScale = min(1, available.width / grown.width, available.height / grown.height)
         size = CGSize(width: grown.width * fitScale, height: grown.height * fitScale)
+        guard size.width > 0, size.height > 0 else { return unchanged }
 
         let origin = anchorOrigin(start: start, handle: input.handle, size: size)
         return ConstrainedResizeResult(
