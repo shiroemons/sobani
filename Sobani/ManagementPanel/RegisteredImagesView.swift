@@ -8,6 +8,7 @@ struct RegisteredImagesView: View {
         Group {
             if viewModel.registeredImageNames.isEmpty {
                 noImagesEmptyState
+                    .modifier(PanelSurface())
             } else {
                 HSplitView {
                     imageListPanel
@@ -151,10 +152,10 @@ struct RegisteredImagesView: View {
                 let inUse = windowCount > 0
                 Text(L(inUse ? "registered_images.in_use" : "registered_images.not_in_use"))
                     .font(.caption)
-                    .foregroundStyle(inUse ? Color.white : Color.secondary)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(inUse ? Color.accentColor : Color.secondary.opacity(0.2))
+                    .background(inUse ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12))
                     .clipShape(Capsule())
             }
         }
@@ -166,7 +167,7 @@ struct RegisteredImagesView: View {
     private func actionsSection(name: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             addWindowButton(name: name)
-            deleteButton(name: name).tint(.red)
+            deleteButton(name: name).tint(PanelPalette.warning)
         }
         .buttonStyle(.bordered)
     }
@@ -276,11 +277,11 @@ private struct ImageListRow: View {
 
             if windowCount > 0 {
                 Text("\(windowCount)")
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.white)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(Color.accentColor)
+                    .background(Color.accentColor.opacity(0.18))
                     .clipShape(Capsule())
             }
         }

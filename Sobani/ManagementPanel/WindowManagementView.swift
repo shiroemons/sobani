@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WindowManagementView: View {
     let viewModel: ManagementPanelViewModel
+    @Environment(\.panelGlass) private var glass
     @State private var isMinimapUnlocked: Bool
 
     init(viewModel: ManagementPanelViewModel) {
@@ -28,8 +29,9 @@ struct WindowManagementView: View {
 
                 minimap
             }
+            .modifier(PanelSurface())
 
-            Divider()
+            Divider().opacity(glass == .active ? 0 : 1)
 
             HSplitView {
                 WindowListView(viewModel: viewModel)

@@ -321,11 +321,15 @@ extension WindowSessionTests {
         #expect(model.selectedWindowIds.isEmpty)
     }
 
-    @Test func hidingWindowListDismissesTheImagePicker() async throws {
+    @Test(arguments: [true, false])
+    func hidingWindowListDismissesTheImagePicker(glass: Bool) async throws {
         let name = try #require(images.registerPNGData(createTestPNGData(), name: "photo.png"))
         let model = ManagementPanelViewModel(appDelegate: session, imageManager: images)
         model.setPanelVisible(true)
-        let host = ManagementPanelTestHost(WindowListView(viewModel: model))
+        let host = ManagementPanelTestHost(
+            WindowListView(viewModel: model)
+                .environment(\.panelGlass, PanelGlass(enabled: glass, reduceTransparency: false))
+        )
         defer {
             model.setPanelVisible(false)
             host.panel.close()

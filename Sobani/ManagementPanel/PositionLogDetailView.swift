@@ -4,6 +4,7 @@ import SwiftUI
 
 struct PositionLogDetailView: View {
     let entry: PositionLogger.LogEntry
+    @Environment(\.panelGlass) private var glass
 
     private static let minimapHeight: CGFloat = 100
     /// ミニマップ上でウィンドウを描く最小サイズ（極小のウィンドウも見えるように）
@@ -60,11 +61,11 @@ struct PositionLogDetailView: View {
                 Spacer()
                 Text(entry.detailTime)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
             }
             Text(summary)
                 .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
                 .textSelection(.enabled)
         }
     }
@@ -87,7 +88,7 @@ struct PositionLogDetailView: View {
                 }
             }
             .frame(height: Self.minimapHeight)
-            .background(.background)
+            .background(.background.opacity(glass == .active ? 0.25 : 1))
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
@@ -152,7 +153,7 @@ struct ScreensTable: View {
                     .frame(width: 40, alignment: .leading)
             }
             .font(.system(.caption2, design: .monospaced))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(PanelPalette.supportingText)
 
             Divider()
                 .gridCellUnsizedAxes(.horizontal)
@@ -209,7 +210,7 @@ struct ContextGrid: View {
                 GridRow {
                     Text(key)
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                     Text(value)
                         .font(.system(.caption, design: .monospaced))
                 }
@@ -231,7 +232,7 @@ struct ColorBadge: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(color.opacity(0.15))
-            .foregroundStyle(color)
+            .foregroundStyle(.primary)
             .clipShape(Capsule())
     }
 

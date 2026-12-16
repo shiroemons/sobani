@@ -155,7 +155,7 @@ struct WindowDetailView: View {
                     Text(L("management.ghost_using_default")
                         + " (\(FormatUtils.formatOpacity(window.effectiveGhostAlpha)))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                 }
             }
 
@@ -237,7 +237,7 @@ struct WindowDetailView: View {
 
             Text(String(format: L("management.selected_count"), count))
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
 
             Divider()
                 .padding(.horizontal, 40)
