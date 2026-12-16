@@ -66,9 +66,17 @@ import Testing
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws -> NSSwitch {
         var control: NSSwitch?
-        try await host.waitForLayout(sourceLocation: sourceLocation) {
-            control = switchElement(key, in: host)?.control
-            return control != nil
+        do {
+            try await host.waitForLayout(sourceLocation: sourceLocation) {
+                control = switchElement(key, in: host)?.control
+                return control != nil
+            }
+        } catch {
+            let available = host.view.descendants(of: NSSwitch.self).map {
+                ($0.accessibilityIdentifier(), $0.accessibilityLabel(), $0.accessibilityTitle())
+            }
+            print("設定スイッチの検出失敗", key, available)
+            throw error
         }
         return try #require(control, "スイッチが見つかりません \(key)", sourceLocation: sourceLocation)
     }
@@ -184,11 +192,10 @@ import Testing
         }
         let list = try #require(sidebar)
         let logs = try #require(tabs.firstIndex(of: .logs))
-        let logFrame = list.convert(list.rect(ofRow: logs), to: host.view)
-        try host.click(at: CGPoint(x: logFrame.midX, y: logFrame.midY))
+        // NSTableView は環境によって mouseDown の中で次のイベントを待つため、行選択を直接送る。
+        list.selectRowIndexes(IndexSet(integer: logs), byExtendingSelection: false)
         try await host.waitForLayout { model.selectedTab == .logs }
-        let settingsFrame = list.convert(list.rect(ofRow: tabs.count), to: host.view)
-        try host.click(at: CGPoint(x: settingsFrame.midX, y: settingsFrame.midY))
+        try host.clickRow(tabs.count, in: list)
         let panel = session.settingsPanel
         defer { panel.close() }
         try await host.waitForLayout { panel.isVisible }

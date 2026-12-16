@@ -95,6 +95,29 @@ import Testing
         try await waitForLayout { panel.attachedSheet == nil }
     }
 
+    func clickRow(_ row: Int, in table: NSTableView) throws {
+        let frame = table.rect(ofRow: row)
+        let point = table.convert(CGPoint(x: frame.midX, y: frame.midY), to: view)
+        let location = view.convert(point, to: nil)
+        let number = panel.windowNumber
+        // NSTableView の追跡ループ内では click が mouseUp を送る前に待ち状態になる。
+        let timer = Timer(timeInterval: 0.05, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                guard let release = NSEvent.mouseEvent(
+                    with: .leftMouseUp, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+                ) else {
+                    Issue.record("サイドバーのクリックを完了できません")
+                    return
+                }
+                NSApp.postEvent(release, atStart: true)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer { timer.invalidate() }
+        try click(at: point)
+    }
+
     func send(_ type: NSEvent.EventType, in target: NSView? = nil, offset: CGSize = .zero) throws {
         let target = target ?? view
         try #require(target.window === panel)
