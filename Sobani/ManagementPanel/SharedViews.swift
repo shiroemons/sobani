@@ -26,7 +26,7 @@ struct PanelLabel: View {
 
 extension AppPreferences {
     var panelGlassStorage: AppStorage<Bool> {
-        AppStorage(wrappedValue: true, AppConstants.panelGlassEnabledKey, store: defaults)
+        PanelGlass.storage(in: defaults)
     }
 }
 
@@ -34,6 +34,14 @@ enum PanelGlass {
     case off
     case active
     case suspended
+
+    static func storage(in defaults: UserDefaults) -> AppStorage<Bool> {
+        AppStorage(wrappedValue: true, AppConstants.panelGlassEnabledKey, store: defaults)
+    }
+
+    func showsBackdrop(contrast: ColorSchemeContrast) -> Bool {
+        self == .active && contrast == .standard
+    }
 
     init(enabled: Bool, reduceTransparency: Bool) {
         if #available(macOS 26, *), enabled {
@@ -48,14 +56,14 @@ extension EnvironmentValues {
     @Entry var panelGlass: PanelGlass = .off
 }
 
-/// 設定と管理パネルの背後の色を取り込み、タイトルバーまで連続した背景にする。
+/// ウィンドウの背後の色を取り込み、タイトルバーまで連続した背景にする。
 struct PanelBackground: View {
     let glass: PanelGlass
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if glass == .active, contrast == .standard {
+        if glass.showsBackdrop(contrast: contrast) {
             let dark = scheme == .dark
             let tint = dark ? Color.black : Color.white
             PanelBackdrop()
@@ -89,6 +97,22 @@ private struct PanelBackdrop: NSViewRepresentable {
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
         // 外観の変化は AppKit が反映し、効果の停止時はビュー自体を取り外す。
+    }
+}
+
+/// ポップオーバーやシートの枠と矢印はシステムに任せ、独自の本文だけに適用する。
+struct PanelPresentation: ViewModifier {
+    @Environment(\.panelGlass) private var glass
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.background {
+            if glass.showsBackdrop(contrast: contrast) {
+                Rectangle().fill(.thinMaterial)
+            } else {
+                Color(nsColor: .windowBackgroundColor)
+            }
+        }
     }
 }
 

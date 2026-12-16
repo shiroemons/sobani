@@ -149,13 +149,12 @@ final class CropShapeSelectorView: NSView {
                 guard index < shapes.count else { continue }
                 let isSelected = shapes[index] == selectedShape
 
+                button.contentTintColor = .labelColor
                 if isSelected {
-                    button.contentTintColor = .labelColor
                     button.layer?.backgroundColor = NSColor.labelColor
                         .withAlphaComponent(AppConstants.selectorSelectedAlpha).cgColor
                     button.layer?.cornerRadius = AppConstants.selectorCornerRadius
                 } else {
-                    button.contentTintColor = .secondaryLabelColor
                     button.layer?.backgroundColor = NSColor.clear.cgColor
                     button.layer?.cornerRadius = 0
                 }
@@ -204,6 +203,6 @@ final class CropShapeSelectorView: NSView {
         )
         linkButton?.toolTip = cornersLinked
             ? L("crop_editor.corners_linked") : L("crop_editor.corners_unlinked")
-        linkButton?.contentTintColor = cornersLinked ? .systemYellow : .secondaryLabelColor
+        linkButton?.contentTintColor = .labelColor
     }
 }

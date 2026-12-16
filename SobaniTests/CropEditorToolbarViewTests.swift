@@ -781,7 +781,11 @@ extension CropEditorInteractionTests {
     @Test("パネルの外観を切り替えても上下の背景は一致し、完了ボタンには編集状態が反映される")
     func panelAppearanceTracksEdits() throws {
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-        let editor = CropEditorPanelController()
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: AppConstants.panelGlassEnabledKey)
+        let editor = CropEditorPanelController(defaults: defaults)
         editor.show(image: try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 128), near: window)
         defer { editor.close() }
         let panel = try #require(editor.panel)

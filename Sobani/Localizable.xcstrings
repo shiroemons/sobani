@@ -3886,13 +3886,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定と管理パネルの背景をぼかして透かし、操作部にガラス効果を加えます。"
+            "value": "Sobani の画面の背景をぼかして透かし、操作部にガラス効果を加えます。画像の不透明度は変わりません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blur the background behind Settings and the management panel and add glass effects to controls."
+            "value": "Show blurred backgrounds and glass controls in Sobani without changing image opacity."
           }
         }
       }

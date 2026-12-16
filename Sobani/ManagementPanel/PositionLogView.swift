@@ -230,6 +230,7 @@ struct PositionLogView: View {
         PositionLogInfoView()
             .padding(16)
             .frame(width: 400)
+            .modifier(PanelPresentation())
     }
 
     // MARK: - Table

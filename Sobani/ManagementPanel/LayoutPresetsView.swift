@@ -439,8 +439,10 @@ struct PresetNameSheetView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(displayedValidation.validName == nil)
             }
+            .modifier(PanelGlassButton())
         }
         .padding(20)
+        .modifier(PanelPresentation())
     }
 }
 

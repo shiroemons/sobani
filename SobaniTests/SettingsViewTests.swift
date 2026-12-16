@@ -407,6 +407,130 @@ extension SettingsViewTests {
 }
 
 extension SettingsViewTests {
+    private var permitsBackdrop: Bool {
+        !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+
+    private func waitForBackdrop(in panel: NSPanel, active: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let root = try #require(panel.contentView)
+        let host = ManagementPanelTestHost(panel: panel, view: root)
+        try await host.waitForLayout(sourceLocation: sourceLocation) {
+            root.descendants(of: NSVisualEffectView.self).contains {
+                $0.blendingMode == .behindWindow && $0.material == .underWindowBackground
+            } == (active && permitsBackdrop)
+        }
+        let backdrop = try #require(root.subviews.first as? NSHostingView<AuxiliaryPanelBackground>)
+        #expect(backdrop.frame == root.bounds, sourceLocation: sourceLocation)
+    }
+
+    @Test func settingsSwitchPreservesGuideAndAdjustmentFields() async throws {
+        guard #available(macOS 26, *) else { return }
+        let host = showSettings()
+        defer { host.panel.close() }
+        let control = try await toggle("management.liquid_glass", in: host)
+        let guide = OnboardingWindowController(onboardingManager: OnboardingManager(defaults: settings.defaults), hotkeySettings: settings)
+        guide.show()
+        let page = try #require(guide.contentContainer)
+        let window = try #require(page.window as? NSPanel)
+        defer { window.close() }
+        let next = try #require(page.subviews.compactMap { $0 as? NSButton }.first { $0.title == L("onboarding.button.next") })
+        let image = NSImage(size: NSSize(width: 180, height: 90))
+        let owner = ImageWindow(image: image)
+        owner.delegate = session
+        defer { owner.dismiss() }
+        owner.showAdjustmentPanel()
+        let field = try #require(owner.adjustmentPanelController?.wField)
+        let adjustment = try #require(field.window as? NSPanel)
+        let opacity = owner.imageView.opacityLevel
+        field.stringValue = "235"
+        for enabled in [true, false, true] {
+            control.state = enabled ? .on : .off
+            try #require(control.sendAction(control.action, to: control.target))
+            try await waitForBackdrop(in: window, active: enabled)
+            try await waitForBackdrop(in: adjustment, active: enabled)
+            #expect(next.bezelStyle == (enabled && permitsBackdrop ? .glass : .rounded))
+            #expect(page.frame.maxY <= window.contentLayoutRect.maxY)
+            #expect(owner.adjustmentPanelController?.wField === field)
+            #expect(field.stringValue == "235")
+            #expect(owner.imageView.opacityLevel == opacity)
+        }
+        try #require(next.sendAction(next.action, to: next.target))
+        #expect(next.superview == nil)
+        #expect(page.subviews.compactMap { $0 as? NSButton }.contains { $0.bezelStyle == .glass } == permitsBackdrop)
+    }
+
+    @Test func glassChangesPreserveCropAndUndoHistory() async throws {
+        guard #available(macOS 26, *) else { return }
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 128)
+        let owner = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let crop = CropEditorPanelController(defaults: settings.defaults)
+        crop.show(image: image, near: owner)
+        defer { crop.close() }
+        let panel = try #require(crop.panel)
+        let canvas = try #require(crop.canvasView)
+        let top = try #require(crop.topBarView)
+        let pill = try #require(crop.pillContainers.first)
+        let done = try #require(crop.donePillContainer)
+        try await waitForBackdrop(in: panel, active: true)
+        #expect(top.frame.maxY <= panel.contentLayoutRect.maxY)
+        #expect(done.subviews.contains { $0 is NSGlassEffectView } == permitsBackdrop)
+        crop.flipTapped()
+        let edit = crop.currentCropRect
+        #expect(edit != .full)
+        for enabled in [false, true] {
+            settings.defaults.set(enabled, forKey: AppConstants.panelGlassEnabledKey)
+            try await waitForBackdrop(in: panel, active: enabled)
+            #expect(pill.subviews.contains { $0 is NSGlassEffectView } == (enabled && permitsBackdrop))
+            #expect(!done.subviews.contains { $0 is NSGlassEffectView })
+            #expect(top.layer?.backgroundColor?.alpha == (enabled && permitsBackdrop ? 0 : 1))
+            #expect(crop.toolbarView?.layer?.backgroundColor == top.layer?.backgroundColor)
+            #expect(crop.originalImage === image)
+            #expect(crop.canvasView === canvas)
+            #expect(crop.currentCropRect == edit)
+        }
+        crop.undoTapped()
+        #expect(crop.currentCropRect == .full)
+        #expect(done.subviews.contains { $0 is NSGlassEffectView } == permitsBackdrop)
+    }
+
+    @Test func previewKeepsTheSameImageWhenGlassChanges() async throws {
+        guard #available(macOS 26, *) else { return }
+        let preview = ImagePreviewPanel(defaults: settings.defaults)
+        let action = #selector(AppDelegate.addNewWindowFromMenu)
+        let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
+        preview.showPreviewIfApplicable(for: item, registeredImageActions: [], defaultImageActions: [action])
+        defer { preview.hide() }
+        let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        let panel = try #require(NSApp.windows.first { $0.isVisible && $0.level.rawValue == level + 1 && $0.ignoresMouseEvents } as? NSPanel)
+        let previewView = try #require(panel.contentView?.subviews.compactMap { $0 as? NSImageView }.first)
+        let image = try #require(previewView.image)
+        let frame = previewView.frame
+        for enabled in [true, false, true] {
+            settings.defaults.set(enabled, forKey: AppConstants.panelGlassEnabledKey)
+            try await waitForBackdrop(in: panel, active: enabled)
+            #expect(previewView.image === image)
+            #expect(previewView.frame == frame)
+        }
+    }
+
+    @Test func menuFollowsGlassAndHonorsAccessibilityOverrides() async throws {
+        guard #available(macOS 26, *) else { return }
+        #expect(!PanelGlass(enabled: true, reduceTransparency: true).showsBackdrop(contrast: .standard))
+        #expect(!PanelGlass.active.showsBackdrop(contrast: .increased))
+        var active: Bool?
+        let view = AuxiliaryPanelBackground(defaults: settings.defaults, kind: .menu) { active = $0 }
+        let host = ManagementPanelTestHost(view)
+        defer { host.panel.close() }
+        try await host.waitForLayout { active == permitsBackdrop }
+        settings.defaults.set(false, forKey: AppConstants.panelGlassEnabledKey)
+        try await host.waitForLayout { active == false }
+        host.panel.appearance = NSAppearance(named: .darkAqua)
+        settings.defaults.set(true, forKey: AppConstants.panelGlassEnabledKey)
+        try await host.waitForLayout { active == permitsBackdrop }
+    }
+}
+
+extension SettingsViewTests {
     @Test(arguments: [PanelGlass.active, .off, .suspended])
     func panelBackgroundOnlyBlendsBehindTheWindowWhenEnabled(_ glass: PanelGlass) async throws {
         let host = ManagementPanelTestHost(PanelBackground(glass: glass))

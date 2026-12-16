@@ -410,10 +410,12 @@ import Testing
         checkLayout(LayoutPresetsView(viewModel: model))
         model.presetBrowser.dismissToast()
         for name in ["", "Work", "New"] {
-            checkLayout(PresetNameSheetView(
+            let sheet = PresetNameSheetView(
                 title: L("layout.save_title"), initialName: name, isNameTaken: { manager.presetExists(named: $0) },
                 onApply: { _ in Issue.record("表示だけで保存処理が呼ばれた") }
-            ))
+            )
+            checkLayout(sheet)
+            checkLayout(sheet.environment(\.panelGlass, .active))
         }
         #expect(manager.loadPresets() == [saved])
     }

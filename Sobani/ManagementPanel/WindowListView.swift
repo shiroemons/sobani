@@ -177,6 +177,7 @@ struct RegisteredImagePicker: View {
             } label: {
                 Label(L("management.add_new_image"), systemImage: "doc.badge.plus")
             }
+            .modifier(PanelGlassButton())
             .buttonStyle(.plain)
             .padding(8)
             Divider()
@@ -205,6 +206,7 @@ struct RegisteredImagePicker: View {
             width: AppConstants.managementImagePickerPopoverWidth,
             height: AppConstants.managementImagePickerPopoverHeight
         )
+        .modifier(PanelPresentation())
         // パネル非表示による閉じ方も親の WindowListView が制御するため、破棄はここに集約する。
         .onDisappear { hover.clear() }
         .onReceive(viewModel.imageManager.changedImageNames) { names in

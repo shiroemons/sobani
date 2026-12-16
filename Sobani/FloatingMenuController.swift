@@ -75,7 +75,7 @@ final class FloatingMenuController {
 
     // MARK: - Show / Dismiss
 
-    func show(atScreenPoint screenPoint: NSPoint, in window: NSWindow) {
+    func show(atScreenPoint screenPoint: NSPoint, in window: NSWindow, defaults: UserDefaults = .standard) {
         ownerWindow = window
 
         // アプリ内言語が変わっていたらパネルを作り直してラベル・ツールチップを最新言語へ揃える
@@ -105,15 +105,10 @@ final class FloatingMenuController {
             newPanel.becomesKeyOnlyIfNeeded = true
             newPanel.level = SobaniWindowLevel.menu
             newPanel.hasShadow = true
-            newPanel.isOpaque = false
-            newPanel.backgroundColor = .clear
             newPanel.configureForFloating()
             newPanel.allowsToolTipsWhenApplicationIsInactive = true
 
-            let contentView = NSVisualEffectView(frame: panelRect)
-            contentView.material = .menu
-            contentView.state = .active
-            contentView.blendingMode = .behindWindow
+            let contentView = NSView(frame: panelRect)
             contentView.wantsLayer = true
             contentView.layer?.cornerRadius = AppConstants.floatingMenuCornerRadius
             contentView.layer?.masksToBounds = true
@@ -121,7 +116,7 @@ final class FloatingMenuController {
             setupButtons(in: contentView)
             setupOpacitySlider(in: contentView)
 
-            newPanel.contentView = contentView
+            newPanel.installPanelBackground(in: contentView, defaults: defaults, kind: .menu)
             panel = newPanel
         }
 
@@ -142,8 +137,8 @@ final class FloatingMenuController {
         opacityLabel?.stringValue = FormatUtils.formatOpacity(currentOpacity)
         removeBackgroundButton?.isEnabled = isRemoveBackgroundEnabled
         cropButton?.isEnabled = isCropEnabled
-        cropLabel?.textColor = isCropEnabled ? .secondaryLabelColor : .tertiaryLabelColor
-        removeBackgroundLabel?.textColor = isRemoveBackgroundEnabled ? .secondaryLabelColor : .tertiaryLabelColor
+        cropLabel?.textColor = isCropEnabled ? .labelColor : .disabledControlTextColor
+        removeBackgroundLabel?.textColor = isRemoveBackgroundEnabled ? .labelColor : .disabledControlTextColor
 
         removeEventMonitors()
         installEventMonitors()
@@ -217,7 +212,7 @@ final class FloatingMenuController {
         label.drawsBackground = false
         label.alignment = .center
         label.font = .systemFont(ofSize: Self.labelFontSize)
-        label.textColor = .secondaryLabelColor
+        label.textColor = .labelColor
         label.lineBreakMode = .byTruncatingTail
 
         // 有効状態は画像や処理状況で変わるため、show のたびに更新できるよう参照を保持する
@@ -260,7 +255,7 @@ final class FloatingMenuController {
         let labelX = iconX + iconSize + Self.sliderRowSpacing
         let label = NSTextField(labelWithString: L("floating_menu.label.opacity"))
         label.font = NSFont.systemFont(ofSize: Self.sliderRowFontSize)
-        label.textColor = .secondaryLabelColor
+        label.textColor = .labelColor
         label.sizeToFit()
         label.frame.origin = NSPoint(
             x: labelX, y: sliderRowY + (rowHeight - label.frame.height) / 2)
