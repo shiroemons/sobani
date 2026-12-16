@@ -421,9 +421,13 @@ extension CropEditorPanelController {
     private func installEditorBackground(on panel: NSPanel, in content: NSView) {
         panel.installPanelBackground(in: content, defaults: defaults, kind: .editor) { [weak self, weak panel] active in
             guard let self, self.panel === panel else { return }
-            glassActive = active
-            updateAppearanceDependentColors()
+            applyGlass(active)
         }
+    }
+
+    func applyGlass(_ active: Bool) {
+        glassActive = active
+        updateAppearanceDependentColors()
     }
 
     private func updatePill(_ container: NSView, appearance: NSAppearance) {

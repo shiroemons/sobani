@@ -513,6 +513,40 @@ extension SettingsViewTests {
         }
     }
 
+    @Test func cropGlassKeepsButtonsAndRestoresTheOriginalBackground() throws {
+        guard #available(macOS 26, *) else { return }
+        settings.defaults.set(false, forKey: AppConstants.panelGlassEnabledKey)
+        let crop = CropEditorPanelController(defaults: settings.defaults)
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 64, height: 128)
+        let owner = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        crop.show(image: image, near: owner)
+        defer { crop.close() }
+        let pill = try #require(crop.pillContainers.first)
+        let button = try #require(pill.subviews.compactMap { $0 as? NSButton }.first)
+        crop.applyGlass(false)
+        let original = try #require(pill.layer?.backgroundColor)
+        crop.applyGlass(true)
+        crop.applyGlass(true)
+        let backgrounds = pill.subviews.compactMap { $0 as? NSGlassEffectView }
+        #expect(backgrounds.count == 1)
+        #expect(backgrounds.first?.frame == pill.bounds)
+        #expect(pill.subviews.last === button)
+        crop.applyGlass(false)
+        #expect(backgrounds.first?.superview == nil)
+        #expect(pill.layer?.backgroundColor == original)
+        #expect(button.superview === pill)
+    }
+
+    @Test(arguments: [ColorScheme.light, .dark])
+    func floatingMenuReportsTheRenderedStyleToAppKit(_ scheme: ColorScheme) async throws {
+        guard #available(macOS 26, *) else { return }
+        var changes: [Bool] = []
+        let surface = AuxiliaryPanelSurface(kind: .menu, active: true) { changes.append($0) }
+        let host = ManagementPanelTestHost(surface.environment(\.colorScheme, scheme))
+        defer { host.panel.close() }
+        try await host.waitForLayout { changes == [true] }
+    }
+
     @Test func menuFollowsGlassAndHonorsAccessibilityOverrides() async throws {
         guard #available(macOS 26, *) else { return }
         #expect(!PanelGlass(enabled: true, reduceTransparency: true).showsBackdrop(contrast: .standard))

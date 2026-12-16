@@ -10,7 +10,6 @@ struct AuxiliaryPanelBackground: View {
     @AppStorage private var enabled: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
     private let kind: Kind
     private let onChange: (@MainActor (Bool) -> Void)?
 
@@ -22,7 +21,18 @@ struct AuxiliaryPanelBackground: View {
 
     var body: some View {
         let glass = PanelGlass(enabled: enabled, reduceTransparency: reduceTransparency)
-        let active = glass.showsBackdrop(contrast: contrast)
+        AuxiliaryPanelSurface(kind: kind, active: glass.showsBackdrop(contrast: contrast), onChange: onChange)
+    }
+}
+
+/// 設定の監視と描画を分け、AppKit の操作部にも同じ適用判定を渡す。
+struct AuxiliaryPanelSurface: View {
+    let kind: AuxiliaryPanelBackground.Kind
+    let active: Bool
+    let onChange: (@MainActor (Bool) -> Void)?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
         Group {
             if #available(macOS 26, *), active, kind == .menu {
                 // 背景の輝度に応じて色が反転しない AppKit の小さなラベルを保護する。
@@ -33,7 +43,7 @@ struct AuxiliaryPanelBackground: View {
                 // 編集画面の不透明な背景色は上下のツールバーと一緒に AppKit で管理する。
                 Color.clear
             } else {
-                PanelBackground(glass: glass)
+                PanelBackground(glass: active ? .active : .off)
             }
         }
         .ignoresSafeArea()
