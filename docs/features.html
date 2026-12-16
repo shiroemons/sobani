@@ -501,7 +501,7 @@
         <div class="text-center mb-12">
           <div class="text-4xl mb-3" aria-hidden="true">⚙️</div>
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight" data-animate data-i18n="allfeatures.cat8.title">設定とシステム</h2>
-          <p class="mt-3 text-base text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat8.subtitle">メニューバー常駐・テーマ・自動保存など</p>
+          <p class="mt-3 text-base text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat8.subtitle">メニューバー常駐・外観・自動保存など</p>
         </div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <div class="glass-card p-5" data-animate>
@@ -513,8 +513,8 @@
             <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat8.feat2.desc">設定でログイン時の自動起動をON/OFF。毎回手動で起動する必要なし。</p>
           </div>
           <div class="glass-card p-5" data-animate>
-            <h3 class="text-base font-semibold mb-1.5" data-i18n="allfeatures.cat8.feat3.title">外観モード</h3>
-            <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat8.feat3.desc">自動・ライト・ダークの3つの外観モードから選択。好みや環境に合わせて。</p>
+            <h3 class="text-base font-semibold mb-1.5" data-i18n="allfeatures.cat8.feat3.title">macOSの外観とLiquid Glass</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat8.feat3.desc">ライトとダークはmacOSに連動。macOS 26以降では管理パネルのガラス効果を切り替えられます。</p>
           </div>
           <div class="glass-card p-5" data-animate>
             <h3 class="text-base font-semibold mb-1.5" data-i18n="allfeatures.cat8.feat4.title">言語切替</h3>
@@ -587,8 +587,8 @@
             <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat9.feat5.desc">登録済み画像の一覧を管理。画像の追加・削除・ウィンドウとして表示が可能。各画像の使用中ウィンドウ数も確認できます。</p>
           </div>
           <div class="glass-card p-5" data-animate>
-            <h3 class="text-base font-semibold mb-1.5" data-i18n="allfeatures.cat9.feat6.title">設定 タブ — 各種設定</h3>
-            <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat9.feat6.desc">一般（ログイン時起動・スナップ）、ゴーストモード透明度、外観（言語・テーマ）、ホットキー（カスタマイズ・リセット）の設定をひとつの画面で管理できます。</p>
+            <h3 class="text-base font-semibold mb-1.5" data-i18n="allfeatures.cat9.feat6.title">設定ウィンドウ</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="allfeatures.cat9.feat6.desc">管理パネルを開いたまま、ログイン時の起動、スナップ、ゴーストモードの不透明度、言語、Liquid Glass、ホットキーを変更できます。</p>
           </div>
         </div>
       </div>
@@ -737,10 +737,10 @@
           },
           cat8: {
             title: "設定とシステム",
-            subtitle: "メニューバー常駐・テーマ・自動保存など",
+            subtitle: "メニューバー常駐・外観・自動保存など",
             feat1: { title: "メニューバー常駐", desc: "Dockアイコンなしのメニューバー常駐型。Dockスペースを消費しません。" },
             feat2: { title: "ログイン時に自動起動", desc: "設定でログイン時の自動起動をON/OFF。毎回手動で起動する必要なし。" },
-            feat3: { title: "外観モード", desc: "自動・ライト・ダークの3つの外観モードから選択。好みや環境に合わせて。" },
+            feat3: { title: "macOSの外観とLiquid Glass", desc: "ライトとダークはmacOSに連動。macOS 26以降では管理パネルのガラス効果を切り替えられます。" },
             feat4: { title: "言語切替", desc: "日本語と英語に対応。アプリ内からいつでも切り替えられます。" },
             feat5: { title: "フローティングツールバー", desc: "ウィンドウをダブルクリックでツールバーを表示。よく使う操作にすぐアクセス。" },
             feat6: { title: "右クリックメニュー", desc: "ウィンドウの右クリックで、すべての操作にアクセスできるコンテキストメニュー。" },
@@ -759,7 +759,7 @@
             feat3: { title: "表示画像管理 タブ — 位置・サイズの直接編集", desc: "詳細パネルの位置・サイズエディタでX・Y座標とサイズを数値入力して正確に配置できます。" },
             feat4: { title: "レイアウト管理 タブ — プリセット管理", desc: "現在のレイアウトを名前を付けて保存・読み込み・上書き更新・削除・リネーム。プリセット詳細ではミニマップ付きでウィンドウ情報を確認できます。" },
             feat5: { title: "登録済み画像管理 タブ — 画像ライブラリ", desc: "登録済み画像の一覧を管理。画像の追加・削除・ウィンドウとして表示が可能。各画像の使用中ウィンドウ数も確認できます。" },
-            feat6: { title: "設定 タブ — 各種設定", desc: "一般（ログイン時起動・スナップ）、ゴーストモード透明度、外観（言語・テーマ）、ホットキー（カスタマイズ・リセット）の設定をひとつの画面で管理できます。" }
+            feat6: { title: "設定ウィンドウ", desc: "管理パネルを開いたまま、ログイン時の起動、スナップ、ゴーストモードの不透明度、言語、Liquid Glass、ホットキーを変更できます。" }
           },
           cta: {
             title: "どんな画像も、常に目の前に。",
@@ -883,10 +883,10 @@
           },
           cat8: {
             title: "Settings & System",
-            subtitle: "Menu bar app, themes, auto-save, and more",
+            subtitle: "Menu bar app, appearance, auto-save, and more",
             feat1: { title: "Menu Bar Resident", desc: "Lives in the menu bar with no Dock icon. Doesn't consume Dock space." },
             feat2: { title: "Launch at Login", desc: "Toggle auto-launch at login in settings. No need to start manually each time." },
-            feat3: { title: "Appearance Mode", desc: "Choose from Auto, Light, or Dark appearance modes to match your preference." },
+            feat3: { title: "macOS Appearance and Liquid Glass", desc: "Sobani follows the system appearance. On macOS 26 or later, you can toggle additional glass effects in the management panel." },
             feat4: { title: "Language Switching", desc: "Supports Japanese and English. Switch anytime from within the app." },
             feat5: { title: "Floating Toolbar", desc: "Double-click a window to show the toolbar. Quick access to common actions." },
             feat6: { title: "Right-Click Menu", desc: "Right-click any window for a context menu with access to all operations." },
@@ -905,7 +905,7 @@
             feat3: { title: "Images Tab — Direct Position & Size Editing", desc: "Enter X/Y coordinates and size numerically in the position and size editor for pixel-perfect placement." },
             feat4: { title: "Layouts Tab — Preset Management", desc: "Save, load, update, delete, and rename layout presets by name. The preset detail view shows window info with a minimap." },
             feat5: { title: "Registered Images Tab — Image Library", desc: "Manage the list of registered images. Add, delete, or display images as new windows. See how many windows use each image." },
-            feat6: { title: "Settings Tab — All Settings", desc: "Manage general settings (launch at login, snap), ghost mode opacity, appearance (language, theme), and hotkeys (customize, reset) in one place." }
+            feat6: { title: "Settings Window", desc: "Manage general settings (launch at login, snap), ghost mode opacity, appearance (language, Liquid Glass), and hotkeys (customize, reset) without leaving the management panel." }
           },
           cta: {
             title: "Any image, always in front of you.",
