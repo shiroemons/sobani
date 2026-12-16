@@ -3886,13 +3886,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理パネルの操作ボタンとログの検索バーにガラス効果を加えます。"
+            "value": "設定と管理パネルの背景をぼかして透かし、操作部にガラス効果を加えます。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add glass effects to management panel controls and the log search bar."
+            "value": "Blur the background behind Settings and the management panel and add glass effects to controls."
           }
         }
       }

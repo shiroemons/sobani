@@ -22,6 +22,7 @@ struct ManagementPanelView: View {
             detailContent
         }
         .navigationTitle(viewModel.activeTab.label)
+        .background { PanelBackground(glass: glass) }
         .id(viewModel.languageRefreshId)
         .environment(\.locale, viewModel.currentLocale)
         .environment(\.panelGlass, glass)

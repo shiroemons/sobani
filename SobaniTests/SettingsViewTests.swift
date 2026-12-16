@@ -431,6 +431,19 @@ extension SettingsViewTests {
 }
 
 extension SettingsViewTests {
+    @Test(arguments: [PanelGlass.active, .off, .suspended])
+    func panelBackgroundOnlyBlendsBehindTheWindowWhenEnabled(_ glass: PanelGlass) async throws {
+        let host = ManagementPanelTestHost(PanelBackground(glass: glass))
+        defer { host.panel.close() }
+        let shouldBlend = glass == .active && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        try await host.waitForLayout {
+            let backgrounds = host.view.descendants(of: NSVisualEffectView.self).filter {
+                $0.blendingMode == .behindWindow && $0.material == .underWindowBackground
+            }
+            return backgrounds.count == (shouldBlend ? 1 : 0)
+        }
+    }
+
     @Test(arguments: [ColorScheme.light, .dark])
     func panelSupportingTextHasEnoughContrast(_ scheme: ColorScheme) {
         var environment = EnvironmentValues()

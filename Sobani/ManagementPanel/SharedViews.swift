@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 管理パネルの外観
@@ -47,6 +48,39 @@ extension EnvironmentValues {
     @Entry var panelGlass: PanelGlass = .off
 }
 
+/// 設定と管理パネルの背後の色を取り込み、タイトルバーまで連続した背景にする。
+struct PanelBackground: View {
+    let glass: PanelGlass
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if glass == .active, contrast == .standard {
+            PanelBackdrop()
+                // 白い背景が透けても、ダークモードの標準タイトルが読める明るさに抑える。
+                .overlay(Color.black.opacity(scheme == .dark ? 0.46 : 0))
+                .ignoresSafeArea()
+        } else {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+        }
+    }
+}
+
+private struct PanelBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .underWindowBackground
+        view.alphaValue = 0.80
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        // 外観の変化は AppKit が反映し、効果の停止時はビュー自体を取り外す。
+    }
+}
+
 /// ナビゲーションや操作部と区別するため、本文には標準マテリアルを使う。
 struct PanelSurface: ViewModifier {
     @Environment(\.panelGlass) private var glass
@@ -59,7 +93,7 @@ struct PanelSurface: ViewModifier {
             .clipShape(shape)
             .background {
                 if active {
-                    shape.fill(.regularMaterial)
+                    shape.fill(.thinMaterial)
                         .overlay(shape.strokeBorder(.separator, lineWidth: 0.5))
                 }
             }

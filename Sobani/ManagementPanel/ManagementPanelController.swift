@@ -57,6 +57,8 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
             defer: false
         )
         panel.title = L("management.title")
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         viewModel.presentingWindow = panel
         panel.contentViewController = hosting
         panel.delegate = self
@@ -108,6 +110,8 @@ final class SettingsWindowModel {
         )
         presentingWindow = panel
         panel.title = L("settings.title")
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.titlebarAppearsTransparent = true
         panel.contentViewController = NSHostingController(rootView: SettingsWindowContent(model: self))
         panel.contentMinSize = NSSize(width: 420, height: 360)
@@ -148,11 +152,7 @@ private struct SettingsWindowContent: View {
                 .padding(.top, geometry.safeAreaInsets.top)
                 .ignoresSafeArea(.container, edges: .top)
         }
-        .background {
-            if glass == .active {
-                Rectangle().fill(.regularMaterial).ignoresSafeArea()
-            }
-        }
+        .background { PanelBackground(glass: glass) }
         .environment(\.locale, language == .system ? .autoupdatingCurrent : Locale(identifier: language.rawValue))
         .environment(\.panelGlass, glass)
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { notification in
