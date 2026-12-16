@@ -27,7 +27,7 @@ import Testing
 
     private func configurePreferences() {
         let language = LanguageManager(defaults: settings.defaults, updatesSharedBundle: false)
-        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        session.preferences = AppPreferences(languageManager: language)
     }
 
     private func showSettings() -> ManagementPanelTestHost {
@@ -52,6 +52,20 @@ import Testing
         return try #require(control)
     }
 
+    @Test func switchesExposeTheirVisibleLabelsToAssistiveTechnology() async throws {
+        let host = showSettings()
+        defer { host.panel.close() }
+        for key in ["management.launch_at_login", "management.snap_enabled", "management.hotkey_enabled"] {
+            let control = try await toggle(key, in: host)
+            #expect(control.accessibilityLabel() == L(key))
+        }
+        if #available(macOS 26, *) {
+            let control = try await toggle("management.liquid_glass", in: host)
+            #expect(control.accessibilityLabel() == L("management.liquid_glass"))
+            #expect(control.accessibilityHelp() == L("management.liquid_glass_description"))
+        }
+    }
+
     @Test func inputSourceChangeRefreshesLabelsWithoutRegisteringShortcuts() async throws {
         configurePreferences()
         let center = NotificationCenter()
@@ -72,11 +86,10 @@ import Testing
         #expect(recorder.ids.isEmpty)
     }
 
-    @Test(arguments: [true, false])
-    func changingAppearanceFromSettings(changeLanguage: Bool) async throws {
+    @Test func changingLanguageFromSettingsPreservesSystemAppearance() async throws {
         let language = LanguageManager(defaults: settings.defaults, updatesSharedBundle: false)
-        var appearances: [NSAppearance.Name?] = []
-        session.preferences = AppPreferences(languageManager: language) { appearances.append($0?.name) }
+        let initialAppearance = NSApp.appearance
+        session.preferences = AppPreferences(languageManager: language)
         session.hotkeyManager = editor.manager
         let host = ManagementPanelTestHost(SettingsView(viewModel: model), size: CGSize(width: 640, height: 1000))
         defer { host.panel.close() }
@@ -98,18 +111,13 @@ import Testing
             $0.minY > sliderFrame.maxY && $0.maxY < nextFrame.minY
                 && $0.midX > host.view.bounds.midX && !$0.isEmpty
         }
-        let languagePicker = try #require(pickers.min { $0.midY < $1.midY })
-        let themePicker = try #require(pickers.max { $0.midY < $1.midY })
-        try #require(languagePicker.maxY < themePicker.minY)
-        let picker = changeLanguage ? languagePicker : themePicker
+        let picker = try #require(pickers.min { $0.midY < $1.midY })
         let menu = try await host.menu(at: CGPoint(x: picker.midX, y: picker.midY))
-        let title = changeLanguage ? Language.english.displayName : AppTheme.dark.displayName
-        let item = try #require(menu.item(withTitle: title))
+        let item = try #require(menu.item(withTitle: Language.english.displayName))
         menu.performActionForItem(at: menu.index(of: item))
-        try await host.waitForLayout { changeLanguage ? language.currentLanguage == .english : session.preferences.theme == .dark }
-        #expect(session.preferences.language == (changeLanguage ? .english : .system))
-        #expect(session.preferences.theme == (changeLanguage ? .system : .dark))
-        #expect(appearances == (changeLanguage ? [] : [.darkAqua]))
+        try await host.waitForLayout { language.currentLanguage == .english }
+        #expect(session.preferences.language == .english)
+        #expect(NSApp.appearance === initialAppearance)
     }
 
     @Test func toolbarTogglesSidebarWithoutChangingTab() async throws {
@@ -146,11 +154,19 @@ import Testing
             model.setPanelVisible(false)
             host.panel.close()
         }
-        let bottom = host.view.isFlipped ? host.view.bounds.height : 0
-        let offset: CGFloat = host.view.isFlipped ? -1 : 1
-        try host.click(at: CGPoint(x: 50, y: bottom + 60 * offset))
+        let tabs = ManagementPanelViewModel.ManagementTab.allCases
+        var sidebar: NSTableView?
+        try await host.waitForLayout {
+            sidebar = host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == tabs.count + 1 }
+            return sidebar != nil
+        }
+        let list = try #require(sidebar)
+        let logs = try #require(tabs.firstIndex(of: .logs))
+        let logFrame = list.convert(list.rect(ofRow: logs), to: host.view)
+        try host.click(at: CGPoint(x: logFrame.midX, y: logFrame.midY))
         try await host.waitForLayout { model.selectedTab == .logs }
-        try host.click(at: CGPoint(x: 50, y: bottom + 25 * offset))
+        let settingsFrame = list.convert(list.rect(ofRow: tabs.count), to: host.view)
+        try host.click(at: CGPoint(x: settingsFrame.midX, y: settingsFrame.midY))
         let panel = session.settingsPanel
         defer { panel.close() }
         try await host.waitForLayout { panel.isVisible }
@@ -178,8 +194,7 @@ import Testing
         session.preferences.language = .english
         host.view.layoutSubtreeIfNeeded()
         #expect(panelModel.languageRefreshId != initial)
-        let glass = PanelGlass(enabled: true, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-        let expectedTitle = glass == .active ? panelModel.activeTab.label : L("management.title")
+        let expectedTitle = panelModel.activeTab.label
         try await ManagementPanelTestHost(panel: panel, view: host.view).waitForLayout { panel.title == expectedTitle }
         #expect(panelModel.currentLocale == Locale(identifier: "en"))
         #expect(panelModel.selectedTab == .registeredImages)
@@ -388,25 +403,23 @@ extension SettingsViewTests {
 
 extension SettingsViewTests {
     @Test(arguments: [ColorScheme.light, .dark])
-    func panelSupportingAndWarningTextHaveEnoughContrast(_ scheme: ColorScheme) {
+    func panelSupportingTextHaveEnoughContrast(_ scheme: ColorScheme) {
         var environment = EnvironmentValues()
         environment.colorScheme = scheme
         // 標準マテリアルの相対輝度を明色で約 0.70、暗色で約 0.06 と想定する。
         let gray: Float = scheme == .light ? 0.855 : 0.27
         let background = Color.Resolved(red: gray, green: gray, blue: gray).linearRed
-        for color in [PanelPalette.supportingText, PanelPalette.warning] {
-            let resolved = color.resolve(in: environment)
-            // 実画面の描画に合わせ、sRGB で背景と合成してから相対輝度を求める。
-            let alpha = resolved.opacity
-            let text = Color.Resolved(
-                red: resolved.red * alpha + gray * (1 - alpha),
-                green: resolved.green * alpha + gray * (1 - alpha),
-                blue: resolved.blue * alpha + gray * (1 - alpha)
-            )
-            let foreground = 0.2126 * text.linearRed + 0.7152 * text.linearGreen + 0.0722 * text.linearBlue
-            let ratio = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
-            #expect(ratio >= 7, "文字色 \(color) のコントラストが不足しています")
-        }
+        let resolved = PanelPalette.supportingText.resolve(in: environment)
+        // 実画面の描画に合わせ、sRGB で背景と合成してから相対輝度を求める。
+        let alpha = resolved.opacity
+        let text = Color.Resolved(
+            red: resolved.red * alpha + gray * (1 - alpha),
+            green: resolved.green * alpha + gray * (1 - alpha),
+            blue: resolved.blue * alpha + gray * (1 - alpha)
+        )
+        let foreground = 0.2126 * text.linearRed + 0.7152 * text.linearGreen + 0.0722 * text.linearBlue
+        let ratio = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
+        #expect(ratio >= 7, "補助テキスト のコントラストが不足しています")
     }
 
     @Test func glassToggleKeepsNativeTitleAndSelectedTab() async throws {
@@ -426,23 +439,24 @@ extension SettingsViewTests {
         defer { window.close() }
         let settingsHost = ManagementPanelTestHost(panel: window, view: try #require(window.contentView))
         let control = try await toggle("management.liquid_glass", in: settingsHost)
-        let active = !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        try await host.waitForLayout { panel.title == (active ? viewModel.activeTab.label : L("management.title")) }
+        try await host.waitForLayout { panel.title == viewModel.activeTab.label }
         #expect(panel.titleVisibility == .visible)
         control.state = .off
         try #require(control.sendAction(control.action, to: control.target))
         try await host.waitForLayout {
-            panel.titleVisibility == .visible && panel.title == L("management.title")
+            settings.defaults.object(forKey: AppConstants.panelGlassEnabledKey) as? Bool == false
         }
-        #expect(panel.title == L("management.title"))
+        #expect(panel.titleVisibility == .visible)
+        #expect(panel.title == viewModel.activeTab.label)
         #expect(viewModel.activeTab == .layouts)
         control.state = .on
         try #require(control.sendAction(control.action, to: control.target))
-        try await host.waitForLayout { panel.title == (active ? viewModel.activeTab.label : L("management.title")) }
+        try await host.waitForLayout { settings.defaults.bool(forKey: AppConstants.panelGlassEnabledKey) }
+        #expect(panel.title == viewModel.activeTab.label)
         #expect(panel.titleVisibility == .visible)
         #expect(viewModel.activeTab == .layouts)
         viewModel.selectedTab = .logs
-        try await host.waitForLayout { panel.title == (active ? viewModel.activeTab.label : L("management.title")) }
+        try await host.waitForLayout { panel.title == viewModel.activeTab.label }
     }
 
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
@@ -473,7 +487,7 @@ extension SettingsViewTests {
         try await host.waitForLayout { defaults.object(forKey: storageKey) as? Bool == false }
         #expect(panel.title == initialTitle)
         #expect(panel.isVisible)
-        #expect(session.preferences.theme == .system)
+        #expect(panel.appearance?.name == appearance)
         let reopened = ManagementPanelTestHost(SettingsView(viewModel: model))
         defer { reopened.panel.close() }
         let restored = try await self.toggle(key, in: reopened)
@@ -499,6 +513,7 @@ extension SettingsViewTests {
         defer { host.panel.close() }
         let toggle = try await toggle("management.liquid_glass", in: host)
         #expect(toggle.state == .on)
+        #expect(toggle.accessibilityHelp() == L("management.liquid_glass_suspended"))
         let resumed = PanelGlass(enabled: toggle.state == .on, reduceTransparency: false)
         #expect(resumed == .active)
     }

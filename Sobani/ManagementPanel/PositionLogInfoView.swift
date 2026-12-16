@@ -23,7 +23,7 @@ struct PositionLogEmptyStateView: View {
                                 .foregroundStyle(PanelPalette.supportingText)
                                 .multilineTextAlignment(.center)
                             Button(L("log.disabled.action"), action: onEnable)
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.bordered)
                                 .controlSize(.large)
                         }
                     } else {

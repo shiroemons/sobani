@@ -21,6 +21,7 @@ struct WindowManagementView: View {
                         )
                     }
                     .toggleStyle(.switch)
+                    .accessibilityLabel(L("minimap_placement_mode"))
                     .controlSize(.mini)
                 }
                 .frame(maxWidth: .infinity)

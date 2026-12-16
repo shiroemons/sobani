@@ -167,7 +167,7 @@ struct RegisteredImagesView: View {
     private func actionsSection(name: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             addWindowButton(name: name)
-            deleteButton(name: name).tint(PanelPalette.warning)
+            deleteButton(name: name)
         }
         .buttonStyle(.bordered)
     }

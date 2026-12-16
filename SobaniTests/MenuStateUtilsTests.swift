@@ -549,7 +549,7 @@ extension WindowSessionTests {
 }
 
 @Suite @MainActor struct StatusBarSettingsTests {
-    @Test func reopeningSettingsKeepsCurrentLanguageAndTheme() throws {
+    @Test func reopeningSettingsKeepsCurrentLanguage() throws {
         let login = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
         let delegate = AppDelegate(loginManager: login)
         let root = NSMenu()
@@ -558,22 +558,16 @@ extension WindowSessionTests {
         settings.delegate?.menuNeedsUpdate?(settings)
         let choices = settings.items.flatMap { $0.submenu?.items ?? [] }.filter { $0.state == .on }
         let language = LanguageManager.shared.currentLanguage
-        let theme = delegate.preferences.theme
         let selectedLanguage = try #require(choices.first { $0.action == #selector(AppDelegate.changeLanguage(_:)) })
-        let selectedTheme = try #require(choices.first { $0.action == #selector(AppDelegate.changeTheme(_:)) })
         try #require(selectedLanguage.representedObject as? String == language.rawValue)
-        try #require(selectedTheme.representedObject as? String == theme.rawValue)
         delegate.changeLanguage(selectedLanguage)
-        delegate.changeTheme(selectedTheme)
         #expect(LanguageManager.shared.currentLanguage == language)
-        #expect(delegate.preferences.theme == theme)
     }
 
     @Test func settingsMenuRefreshesLanguageWithoutDuplicatingSliders() throws {
         let loginManager = LaunchAtLoginManager(service: MockLoginItemService(mockStatus: .notRegistered))
         let delegate = AppDelegate(loginManager: loginManager)
         let menu = NSMenu()
-        let theme = delegate.preferences.theme
         for language in Language.allCases {
             delegate.updateSettingsMenu(menu, language: language)
             let sliders = menu.items.filter { $0.tag == MenuItemTag.ghostModeAlphaSlider.rawValue }
@@ -583,12 +577,7 @@ extension WindowSessionTests {
             let choices = subitems
                 .filter { $0.action == #selector(AppDelegate.changeLanguage(_:)) && $0.state == .on }
             #expect(choices.compactMap { $0.representedObject as? String } == [language.rawValue])
-            let themes = subitems.filter { $0.action == #selector(AppDelegate.changeTheme(_:)) }
-            let themeNames = themes.compactMap { $0.representedObject as? String }
-            let selectedThemes = themes.filter { $0.state == .on }
-                .compactMap { $0.representedObject as? String }
-            #expect(themeNames == AppTheme.allCases.map(\.rawValue))
-            #expect(selectedThemes == [theme.rawValue])
+            #expect(subitems.compactMap { $0.representedObject as? String } == Language.allCases.map(\.rawValue))
         }
         let snap = try #require(menu.items.first { $0.action == #selector(AppDelegate.toggleWindowSnap(_:)) })
         let current = delegate.preferences.isSnapEnabled

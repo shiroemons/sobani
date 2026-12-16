@@ -3,10 +3,9 @@ import Cocoa
 /// メニューと管理パネルで保存先と、設定変更時の再描画・通知の条件をそろえる。
 @MainActor
 struct AppPreferences {
-    static let shared = Self(languageManager: .shared) { NSApp.appearance = $0 }
+    static let shared = Self(languageManager: .shared)
 
     let languageManager: LanguageManager
-    let applyAppearance: (NSAppearance?) -> Void
     var defaults: UserDefaults { languageManager.defaults }
     var ghostAlpha: CGFloat { GhostModeSettings.loadAlpha(from: defaults) }
 
@@ -21,15 +20,6 @@ struct AppPreferences {
         get { languageManager.currentLanguage }
         nonmutating set {
             if newValue != language { languageManager.currentLanguage = newValue }
-        }
-    }
-
-    var theme: AppTheme {
-        get { AppThemeSettings.loadTheme(from: defaults) }
-        nonmutating set {
-            if newValue != theme {
-                AppThemeSettings.setTheme(newValue, in: defaults, applyAppearance: applyAppearance)
-            }
         }
     }
 }
@@ -59,54 +49,5 @@ extension NSAppearance {
     /// 現在の外観がダークモードかどうかを判定
     var isDark: Bool {
         bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
-}
-
-enum AppTheme: String, CaseIterable, Sendable {
-    case system
-    case light
-    case dark
-
-    var displayName: String {
-        switch self {
-        case .system: return L("theme.system")
-        case .light: return L("theme.light")
-        case .dark: return L("theme.dark")
-        }
-    }
-
-    var iconName: String {
-        switch self {
-        case .system: return AppConstants.themeSystemSymbol
-        case .light: return AppConstants.themeLightSymbol
-        case .dark: return AppConstants.themeDarkSymbol
-        }
-    }
-
-    var nsAppearance: NSAppearance? {
-        switch self {
-        case .system: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
-}
-
-@MainActor
-enum AppThemeSettings {
-    static func loadTheme(from defaults: UserDefaults) -> AppTheme {
-        guard let rawValue = defaults.string(forKey: AppConstants.appThemeKey),
-              let theme = AppTheme(rawValue: rawValue) else { return .system }
-        return theme
-    }
-
-    static func setTheme(_ theme: AppTheme, in defaults: UserDefaults, applyAppearance: (NSAppearance?) -> Void) {
-        let key = AppConstants.appThemeKey
-        if theme == .system {
-            defaults.removeObject(forKey: key)
-        } else {
-            defaults.set(theme.rawValue, forKey: key)
-        }
-        applyAppearance(theme.nsAppearance)
     }
 }

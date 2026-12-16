@@ -1219,70 +1219,6 @@
         }
       }
     },
-    "theme.title": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観モード"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        }
-      }
-    },
-    "theme.system": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto"
-          }
-        }
-      }
-    },
-    "theme.light": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ライト"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Light"
-          }
-        }
-      }
-    },
-    "theme.dark": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダーク"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dark"
-          }
-        }
-      }
-    },
     "about.version": {
       "localizations": {
         "ja": {
@@ -3929,22 +3865,6 @@
         }
       }
     },
-    "management.theme": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テーマ"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Theme"
-          }
-        }
-      }
-    },
     "management.liquid_glass": {
       "localizations": {
         "ja": {
@@ -3966,13 +3886,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理パネルと設定のボタン、ログの検索バーにガラス効果を加えます。"
+            "value": "管理パネルの操作ボタンとログの検索バーにガラス効果を加えます。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add glass effects to management and settings buttons and the log search bar."
+            "value": "Add glass effects to management panel controls and the log search bar."
           }
         }
       }

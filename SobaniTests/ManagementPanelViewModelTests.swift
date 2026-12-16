@@ -273,7 +273,7 @@ import Testing
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
         let service = MockLoginItemService(mockStatus: status)
         let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
-        delegate.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        delegate.preferences = AppPreferences(languageManager: language)
         let model = SettingsWindowModel(appDelegate: delegate)
         let settings = HotkeySettings(defaults: defaults)
         let recorder = CarbonHotkeyManagerTests.Recorder()

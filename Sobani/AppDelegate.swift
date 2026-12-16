@@ -82,7 +82,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        preferences.applyAppearance(preferences.theme.nsAppearance)
         setupStatusBar()
         updater.startUpdater()
         let settings = hotkeySettings

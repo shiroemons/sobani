@@ -5,12 +5,6 @@ import SwiftUI
 enum PanelPalette {
     // 半透明な面では標準の副次ラベルが背景に溶け込みやすい。
     static let supportingText = Color.primary
-
-    static let warning = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.isDark
-            ? NSColor(srgbRed: 1, green: 0.83, blue: 0.82, alpha: 1)
-            : NSColor(srgbRed: 0.53, green: 0.04, blue: 0.12, alpha: 1)
-    })
 }
 
 struct PanelLabel: View {

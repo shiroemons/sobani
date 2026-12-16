@@ -116,7 +116,7 @@ final class SettingsWindowModel {
         let available = panel.visibleScreenFrame.insetBy(dx: 16, dy: 16)
         panel.setContentSize(NSSize(
             width: max(panel.contentMinSize.width, min(560, available.width)),
-            height: max(panel.contentMinSize.height, min(940, available.height))
+            height: max(panel.contentMinSize.height, min(900, available.height))
         ))
         panel.standardWindowButton(.zoomButton)?.isEnabled = false
         panel.level = SobaniWindowLevel.management

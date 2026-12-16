@@ -143,6 +143,7 @@ struct WindowDetailView: View {
                     L("management.ghost_custom_opacity"),
                     isOn: customGhostEnabled(id: window.windowId, enabled: window.customGhostAlpha != nil)
                 )
+                .accessibilityLabel(L("management.ghost_custom_opacity"))
 
                 if window.customGhostAlpha != nil {
                     OpacitySliderRow(

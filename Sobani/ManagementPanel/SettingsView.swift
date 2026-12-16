@@ -13,7 +13,6 @@ struct SettingsView: View {
     @AppStorage private var glassEnabled: Bool
     @Environment(\.panelGlass) private var glass
     @State private var ghostAlpha: CGFloat
-    @State private var currentTheme: AppTheme
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
 
@@ -29,7 +28,6 @@ struct SettingsView: View {
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
         _glassEnabled = preferences.panelGlassStorage
         _ghostAlpha = State(initialValue: preferences.ghostAlpha)
-        _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
             settings: HotkeySettings(defaults: preferences.defaults),
             manager: viewModel.hotkeyManager
@@ -82,8 +80,6 @@ struct SettingsView: View {
         if ghostAlpha != savedGhostAlpha {
             ghostAlpha = savedGhostAlpha
         }
-        let savedTheme = preferences.theme
-        if currentTheme != savedTheme { currentTheme = savedTheme }
         let savedLanguage = preferences.language
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
         hotkeys.sync()
@@ -102,6 +98,9 @@ struct SettingsView: View {
     private var generalSection: some View {
         Section {
             Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
+                .font(.body)
+                .controlSize(.mini)
+                .accessibilityLabel(L("management.launch_at_login"))
                 .accessibilityIdentifier("management.launch_at_login")
             if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
@@ -110,6 +109,9 @@ struct SettingsView: View {
             }
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
+                .font(.body)
+                .controlSize(.mini)
+                .accessibilityLabel(L("management.snap_enabled"))
                 .accessibilityIdentifier("management.snap_enabled")
         } header: {
             PanelLabel(title: L("management.general"), symbol: "slider.horizontal.3")
@@ -153,21 +155,6 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
 
-            Picker(L("management.theme"), selection: Binding(get: { currentTheme }, set: { theme in
-                currentTheme = theme
-                preferences.theme = theme
-            })) {
-                ForEach(AppTheme.allCases, id: \.rawValue) { theme in
-                    Label {
-                        Text(theme.displayName)
-                    } icon: {
-                        Image(systemName: theme.iconName)
-                    }
-                    .tag(theme)
-                }
-            }
-            .pickerStyle(.menu)
-
             if #available(macOS 26, *) {
                 glassToggle
             }
@@ -184,12 +171,14 @@ struct SettingsView: View {
         return Toggle(isOn: $glassEnabled) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("management.liquid_glass"))
+                    .font(.body)
                 Text(description)
                     .font(.caption)
                     .foregroundStyle(PanelPalette.supportingText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .controlSize(.mini)
         .accessibilityLabel(L("management.liquid_glass"))
         .accessibilityHint(description)
         .accessibilityIdentifier("management.liquid_glass")
@@ -204,6 +193,7 @@ struct SettingsView: View {
                 get: { hotkeys.isEnabled },
                 set: { hotkeys.setEnabled($0) }
             ))
+            .accessibilityLabel(L("management.hotkey_enabled"))
             .accessibilityIdentifier("management.hotkey_enabled")
 
             if hotkeys.isEnabled {
@@ -216,11 +206,9 @@ struct SettingsView: View {
                         L("management.hotkey_duplicate_warning"),
                         systemImage: "exclamationmark.triangle"
                     )
-                    .foregroundStyle(PanelPalette.warning)
                 }
                 ForEach(hotkeys.manager.failedActions, id: \.self) { action in
                     Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(PanelPalette.warning)
                 }
 
                 if hotkeys.display.hasNonDefaults {
@@ -300,7 +288,6 @@ struct UpdateCheckButton: View {
         Button(L("management.check_update")) {
             manager.checkForUpdates(nil)
         }
-        .modifier(PanelGlassButton())
         .disabled(!canCheckForUpdates)
         .onReceive(manager.canCheckForUpdatesPublisher) { canCheckForUpdates = $0 }
     }

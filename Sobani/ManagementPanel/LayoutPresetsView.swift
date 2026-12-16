@@ -104,7 +104,7 @@ struct LayoutPresetsView: View {
                         Button(L("layout.undo")) {
                             if !viewModel.restoreDeletedPreset(preset) { viewModel.appDelegate?.showLayoutError() }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                     case .success(let message):
                         Image(systemName: "checkmark.circle")
@@ -424,7 +424,6 @@ struct PresetNameSheetView: View {
             if displayedValidation == .duplicate {
                 Label(L("layout.name_exists"), systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(PanelPalette.warning)
             }
             HStack {
                 Button(L("management.cancel")) {
@@ -541,12 +540,11 @@ struct PresetActionButtonsView: View {
                 .accessibilityLabel(L("layout.rename"))
                 .help(L("layout.rename"))
 
-                Button(action: onDelete) {
+                Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(PanelPalette.warning)
                 .accessibilityLabel(L("layout.delete"))
                 .help(L("layout.delete"))
             }

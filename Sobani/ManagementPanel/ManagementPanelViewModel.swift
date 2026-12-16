@@ -70,9 +70,6 @@ final class ManagementPanelViewModel {
             case .logs: return "doc.text.magnifyingglass"
             }
         }
-
-        /// ログ以外のタブ（サイドバー上部に表示）
-        static let topTabs: [Self] = [.images, .layouts, .registeredImages]
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。

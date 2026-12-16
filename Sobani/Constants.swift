@@ -121,10 +121,6 @@ enum AppConstants {
     static let hiddenWindowSymbol = "eye.slash"
     static let visibleWindowSymbol = "eye"
     static let opacitySymbol = "circle.lefthalf.filled"
-    static let themeSystemSymbol = "circle.lefthalf.filled"
-    static let themeLightSymbol = "sun.max"
-    static let themeDarkSymbol = "moon"
-    static let themeParentSymbol = "paintbrush"
     static let resetSymbol = "arrow.counterclockwise.circle"
     static let closeSymbol = "xmark.circle"
     static let changeImageSymbol = "photo.on.rectangle"
@@ -203,7 +199,6 @@ enum AppConstants {
 
     // UserDefaults Keys
     static let appLanguageKey = "AppLanguage"
-    static let appThemeKey = "AppTheme"
     static let panelGlassEnabledKey = "panelGlassEnabled"
     static let appleLanguagesKey = "AppleLanguages"
 

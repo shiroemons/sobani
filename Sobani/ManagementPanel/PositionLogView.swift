@@ -110,7 +110,6 @@ struct PositionLogView: View {
                     .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
-            .tint(PanelPalette.warning)
             .disabled(browser.entryCount == 0)
             .help(L("log.clear"))
             .confirmationDialog(
@@ -173,6 +172,7 @@ struct PositionLogView: View {
             Toggle(L("log.toggle"), isOn: $browser.isEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
+                .accessibilityLabel(L("log.toggle"))
                 .help(L("log.toggle"))
         }
         .padding(.horizontal, 12)

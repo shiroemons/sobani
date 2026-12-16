@@ -21,7 +21,7 @@ struct ManagementPanelView: View {
         } detail: {
             detailContent
         }
-        .navigationTitle(glass == .active ? viewModel.activeTab.label : L("management.title"))
+        .navigationTitle(viewModel.activeTab.label)
         .id(viewModel.languageRefreshId)
         .environment(\.locale, viewModel.currentLocale)
         .environment(\.panelGlass, glass)
@@ -42,55 +42,30 @@ struct ManagementPanelView: View {
         )
     }
 
-    @ViewBuilder
     private var sidebarContent: some View {
-        VStack(spacing: 0) {
-            List(
-                ManagementPanelViewModel.ManagementTab.topTabs,
-                selection: $viewModel.selectedTab
-            ) { tab in
-                sidebarLabel(for: tab)
-                    .listItemTint(.monochrome)
+        List(selection: $viewModel.selectedTab) {
+            ForEach(ManagementPanelViewModel.ManagementTab.allCases) { tab in
+                Label(tab.label, systemImage: tab.iconName)
+                    .fontWeight(viewModel.selectedTab == tab ? .semibold : .regular)
                     .listRowSeparator(.hidden)
                     .tag(tab)
             }
-            // サイドバー専用スタイルでは非アクティブ時にラベル全体が薄くなる。
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
 
-            let logs = ManagementPanelViewModel.ManagementTab.logs
-            sidebarButton(title: logs.label, symbol: logs.iconName, selected: viewModel.selectedTab == logs) {
-                viewModel.selectedTab = .logs
-            }
-            .padding(.top, 8)
-            sidebarButton(title: L("menu.settings"), symbol: "gearshape", selected: false) {
+            Button {
                 viewModel.appDelegate?.showSettings()
+            } label: {
+                Label(L("menu.settings"), systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .keyboardShortcut(",", modifiers: .command)
-            .padding(.bottom, 8)
+            .selectionDisabled()
+            .listRowSeparator(.hidden)
         }
-    }
-
-    private func sidebarLabel(for tab: ManagementPanelViewModel.ManagementTab) -> some View {
-        // リストの選択背景はフォーカスで変わるため、文字と線画の前景色はシステムに任せる。
-        Label(tab.label, systemImage: tab.iconName)
-            .fontWeight(viewModel.selectedTab == tab ? .semibold : .regular)
-    }
-
-    private func sidebarButton(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .fontWeight(selected ? .semibold : .regular)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
-                .background(selected ? Color.accentColor.opacity(0.18) : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .padding(.horizontal, 8)
+        // 非アクティブ時もラベルの濃さを保ち、選択色と前景色はシステムに任せる。
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder
