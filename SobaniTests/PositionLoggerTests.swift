@@ -287,6 +287,7 @@ extension PositionLoggerTests {
     private typealias LogButtons = (clear: NSButton, info: NSButton)
 
     private func withRecordedEntry(
+        glass: Bool = false,
         _ check: (ManagementPanelTestHost, PositionLogBrowser, LogButtons, ManagementPanelViewModel) async throws -> Void
     ) async throws {
         positionLogger.isEnabled = true
@@ -295,7 +296,10 @@ extension PositionLoggerTests {
         let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: ImageManager(baseDirectory: tempDir))
         model.setPanelVisible(true)
         let browser = PositionLogBrowser(logger: positionLogger)
-        let host = ManagementPanelTestHost(PositionLogView(viewModel: model, browser: browser))
+        let host = ManagementPanelTestHost(
+            PositionLogView(viewModel: model, browser: browser)
+                .environment(\.panelGlass, PanelGlass(enabled: glass, reduceTransparency: false))
+        )
         defer {
             model.setPanelVisible(false)
             host.panel.close()
@@ -311,6 +315,17 @@ extension PositionLoggerTests {
         let clear = try #require(toolbar.dropFirst().first)
         let info = try #require(buttons.max { frame($0).midY < frame($1).midY })
         try await check(host, browser, (clear, info), model)
+    }
+
+    @Test func glassLogTableShowsSelectionWithoutOpaqueAlternatingRows() async throws {
+        guard #available(macOS 26, *) else { return }
+        try await withRecordedEntry(glass: true) { host, browser, _, _ in
+            let table = try #require(self.findTable(in: host.view))
+            #expect(!table.usesAlternatingRowBackgroundColors)
+            table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            try await host.waitForLayout { browser.selectedEntry?.event == "wake" }
+            #expect(table.selectedRow == 0)
+        }
     }
 
     @Test func hidingThePanelCancelsPendingLogDeletion() async throws {
@@ -339,8 +354,9 @@ extension PositionLoggerTests {
         }
     }
 
-    @Test func clearRequiresConfirmationAndRemovesTheDisplayedEntries() async throws {
-        try await withRecordedEntry { host, browser, buttons, _ in
+    @Test(arguments: [true, false])
+    func clearRequiresConfirmationAndRemovesTheDisplayedEntries(glass: Bool) async throws {
+        try await withRecordedEntry(glass: glass) { host, browser, buttons, _ in
             let clear = buttons.clear
             clear.performClick(nil)
             try await host.pressConfirmationButton(L("common.cancel"))

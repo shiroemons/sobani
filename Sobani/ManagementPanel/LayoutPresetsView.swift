@@ -24,6 +24,7 @@ private struct PresetThumbnail: View {
 
 struct LayoutPresetsView: View {
     let viewModel: ManagementPanelViewModel
+    @Environment(\.panelGlass) private var glass
     private var browser: LayoutPresetBrowser { viewModel.presetBrowser }
     /// 表示中の名前入力シート。リネーム対象はここに保持する（一覧・詳細のどちらからでも同じシートを開く）
     @State private var activeNameSheet: NameSheet?
@@ -103,11 +104,11 @@ struct LayoutPresetsView: View {
                         Button(L("layout.undo")) {
                             if !viewModel.restoreDeletedPreset(preset) { viewModel.appDelegate?.showLayoutError() }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                     case .success(let message):
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                        Image(systemName: "checkmark.circle")
+                            .foregroundStyle(.primary)
                             .accessibilityHidden(true)
                         Text(message)
                             .lineLimit(1)
@@ -185,6 +186,7 @@ struct LayoutPresetsView: View {
 
                 Spacer()
             }
+            .modifier(PanelGlassGroup())
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
 
@@ -202,6 +204,7 @@ struct LayoutPresetsView: View {
                 }
             }
         }
+        .modifier(PanelSurface())
     }
 
     // MARK: - Preset Row
@@ -218,15 +221,11 @@ struct LayoutPresetsView: View {
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(LayoutPresetText.itemsCount(preset.states.count))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     Text("・")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     Text(preset.createdAt, style: .date)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
+                .font(.caption)
+                .foregroundStyle(PanelPalette.supportingText)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -307,7 +306,7 @@ extension LayoutPresetsView {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
 
-            Divider()
+            Divider().opacity(glass == .active ? 0 : 1)
 
             // Minimap
             PresetMinimapView(
@@ -318,8 +317,9 @@ extension LayoutPresetsView {
                 selectedIndices: browser.selectedIndex.map { [$0] } ?? [],
                 onWindowTapped: { selection.wrappedValue = $0 }
             )
+            .modifier(PanelSurface())
 
-            Divider()
+            Divider().opacity(glass == .active ? 0 : 1)
 
             // Window list | Window detail (read-only)
             HSplitView {
@@ -355,7 +355,7 @@ extension LayoutPresetsView {
                             + " · (\(FormatUtils.integerString(state.originX)), \(FormatUtils.integerString(state.originY)))"
                         )
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PanelPalette.supportingText)
                     }
 
                     Spacer()
@@ -414,13 +414,16 @@ struct PresetNameSheetView: View {
         VStack(spacing: 16) {
             Text(title)
                 .font(.headline)
-            TextField(L("layout.name_placeholder"), text: $name)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: AppConstants.layoutDialogFieldWidth)
+            TextField(
+                L("layout.name_placeholder"),
+                text: $name,
+                prompt: Text(L("layout.name_placeholder")).foregroundStyle(PanelPalette.supportingText)
+            )
+            .textFieldStyle(.roundedBorder)
+            .frame(width: AppConstants.layoutDialogFieldWidth)
             if displayedValidation == .duplicate {
                 Label(L("layout.name_exists"), systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.red)
             }
             HStack {
                 Button(L("management.cancel")) {
@@ -436,8 +439,10 @@ struct PresetNameSheetView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(displayedValidation.validName == nil)
             }
+            .modifier(PanelGlassButton())
         }
         .padding(20)
+        .modifier(PanelPresentation())
     }
 }
 
@@ -513,7 +518,7 @@ struct PresetActionButtonsView: View {
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.green)
+                .foregroundStyle(.tint)
                 .disabled(!canApply)
                 .accessibilityLabel(L("layout.apply"))
                 .help(L("layout.apply"))
@@ -537,12 +542,11 @@ struct PresetActionButtonsView: View {
                 .accessibilityLabel(L("layout.rename"))
                 .help(L("layout.rename"))
 
-                Button(action: onDelete) {
+                Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.red)
                 .accessibilityLabel(L("layout.delete"))
                 .help(L("layout.delete"))
             }

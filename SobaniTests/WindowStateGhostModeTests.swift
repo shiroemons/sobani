@@ -9,7 +9,7 @@ extension WindowSessionTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
-        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        session.preferences = AppPreferences(languageManager: language)
         defaults.set(0.6, forKey: AppConstants.ghostModeAlphaKey)
         var ghost = state()
         ghost.isGhostMode = true

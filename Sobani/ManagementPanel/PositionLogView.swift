@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct PositionLogView: View {
     let viewModel: ManagementPanelViewModel
+    @Environment(\.panelGlass) private var glass
     @State private var browser: PositionLogBrowser
     @State private var showClearConfirmation = false
     @State private var showLogInfoFromFooter = false
@@ -16,18 +17,33 @@ struct PositionLogView: View {
     var body: some View {
         let visibleEntries = browser.visibleEntries
         VStack(spacing: 0) {
-            toolbar
-            Divider()
-            filterBar
-            Divider()
-            logContent(visibleEntries)
-            if !visibleEntries.isEmpty {
+            if #available(macOS 26, *), glass == .active {
+                HStack(spacing: 0) {
+                    filterBar
+                    toolbar
+                }
+                .glassEffect()
+                .padding(8)
+            } else {
+                toolbar
                 Divider()
-                logFooter
+                filterBar
+                Divider()
             }
+            VStack(spacing: 0) {
+                logContent(visibleEntries)
+                if !visibleEntries.isEmpty {
+                    Divider()
+                    logFooter
+                }
+            }
+            .modifier(PanelSurface())
             if let entry = browser.selectedEntry {
-                Divider()
+                if glass != .active {
+                    Divider()
+                }
                 PositionLogDetailView(entry: entry)
+                    .modifier(PanelSurface())
             }
         }
         .onChange(of: viewModel.isPanelVisible, initial: true) { _, isVisible in
@@ -59,11 +75,25 @@ struct PositionLogView: View {
             if browser.entryCount > 0 {
                 Text(String(format: L("log.entry.count"), browser.entryCount))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
             }
 
-            Spacer()
+            if glass != .active {
+                Spacer()
+            }
+            logActions
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background {
+            if glass != .active {
+                Rectangle().fill(.bar)
+            }
+        }
+    }
 
+    private var logActions: some View {
+        HStack(spacing: 8) {
             Button {
                 browser.reload()
             } label: {
@@ -103,9 +133,6 @@ struct PositionLogView: View {
             .disabled(browser.entryCount == 0)
             .help(L("log.export"))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 
     // MARK: - Filter Bar
@@ -117,8 +144,12 @@ struct PositionLogView: View {
                 .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
                 .font(.system(size: 13))
-            TextField(L("log.filter"), text: $browser.filterText)
-                .textFieldStyle(.plain)
+            TextField(
+                L("log.filter"),
+                text: $browser.filterText,
+                prompt: Text(L("log.filter")).foregroundStyle(PanelPalette.supportingText)
+            )
+            .textFieldStyle(.plain)
             if !browser.filterText.isEmpty {
                 Button {
                     browser.filterText = ""
@@ -141,6 +172,7 @@ struct PositionLogView: View {
             Toggle(L("log.toggle"), isOn: $browser.isEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
+                .accessibilityLabel(L("log.toggle"))
                 .help(L("log.toggle"))
         }
         .padding(.horizontal, 12)
@@ -186,7 +218,7 @@ struct PositionLogView: View {
                 logInfoPopoverContent
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(PanelPalette.supportingText)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
     }
@@ -198,6 +230,7 @@ struct PositionLogView: View {
         PositionLogInfoView()
             .padding(16)
             .frame(width: 400)
+            .modifier(PanelPresentation())
     }
 
     // MARK: - Table
@@ -218,20 +251,20 @@ struct PositionLogView: View {
 
             TableColumn(L("log.column.window")) { entry in
                 let ids = entry.windowLabels
-                Text(ids ?? "-")
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(ids == nil ? .tertiary : .primary)
+                Text(ids ?? "—")
+                    .font(.system(.body, design: .monospaced, weight: ids == nil ? .semibold : .regular))
             }
             .width(min: 60, ideal: 80, max: 100)
 
             TableColumn(L("log.column.details")) { entry in
                 Text(entry.summary)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
+        .alternatingRowBackgrounds(glass == .active ? .disabled : .automatic)
     }
 
     // MARK: - Helpers

@@ -1,4 +1,66 @@
 import AppKit
+import SwiftUI
+
+/// AppKit の操作部を作り直さず、設定とアクセシビリティの変化を背景から伝える。
+struct AuxiliaryPanelBackground: View {
+    enum Kind {
+        case window, menu, editor
+    }
+
+    @AppStorage private var enabled: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    private let kind: Kind
+    private let onChange: (@MainActor (Bool) -> Void)?
+
+    init(defaults: UserDefaults, kind: Kind, onChange: (@MainActor (Bool) -> Void)?) {
+        _enabled = PanelGlass.storage(in: defaults)
+        self.kind = kind
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        let glass = PanelGlass(enabled: enabled, reduceTransparency: reduceTransparency)
+        AuxiliaryPanelSurface(kind: kind, active: glass.showsBackdrop(contrast: contrast), onChange: onChange)
+    }
+}
+
+/// 設定の監視と描画を分け、AppKit の操作部にも同じ適用判定を渡す。
+struct AuxiliaryPanelSurface: View {
+    let kind: AuxiliaryPanelBackground.Kind
+    let active: Bool
+    let onChange: (@MainActor (Bool) -> Void)?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Group {
+            if #available(macOS 26, *), active, kind == .menu {
+                // 背景の輝度に応じて色が反転しない AppKit の小さなラベルを保護する。
+                let shape = RoundedRectangle(cornerRadius: AppConstants.floatingMenuCornerRadius)
+                shape.fill(scheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.36))
+                    .glassEffect(.regular, in: shape)
+            } else if kind == .editor, !active {
+                // 編集画面の不透明な背景色は上下のツールバーと一緒に AppKit で管理する。
+                Color.clear
+            } else {
+                PanelBackground(glass: active ? .active : .off)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onChange(of: active, initial: true) { _, value in onChange?(value) }
+    }
+}
+
+extension NSView {
+    func updatePanelButtons(glass: Bool) {
+        guard #available(macOS 26, *) else { return }
+        for case let button as NSButton in subviews where button.isBordered && !(button is NSPopUpButton) {
+            button.bezelStyle = glass ? .glass : .rounded
+        }
+    }
+}
 
 enum SobaniWindowLevel {
     static let image = NSWindow.Level.floating
@@ -9,6 +71,27 @@ enum SobaniWindowLevel {
 }
 
 extension NSPanel {
+    func installPanelBackground(
+        in content: NSView, defaults: UserDefaults, kind: AuxiliaryPanelBackground.Kind = .window,
+        onChange: (@MainActor (Bool) -> Void)? = nil
+    ) {
+        isOpaque = false
+        backgroundColor = .clear
+        if styleMask.contains(.titled) {
+            // 元のフレームを保ち、固定座標の操作部より上にタイトル用の高さを残す。
+            let originalFrame = frame
+            styleMask.insert(.fullSizeContentView)
+            titlebarAppearsTransparent = true
+            setFrame(originalFrame, display: false)
+        }
+        contentView = content
+        let background = NSHostingView(rootView: AuxiliaryPanelBackground(defaults: defaults, kind: kind, onChange: onChange))
+        background.sizingOptions = []
+        background.frame = content.bounds
+        background.autoresizingMask = [.width, .height]
+        content.addSubview(background, positioned: .below, relativeTo: nil)
+    }
+
     /// Sobaniのフローティングパネル共通設定を適用
     func configureForFloating() {
         hidesOnDeactivate = false

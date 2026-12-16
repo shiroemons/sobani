@@ -54,7 +54,7 @@ extension AdjustmentPanelController {
             height: PositionSizeLayout.resolutionLabelHeight
         )
         resLabel.font = NSFont.systemFont(ofSize: PositionSizeLayout.resolutionLabelFontSize)
-        resLabel.textColor = .secondaryLabelColor
+        resLabel.textColor = .labelColor
         contentView.addSubview(resLabel)
         resolutionLabel = resLabel
         updateResolutionLabel()

@@ -77,6 +77,7 @@ final class CropEditorPanelController: NSObject {
     /// 外観変更時にlayer背景色を再適用するためのセパレータ一覧
     var separatorViews: [NSView] = []
     private var appearanceObserver: NSKeyValueObservation?
+    private var glassActive = false
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -109,8 +110,6 @@ final class CropEditorPanelController: NSObject {
         )
         newPanel.title = L("crop_editor.title")
         newPanel.level = SobaniWindowLevel.editor
-        newPanel.titlebarAppearsTransparent = true
-        newPanel.backgroundColor = Self.toolbarBackgroundColor(for: newPanel.effectiveAppearance)
         newPanel.configureForFloating()
         newPanel.delegate = self
 
@@ -158,13 +157,13 @@ final class CropEditorPanelController: NSObject {
         // Central canvas
         setupCanvasView(image: image, contentView: contentView)
 
-        newPanel.contentView = contentView
+        panel = newPanel
+        installEditorBackground(on: newPanel, in: contentView)
 
         // Position near the target window
         let panelOrigin = NSPanel.auxiliaryPanelOrigin(near: window, panelSize: newPanel.frame.size, gap: Self.panelGap)
         newPanel.setFrameOrigin(panelOrigin)
         newPanel.makeKeyAndOrderFront(nil)
-        panel = newPanel
 
         updateRevertButtonVisibility()
         updateUndoRedoButtons()
@@ -312,8 +311,8 @@ final class CropEditorPanelController: NSObject {
         guard let modeButtons, let currentMode = toolbarView?.currentToolbarMode else { return }
         modeButtons.correction.setAccessibilitySelected(currentMode == .correction)
         modeButtons.aspectRatio.setAccessibilitySelected(currentMode == .aspectRatio)
-        modeButtons.correction.contentTintColor = currentMode == .correction ? .labelColor : .tertiaryLabelColor
-        modeButtons.aspectRatio.contentTintColor = currentMode == .aspectRatio ? .labelColor : .tertiaryLabelColor
+        modeButtons.correction.contentTintColor = currentMode == .correction ? .labelColor : .secondaryLabelColor
+        modeButtons.aspectRatio.contentTintColor = currentMode == .aspectRatio ? .labelColor : .secondaryLabelColor
     }
 
     func restoreSavedToolbarMode() -> ToolbarMode {
@@ -400,12 +399,15 @@ extension CropEditorPanelController {
         let appearance = panel.effectiveAppearance
         let hasChanges = !currentCropRect.isEffectivelyEqual(to: initialCropRect)
         if hasChanges {
+            if #available(macOS 26, *) {
+                donePillContainer.subviews.first(where: { $0 is NSGlassEffectView })?.removeFromSuperview()
+            }
             appearance.performAsCurrentDrawingAppearance {
                 donePillContainer.layer?.backgroundColor = NSColor.systemGreen.cgColor
             }
             doneButton?.contentTintColor = .white // 緑背景上では白固定
         } else {
-            donePillContainer.layer?.backgroundColor = Self.pillBackgroundCGColor(for: appearance)
+            updatePill(donePillContainer, appearance: appearance)
             doneButton?.contentTintColor = .labelColor
         }
     }
@@ -415,6 +417,36 @@ extension CropEditorPanelController {
 // MARK: - Appearance
 
 extension CropEditorPanelController {
+
+    private func installEditorBackground(on panel: NSPanel, in content: NSView) {
+        panel.installPanelBackground(in: content, defaults: defaults, kind: .editor) { [weak self, weak panel] active in
+            guard let self, self.panel === panel else { return }
+            applyGlass(active)
+        }
+    }
+
+    func applyGlass(_ active: Bool) {
+        glassActive = active
+        updateAppearanceDependentColors()
+    }
+
+    private func updatePill(_ container: NSView, appearance: NSAppearance) {
+        if #available(macOS 26, *) {
+            let existing = container.subviews.first { $0 is NSGlassEffectView }
+            if glassActive {
+                container.layer?.backgroundColor = NSColor.clear.cgColor
+                if existing == nil {
+                    let glass = NSGlassEffectView(frame: container.bounds)
+                    glass.cornerRadius = AppConstants.cropEditorPillCornerRadius
+                    glass.autoresizingMask = [.width, .height]
+                    container.addSubview(glass, positioned: .below, relativeTo: nil)
+                }
+                return
+            }
+            existing?.removeFromSuperview()
+        }
+        container.layer?.backgroundColor = Self.pillBackgroundCGColor(for: appearance)
+    }
 
     private func installAppearanceObserver(on panel: NSPanel) {
         appearanceObserver = panel.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -433,17 +465,17 @@ extension CropEditorPanelController {
         guard let panel else { return }
         let appearance = panel.effectiveAppearance
         appearance.performAsCurrentDrawingAppearance {
-            let pillBg = Self.pillBackgroundCGColor(for: appearance)
             for container in pillContainers {
-                container.layer?.backgroundColor = pillBg
+                updatePill(container, appearance: appearance)
             }
             let sepColor = Self.separatorCGColor()
             for separator in separatorViews {
                 separator.layer?.backgroundColor = sepColor
             }
             // トップバー・パネル背景色の再適用
-            let toolbarBg = Self.toolbarBackgroundColor(for: appearance)
+            let toolbarBg = glassActive ? NSColor.clear : Self.toolbarBackgroundColor(for: appearance)
             topBarView?.layer?.backgroundColor = toolbarBg.cgColor
+            toolbarView?.layer?.backgroundColor = toolbarBg.cgColor
             panel.backgroundColor = toolbarBg
             // donePillContainerは状態依存のため updateDoneButtonAppearance で再適用
             updateDoneButtonAppearance()

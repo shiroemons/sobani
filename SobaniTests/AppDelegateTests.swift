@@ -400,9 +400,9 @@ extension WindowSessionTests {
     func launchAndTerminate(blocked: Bool) throws {
         let defaults = try #require(UserDefaults(suiteName: suite))
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
-        defaults.set(AppTheme.dark.rawValue, forKey: AppConstants.appThemeKey)
-        var appearances: [NSAppearance.Name?] = []
-        session.preferences = AppPreferences(languageManager: language) { appearances.append($0?.name) }
+        defaults.set("dark", forKey: "AppTheme")
+        let initialAppearance = NSApp.appearance
+        session.preferences = AppPreferences(languageManager: language)
         let updater = RecordingUpdater.make()
         var starts = 0
         updater.onStart = { starts += 1 }
@@ -428,7 +428,7 @@ extension WindowSessionTests {
         #expect(NSApp.servicesProvider as? AppDelegate === session)
         session.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification, object: NSApp))
         defer { if let item = session.statusItem { NSStatusBar.system.removeStatusItem(item) } }
-        #expect(appearances == [.darkAqua])
+        #expect(NSApp.appearance === initialAppearance)
         #expect(starts == 1)
         #expect(session.buildUpdateMenuItem().target === session.updater)
         #expect(session.onboardingController == nil)
@@ -585,7 +585,7 @@ extension WindowSessionTests {
     @Test func globalGhostAlphaOnlyChangesWindowsUsingTheDefaultWithoutSavingPositions() throws {
         let defaults = try #require(UserDefaults(suiteName: suite))
         let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
-        session.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
+        session.preferences = AppPreferences(languageManager: language)
         var ghost = state()
         ghost.isGhostMode = true
         ghost.opacityLevel = 0.5

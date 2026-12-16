@@ -106,15 +106,19 @@ private final class RecordingUpdateApplication: UpdateApplicationActivating {
         #expect(!manager.isInstallingUpdate)
     }
 
-    @Test(arguments: [true, false])
-    func settingsButtonDispatchesOnlyAvailableChecks(available: Bool) async throws {
+    @Test(arguments: [true, false], [true, false])
+    func settingsButtonDispatchesOnlyAvailableChecks(available: Bool, glass: Bool) async throws {
         let updater = RecordingUpdater.make()
         updater.allowsChecking = available
         let application = RecordingUpdateApplication()
         let manager = SparkleManager(updater: updater, application: application)
         var checks = 0
         updater.onCheck = { checks += 1 }
-        let host = ManagementPanelTestHost(UpdateCheckButton(manager: manager), size: CGSize(width: 260, height: 50))
+        let host = ManagementPanelTestHost(
+            UpdateCheckButton(manager: manager)
+                .environment(\.panelGlass, PanelGlass(enabled: glass, reduceTransparency: false)),
+            size: CGSize(width: 260, height: 50)
+        )
         defer { host.panel.close() }
         await Task.yield()
         host.view.layoutSubtreeIfNeeded()

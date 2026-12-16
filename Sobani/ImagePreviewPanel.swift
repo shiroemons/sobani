@@ -2,7 +2,7 @@ import Cocoa
 
 @MainActor
 final class ImagePreviewPanel {
-    static let shared = ImagePreviewPanel()
+    static let shared = ImagePreviewPanel(defaults: AppPreferences.shared.defaults)
     private let panel: NSPanel
     private let imageView: NSImageView
     /// 画像の周囲の余白
@@ -11,15 +11,13 @@ final class ImagePreviewPanel {
 
     private static let menuLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
 
-    private init() {
+    init(defaults: UserDefaults) {
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: true
         )
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = NSWindow.Level(rawValue: Self.menuLevel + 1)
         panel.configureForFloating()
@@ -30,7 +28,7 @@ final class ImagePreviewPanel {
         contentView.wantsLayer = true
         contentView.layer?.cornerRadius = Self.cornerRadius
         contentView.layer?.masksToBounds = true
-        panel.contentView = contentView
+        panel.installPanelBackground(in: contentView, defaults: defaults)
 
         imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
@@ -43,9 +41,6 @@ final class ImagePreviewPanel {
     private func show(image: NSImage, placement: Placement) {
         let (panelSize, imageFrame) = Self.calculatePanelFrames(imageSize: image.size)
 
-        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
-            panel.contentView?.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        }
         imageView.image = image
         imageView.frame = imageFrame
 

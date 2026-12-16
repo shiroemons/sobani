@@ -64,7 +64,7 @@ struct PresetDetailView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
             Text(FormatUtils.integerString(value))
                 .font(.body.monospaced())
         }
@@ -93,7 +93,7 @@ struct PresetDetailView: View {
                     Spacer()
                     Text(L("management.enabled"))
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                 }
 
                 HStack {
@@ -106,7 +106,7 @@ struct PresetDetailView: View {
                     } else {
                         Text(L("management.ghost_using_default"))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PanelPalette.supportingText)
                     }
                 }
             }

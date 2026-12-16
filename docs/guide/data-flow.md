@@ -301,7 +301,7 @@ sequenceDiagram
 
 ## ホットキー設定の永続化
 
-`HotkeySettings` はホットキーの割り当てを `UserDefaults` に保存します。起動時は `AppDelegate` が有効な設定を登録します。管理パネルでの編集時は `HotkeyEditor` が保存後の設定を一度読み、表示と再登録に使います。
+`HotkeySettings` はホットキーの割り当てを `UserDefaults` に保存します。起動時は `AppDelegate` が有効な設定を登録します。設定ウィンドウでの編集時は `HotkeyEditor` が保存後の設定を一度読み、表示と再登録に使います。
 
 ### 保存キーと対応するアクション
 

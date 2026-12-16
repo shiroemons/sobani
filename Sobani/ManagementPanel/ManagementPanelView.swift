@@ -3,13 +3,17 @@ import SwiftUI
 struct ManagementPanelView: View {
     @Bindable var viewModel: ManagementPanelViewModel
     @State private var columnVisibility: NavigationSplitViewVisibility
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage private var glassEnabled: Bool
 
     init(viewModel: ManagementPanelViewModel) {
         self.viewModel = viewModel
         _columnVisibility = State(initialValue: .all)
+        _glassEnabled = viewModel.preferences.panelGlassStorage
     }
 
     var body: some View {
+        let glass = PanelGlass(enabled: glassEnabled, reduceTransparency: reduceTransparency)
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
                 .toolbar(removing: .sidebarToggle)
@@ -17,8 +21,11 @@ struct ManagementPanelView: View {
         } detail: {
             detailContent
         }
+        .navigationTitle(viewModel.activeTab.label)
+        .background { PanelBackground(glass: glass) }
         .id(viewModel.languageRefreshId)
         .environment(\.locale, viewModel.currentLocale)
+        .environment(\.panelGlass, glass)
         .navigationSplitViewStyle(.balanced)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -36,53 +43,30 @@ struct ManagementPanelView: View {
         )
     }
 
-    @ViewBuilder
     private var sidebarContent: some View {
-        VStack(spacing: 0) {
-            List(
-                ManagementPanelViewModel.ManagementTab.topTabs,
-                selection: $viewModel.selectedTab
-            ) { tab in
-                Label {
-                    Text(tab.label)
-                } icon: {
-                    Image(systemName: tab.iconName)
-                }
-                .tag(tab)
+        List(selection: $viewModel.selectedTab) {
+            ForEach(ManagementPanelViewModel.ManagementTab.allCases) { tab in
+                Label(tab.label, systemImage: tab.iconName)
+                    .fontWeight(viewModel.selectedTab == tab ? .semibold : .regular)
+                    .listRowSeparator(.hidden)
+                    .tag(tab)
             }
 
-            Divider()
-
-            sidebarButton(for: .logs)
-                .padding(.top, 8)
-            sidebarButton(for: .settings)
-                .padding(.bottom, 8)
-        }
-    }
-
-    @ViewBuilder
-    private func sidebarButton(for tab: ManagementPanelViewModel.ManagementTab) -> some View {
-        Button {
-            viewModel.selectedTab = tab
-        } label: {
-            Label {
-                Text(tab.label)
-            } icon: {
-                Image(systemName: tab.iconName)
+            Button {
+                viewModel.appDelegate?.showSettings()
+            } label: {
+                Label(L("menu.settings"), systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .background(
-                viewModel.selectedTab == tab
-                    ? Color.accentColor.opacity(0.2)
-                    : Color.clear
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .buttonStyle(.plain)
+            .keyboardShortcut(",", modifiers: .command)
+            .selectionDisabled()
+            .listRowSeparator(.hidden)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 8)
+        // 非アクティブ時もラベルの濃さを保ち、選択色と前景色はシステムに任せる。
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder
@@ -98,10 +82,6 @@ struct ManagementPanelView: View {
             }
         case .logs:
             PositionLogView(viewModel: viewModel)
-        case .settings:
-            if viewModel.isPanelVisible {
-                SettingsView(viewModel: viewModel)
-            }
         }
     }
 }

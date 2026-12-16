@@ -1219,70 +1219,6 @@
         }
       }
     },
-    "theme.title": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観モード"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        }
-      }
-    },
-    "theme.system": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto"
-          }
-        }
-      }
-    },
-    "theme.light": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ライト"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Light"
-          }
-        }
-      }
-    },
-    "theme.dark": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダーク"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dark"
-          }
-        }
-      }
-    },
     "about.version": {
       "localizations": {
         "ja": {
@@ -2168,13 +2104,29 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定"
+            "value": "設定…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "Settings…"
+          }
+        }
+      }
+    },
+    "menu.quick_settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイック設定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Settings"
           }
         }
       }
@@ -3133,18 +3085,18 @@
         }
       }
     },
-    "management.settings": {
+    "settings.title": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定"
+            "value": "Sobani の設定"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "Sobani Settings"
           }
         }
       }
@@ -3913,18 +3865,50 @@
         }
       }
     },
-    "management.theme": {
+    "management.liquid_glass": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テーマ"
+            "value": "Liquid Glass を使う"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Theme"
+            "value": "Use Liquid Glass"
+          }
+        }
+      }
+    },
+    "management.liquid_glass_description": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobani の画面の背景をぼかして透かし、操作部にガラス効果を加えます。画像の不透明度は変わりません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show blurred backgrounds and glass controls in Sobani without changing image opacity."
+          }
+        }
+      }
+    },
+    "management.liquid_glass_suspended": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS の「透明度を下げる」がオンのため、効果を一時停止しています。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The effect is paused while Reduce Transparency is on in macOS."
           }
         }
       }

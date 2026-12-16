@@ -321,27 +321,6 @@ extension AppDelegate {
         return languageItem
     }
 
-    func buildThemeMenuItem() -> NSMenuItem {
-        let themeItem = NSMenuItem(title: L("theme.title"), action: nil, keyEquivalent: "")
-        themeItem.image = menuIcon(AppConstants.themeParentSymbol)
-        let themeSubmenu = NSMenu()
-        let currentTheme = preferences.theme
-        for theme in AppTheme.allCases {
-            let item = NSMenuItem(
-                title: theme.displayName,
-                action: #selector(changeTheme(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = theme.rawValue
-            item.state = theme == currentTheme ? .on : .off
-            item.image = menuIcon(theme.iconName)
-            themeSubmenu.addItem(item)
-        }
-        themeItem.submenu = themeSubmenu
-        return themeItem
-    }
-
     func updateSettingsMenu(_ submenu: NSMenu, language: Language) {
         submenu.removeAllItems()
 
@@ -393,7 +372,6 @@ extension AppDelegate {
         submenu.addItem(NSMenuItem.separator())
 
         submenu.addItem(buildLanguageMenuItem(currentLanguage: language))
-        submenu.addItem(buildThemeMenuItem())
     }
 
     @objc func perWindowOpacitySliderChanged(_ sender: NSSlider) {
@@ -423,12 +401,6 @@ extension AppDelegate {
               let language = Language(rawValue: languageRaw) else { return }
 
         preferences.language = language
-    }
-
-    @objc func changeTheme(_ sender: NSMenuItem) {
-        guard let themeRaw = sender.representedObject as? String,
-              let theme = AppTheme(rawValue: themeRaw) else { return }
-        preferences.theme = theme
     }
 
     @objc func showAbout() {

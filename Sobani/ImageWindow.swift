@@ -180,7 +180,8 @@ final class ImageWindow: NSObject, NSMenuDelegate {
                 position: imageFrameInScreen.origin,
                 size: imageView.frame.size,
                 aspectRatio: imageView.aspectRatio
-            )
+            ),
+            defaults: delegate?.preferences.defaults ?? .standard
         )
         adjustmentPanelController = controller
         imageView.isAdjustmentPanelActive = true
@@ -465,7 +466,7 @@ extension ImageWindow: FloatingMenuDelegate {
         menu.isRemoveBackgroundEnabled = isRemoveBackgroundAvailable
         menu.isCropEnabled = !isRemovingBackground
         menu.currentOpacity = imageView.opacityLevel
-        menu.show(atScreenPoint: screenPoint, in: window)
+        menu.show(atScreenPoint: screenPoint, in: window, defaults: delegate?.preferences.defaults ?? .standard)
     }
 
     func floatingMenuDidSelectCrop(_ menu: FloatingMenuController) { enterCropMode() }
@@ -487,7 +488,7 @@ extension ImageWindow: FloatingMenuDelegate {
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
         guard !isRemovingBackground, !isEditingCrop, let sourceImage = imageView.sourceImage else { return }
-        let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full)
+        let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full, defaults: delegate?.preferences.defaults ?? .standard)
         controller.delegate = self
 
         controller.show(image: sourceImage, near: window)

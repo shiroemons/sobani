@@ -143,6 +143,7 @@ struct WindowDetailView: View {
                     L("management.ghost_custom_opacity"),
                     isOn: customGhostEnabled(id: window.windowId, enabled: window.customGhostAlpha != nil)
                 )
+                .accessibilityLabel(L("management.ghost_custom_opacity"))
 
                 if window.customGhostAlpha != nil {
                     OpacitySliderRow(
@@ -155,7 +156,7 @@ struct WindowDetailView: View {
                     Text(L("management.ghost_using_default")
                         + " (\(FormatUtils.formatOpacity(window.effectiveGhostAlpha)))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                 }
             }
 
@@ -237,7 +238,7 @@ struct WindowDetailView: View {
 
             Text(String(format: L("management.selected_count"), count))
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
 
             Divider()
                 .padding(.horizontal, 40)

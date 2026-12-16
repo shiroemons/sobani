@@ -6,9 +6,6 @@ final class ManagementPanelViewModel {
     private(set) weak var appDelegate: AppDelegate?
     // ウィンドウの破棄中も、パネルの設定先と通知元は作成時のセッションに固定する。
     let preferences: AppPreferences
-    let loginManager: LaunchAtLoginManager
-    let hotkeyManager: CarbonHotkeyManager
-    let updater: SparkleManager
     var currentLocale: Locale {
         let language = preferences.language
         return language == .system ? .autoupdatingCurrent : Locale(identifier: language.rawValue)
@@ -53,7 +50,6 @@ final class ManagementPanelViewModel {
         case layouts
         case registeredImages
         case logs
-        case settings
 
         var id: String { rawValue }
 
@@ -63,7 +59,6 @@ final class ManagementPanelViewModel {
             case .layouts: return L("management.layout")
             case .registeredImages: return L("management.registered_images")
             case .logs: return L("management.logs")
-            case .settings: return L("management.settings")
             }
         }
 
@@ -73,21 +68,14 @@ final class ManagementPanelViewModel {
             case .layouts: return "rectangle.3.group"
             case .registeredImages: return "photo.stack"
             case .logs: return "doc.text.magnifyingglass"
-            case .settings: return "gearshape"
             }
         }
-
-        /// 設定以外のタブ（サイドバー上部に表示）
-        static let topTabs: [Self] = [.images, .layouts, .registeredImages]
     }
 
     /// 一覧は表示に切り替わったとき（`setPanelVisible(true)`）に構築する。
     init(appDelegate: AppDelegate, presetManager: LayoutPresetManager? = nil, imageManager: ImageManager? = nil) {
         self.appDelegate = appDelegate
         self.preferences = appDelegate.preferences
-        self.loginManager = appDelegate.loginManager
-        self.hotkeyManager = appDelegate.hotkeyManager
-        self.updater = appDelegate.updater
         self.presetManager = presetManager ?? appDelegate.presetManager
         self.positionLogger = appDelegate.positionLogger
         self.imageManager = imageManager ?? appDelegate.imageManager
@@ -359,7 +347,6 @@ extension ManagementPanelViewModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let sender, sender !== self.preferences.languageManager { return }
-                self.presentingWindow?.title = L("management.title")
                 self.languageRefreshId = UUID()
                 self.triggerRefresh()
             }

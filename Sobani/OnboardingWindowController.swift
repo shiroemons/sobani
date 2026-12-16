@@ -4,6 +4,7 @@ import os.log
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
+    private var glassActive = false
     var contentContainer: NSView?
     private var currentStep = 0
     private let totalSteps = 4
@@ -79,9 +80,15 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         newPanel.isReleasedWhenClosed = false
         newPanel.center()
 
+        // ページ遷移と言語変更では本文のみ差し替え、背景と設定の監視を残す。
+        let root = NSView(frame: panelRect)
         let container = NSView(frame: panelRect)
-        newPanel.contentView = container
+        root.addSubview(container)
         contentContainer = container
+        newPanel.installPanelBackground(in: root, defaults: hotkeySettings.defaults) { [weak self, weak container] active in
+            self?.glassActive = active
+            container?.updatePanelButtons(glass: active)
+        }
 
         currentStep = 0
         buildCurrentStep()
@@ -178,6 +185,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         buildPageIndicator(in: container)
         buildNavigationButtons(in: container)
+        container.updatePanelButtons(glass: glassActive)
     }
 
     private func goToStep(_ step: Int) {
@@ -243,7 +251,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
                 x: margin, y: buttonY - Self.skipHintOffsetY,
                 width: width - margin * 2, height: Self.skipHintHeight)
             skipHint.font = NSFont.systemFont(ofSize: Self.skipHintFontSize)
-            skipHint.textColor = .tertiaryLabelColor
+            skipHint.textColor = .labelColor
             skipHint.alignment = .center
             skipHint.isEditable = false
             skipHint.isSelectable = false
@@ -390,7 +398,7 @@ extension OnboardingWindowController {
     func buildStep1(in container: NSView) {
         let width = container.bounds.width
 
-        let iconView = makeSymbolView("star.fill", size: Self.iconSize, color: .systemYellow)
+        let iconView = makeSymbolView("star.fill", size: Self.iconSize)
         iconView.frame.origin = CGPoint(x: (width - Self.iconSize) / 2, y: Self.iconY)
         container.addSubview(iconView)
 
@@ -420,7 +428,7 @@ extension OnboardingWindowController {
         container.addSubview(iconBackground)
 
         let statusSize = Self.step1StatusIconSize
-        let statusIcon = makeSymbolView("person.fill", size: statusSize, color: .labelColor)
+        let statusIcon = makeSymbolView("person.fill", size: statusSize)
         statusIcon.frame = NSRect(
             x: (width - statusSize) / 2, y: Self.step1StatusIconY,
             width: statusSize, height: statusSize)
@@ -430,7 +438,7 @@ extension OnboardingWindowController {
         hintLabel.frame = NSRect(
             x: Self.contentPadding, y: Self.step1HintY,
             width: width - Self.contentPadding * 2, height: Self.step1HintHeight)
-        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.textColor = .labelColor
         hintLabel.font = NSFont.systemFont(ofSize: Self.smallFontSize)
         container.addSubview(hintLabel)
     }
@@ -489,7 +497,7 @@ extension OnboardingWindowController {
     func buildStep4(in container: NSView) {
         let width = container.bounds.width
 
-        let iconView = makeSymbolView("party.popper", size: Self.iconSize, color: .systemOrange)
+        let iconView = makeSymbolView("party.popper", size: Self.iconSize)
         iconView.frame.origin = CGPoint(x: (width - Self.iconSize) / 2, y: Self.iconY)
         container.addSubview(iconView)
 
@@ -539,9 +547,7 @@ extension OnboardingWindowController {
     fileprivate func buildStepRow(
         in container: NSView, content: StepRowContent, context: StepRowContext
     ) {
-        let icon = makeSymbolView(
-            content.symbol, size: Self.step2SymbolSize, color: .controlAccentColor
-        )
+        let icon = makeSymbolView(content.symbol, size: Self.step2SymbolSize)
         icon.frame.origin = CGPoint(x: context.iconX, y: context.rowY)
         container.addSubview(icon)
 
@@ -559,7 +565,7 @@ extension OnboardingWindowController {
             width: context.contentWidth, height: 18
         )
         descField.font = NSFont.systemFont(ofSize: Self.smallFontSize)
-        descField.textColor = .secondaryLabelColor
+        descField.textColor = .labelColor
         container.addSubview(descField)
 
         if let hint = content.hint, !hint.isEmpty {
@@ -569,7 +575,7 @@ extension OnboardingWindowController {
                 width: context.contentWidth, height: 16
             )
             hintField.font = NSFont.systemFont(ofSize: Self.step2HintFontSize)
-            hintField.textColor = .tertiaryLabelColor
+            hintField.textColor = .labelColor
             container.addSubview(hintField)
         }
 
@@ -584,10 +590,10 @@ extension OnboardingWindowController {
         }
     }
 
-    func makeSymbolView(_ symbolName: String, size: CGFloat, color: NSColor) -> NSImageView {
+    func makeSymbolView(_ symbolName: String, size: CGFloat) -> NSImageView {
         let imageView = NSImageView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         imageView.image = SFSymbolUtils.icon(symbolName, pointSize: size)
-        imageView.contentTintColor = color
+        imageView.contentTintColor = .labelColor
         return imageView
     }
 

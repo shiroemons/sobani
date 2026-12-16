@@ -1,22 +1,24 @@
+import AppKit
 import Combine
 import Observation
 import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    let viewModel: ManagementPanelViewModel
+    let viewModel: SettingsWindowModel
     private let inputSourceNotifications: NotificationCenter
     private let preferences: AppPreferences
     // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
     @State private var loginStatus: SMAppService.Status = .notRegistered
     @AppStorage private var isSnapEnabled: Bool
+    @AppStorage private var glassEnabled: Bool
+    @Environment(\.panelGlass) private var glass
     @State private var ghostAlpha: CGFloat
-    @State private var currentTheme: AppTheme
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
 
     init(
-        viewModel: ManagementPanelViewModel,
+        viewModel: SettingsWindowModel,
         hotkeys: HotkeyEditor? = nil,
         inputSourceNotifications: NotificationCenter = DistributedNotificationCenter.default()
     ) {
@@ -25,8 +27,8 @@ struct SettingsView: View {
         self.inputSourceNotifications = inputSourceNotifications
         self.preferences = preferences
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
+        _glassEnabled = preferences.panelGlassStorage
         _ghostAlpha = State(initialValue: preferences.ghostAlpha)
-        _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
             settings: HotkeySettings(defaults: preferences.defaults),
             manager: viewModel.hotkeyManager
@@ -43,7 +45,7 @@ struct SettingsView: View {
             updateSection
         }
         .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollContentBackground(glass == .active ? .hidden : .automatic)
         .onAppear {
             syncSettingsFromStorage()
         }
@@ -57,7 +59,7 @@ struct SettingsView: View {
         // 全件リセットなどで連続する保存通知は、最後にまとめて反映する。
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: preferences.defaults)
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)) { _ in
-            guard viewModel.isPanelVisible else { return }
+            guard viewModel.presentingWindow?.isVisible != false else { return }
             syncPreferences()
         }
         .onReceive(inputSourceNotifications.publisher(for: KeyCodeMapper.inputSourceDidChange)
@@ -68,7 +70,7 @@ struct SettingsView: View {
     }
 
     private func syncSettingsFromStorage() {
-        guard viewModel.isPanelVisible else { return }
+        guard viewModel.presentingWindow?.isVisible != false else { return }
         loginStatus = viewModel.loginManager.status
         syncPreferences()
     }
@@ -79,8 +81,6 @@ struct SettingsView: View {
         if ghostAlpha != savedGhostAlpha {
             ghostAlpha = savedGhostAlpha
         }
-        let savedTheme = preferences.theme
-        if currentTheme != savedTheme { currentTheme = savedTheme }
         let savedLanguage = preferences.language
         if currentLanguage != savedLanguage { currentLanguage = savedLanguage }
         hotkeys.sync()
@@ -97,15 +97,17 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var generalSection: some View {
-        Section(L("management.general")) {
-            Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
+        Section {
+            SettingsSwitch(key: "management.launch_at_login", isOn: launchAtLogin)
             if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
                     viewModel.loginManager.openSystemSettingsIfApprovalRequired()
                 }
             }
 
-            Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
+            SettingsSwitch(key: "management.snap_enabled", isOn: $isSnapEnabled)
+        } header: {
+            PanelLabel(title: L("management.general"), symbol: "slider.horizontal.3")
         }
     }
 
@@ -113,7 +115,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var ghostModeSection: some View {
-        Section(L("management.ghost_mode_section")) {
+        Section {
             HStack {
                 Text(L("management.ghost_alpha"))
                 OpacitySliderRow(
@@ -126,6 +128,8 @@ struct SettingsView: View {
                     valueFont: .body.monospaced()
                 )
             }
+        } header: {
+            PanelLabel(title: L("management.ghost_mode_section"), symbol: AppConstants.ghostModeSymbol)
         }
     }
 
@@ -133,7 +137,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var appearanceSection: some View {
-        Section(L("management.appearance")) {
+        Section {
             Picker(L("management.language"), selection: Binding(get: { currentLanguage }, set: { language in
                 currentLanguage = language
                 preferences.language = language
@@ -144,32 +148,31 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
 
-            Picker(L("management.theme"), selection: Binding(get: { currentTheme }, set: { theme in
-                currentTheme = theme
-                preferences.theme = theme
-            })) {
-                ForEach(AppTheme.allCases, id: \.rawValue) { theme in
-                    Label {
-                        Text(theme.displayName)
-                    } icon: {
-                        Image(systemName: theme.iconName)
-                    }
-                    .tag(theme)
-                }
+            if #available(macOS 26, *) {
+                glassToggle
             }
-            .pickerStyle(.menu)
+        } header: {
+            PanelLabel(title: L("management.appearance"), symbol: "paintpalette")
         }
+    }
+
+    @available(macOS 26, *)
+    private var glassToggle: some View {
+        let description = L(glass == .suspended
+            ? "management.liquid_glass_suspended"
+            : "management.liquid_glass_description")
+        return SettingsSwitch(key: "management.liquid_glass", isOn: $glassEnabled, detail: description)
     }
 
     // MARK: - Hotkey
 
     @ViewBuilder
     private var hotkeySection: some View {
-        Section(L("management.hotkey_section")) {
-            Toggle(L("management.hotkey_enabled"), isOn: Binding(
+        Section {
+            SettingsSwitch(key: "management.hotkey_enabled", isOn: Binding(
                 get: { hotkeys.isEnabled },
                 set: { hotkeys.setEnabled($0) }
-            ))
+            ), size: .regular)
 
             if hotkeys.isEnabled {
                 ForEach(hotkeys.display.rows) { row in
@@ -181,11 +184,9 @@ struct SettingsView: View {
                         L("management.hotkey_duplicate_warning"),
                         systemImage: "exclamationmark.triangle"
                     )
-                    .foregroundStyle(.red)
                 }
                 ForEach(hotkeys.manager.failedActions, id: \.self) { action in
                     Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
                 }
 
                 if hotkeys.display.hasNonDefaults {
@@ -200,11 +201,13 @@ struct SettingsView: View {
                             )
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                         .buttonStyle(.borderless)
                     }
                 }
             }
+        } header: {
+            PanelLabel(title: L("management.hotkey_section"), symbol: "keyboard")
         }
     }
 
@@ -212,6 +215,7 @@ struct SettingsView: View {
         let action = row.binding.action
         return HStack {
             Text(action.label)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if !row.isDefault {
                 Button {
@@ -225,6 +229,7 @@ struct SettingsView: View {
                 .accessibilityLabel(L("management.hotkey_reset_default"))
             }
             HotkeyRecorderButton(editor: hotkeys, action: action, shortcutLabel: row.label)
+                .fixedSize()
         }
     }
 
@@ -232,16 +237,84 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var updateSection: some View {
-        Section(L("management.update_section")) {
+        Section {
             HStack {
                 Text(L("management.current_version"))
                 Spacer()
                 Text("v\(AppConstants.versionInfo.version)")
                     .font(.body.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
             }
 
             UpdateCheckButton(manager: viewModel.updater)
+        } header: {
+            PanelLabel(title: L("management.update_section"), symbol: "arrow.triangle.2.circlepath")
+        }
+    }
+}
+
+private struct SettingsSwitch: View {
+    let key: String
+    @Binding var isOn: Bool
+    var detail: String?
+    var size: ControlSize = .mini
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L(key))
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { isOn.toggle() }
+            .accessibilityHidden(true)
+            SettingsSwitchControl(key: key, isOn: $isOn, detail: detail)
+                .controlSize(size)
+                .fixedSize()
+        }
+    }
+}
+
+// macOS のバージョンや支援技術の起動状態によらず、操作対象自体に名前と説明を渡す。
+private struct SettingsSwitchControl: NSViewRepresentable {
+    let key: String
+    @Binding var isOn: Bool
+    let detail: String?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $isOn)
+    }
+
+    func makeNSView(context: Context) -> NSSwitch {
+        let control = NSSwitch()
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.change(_:))
+        return control
+    }
+
+    func updateNSView(_ control: NSSwitch, context: Context) {
+        context.coordinator.selection = $isOn
+        control.controlSize = context.environment.controlSize == .mini ? .mini : .regular
+        control.state = isOn ? .on : .off
+        control.setAccessibilityIdentifier(key)
+        control.setAccessibilityLabel(L(key))
+        control.setAccessibilityHelp(detail)
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var selection: Binding<Bool>
+
+        init(selection: Binding<Bool>) {
+            self.selection = selection
+        }
+
+        @objc func change(_ sender: NSSwitch) {
+            selection.wrappedValue = sender.state == .on
         }
     }
 }

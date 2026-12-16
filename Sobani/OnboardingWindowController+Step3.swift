@@ -34,7 +34,7 @@ extension OnboardingWindowController {
     func buildStep3Hotkey(in container: NSView) {
         let width = container.bounds.width
 
-        let iconView = makeSymbolView("keyboard", size: Self.iconSize, color: .systemBlue)
+        let iconView = makeSymbolView("keyboard", size: Self.iconSize)
         iconView.frame.origin = CGPoint(x: (width - Self.iconSize) / 2, y: Self.step3IconY)
         container.addSubview(iconView)
 
@@ -87,7 +87,7 @@ extension OnboardingWindowController {
             width: width - Self.step3HotkeyInset, height: Self.step3HintHeight
         )
         hintLabel.font = NSFont.systemFont(ofSize: Self.smallFontSize)
-        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.textColor = .labelColor
         hintLabel.alignment = .left
         container.addSubview(hintLabel)
     }

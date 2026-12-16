@@ -321,7 +321,7 @@ extension WindowMinimapTests {
         host.view.layoutSubtreeIfNeeded()
         let changed = drag.update(translation: translation)
         #expect(!changed)
-        model.selectedTab = .settings
+        model.selectedTab = .logs
         map.onWindowTapped?(0)
         map.onWindowDragChanged?(1, .zero)
         map.onWindowDragEnded?(1, .zero)

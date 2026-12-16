@@ -27,7 +27,7 @@ extension WindowDetailTests {
         }
         model.selectedWindowIds = [1]
         let opacity = detail.opacityBinding(detail.selectedWindows.opacity)
-        model.selectedTab = .settings
+        model.selectedTab = .logs
         opacity.wrappedValue = 0.25
         #expect(windows[0].imageView.opacityLevel == 1)
         reset()

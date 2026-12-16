@@ -124,7 +124,7 @@ final class AspectRatioSelectorView: NSView {
                         string: preset.localizedName,
                         attributes: [
                             .font: font,
-                            .foregroundColor: NSColor.secondaryLabelColor
+                            .foregroundColor: NSColor.labelColor
                         ]
                     )
                     button.layer?.backgroundColor = NSColor.clear.cgColor

@@ -55,8 +55,8 @@ struct WindowListView: View {
         HStack(spacing: 8) {
             HStack(spacing: 4) {
                 Text(L("management.all_label"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(PanelPalette.supportingText)
 
                 ToolbarIconButton(systemImage: AppConstants.visibleWindowSymbol, help: L("management.show_all"), action: viewModel.showAllWindows)
 
@@ -76,6 +76,7 @@ struct WindowListView: View {
                 RegisteredImagePicker(viewModel: viewModel, isPresented: $showingImagePicker)
             }
         }
+        .modifier(PanelGlassGroup())
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
@@ -92,7 +93,6 @@ struct WindowListView: View {
                     viewModel: viewModel,
                     onRequestDelete: { pendingDeletion = viewModel.requestDeletion(of: [windowInfo.windowId]) }
                 )
-                .opacity(windowInfo.isHidden ? 0.5 : 1.0)
                 .tag(windowInfo.windowId)
             }
             .onMove(perform: viewModel.moveHandler(for: rows))
@@ -123,7 +123,7 @@ struct WindowListView: View {
         HStack {
             Text(String(format: L("management.status_format"), visibleCount, totalCount))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
             Spacer()
         }
         .padding(.horizontal, 12)
@@ -177,18 +177,19 @@ struct RegisteredImagePicker: View {
             } label: {
                 Label(L("management.add_new_image"), systemImage: "doc.badge.plus")
             }
+            .modifier(PanelGlassButton())
             .buttonStyle(.plain)
             .padding(8)
             Divider()
             Text(L("management.registered_images"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
             if viewModel.registeredImageNames.isEmpty {
                 Text(L("management.no_registered_images"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
             } else {
@@ -205,6 +206,7 @@ struct RegisteredImagePicker: View {
             width: AppConstants.managementImagePickerPopoverWidth,
             height: AppConstants.managementImagePickerPopoverHeight
         )
+        .modifier(PanelPresentation())
         // パネル非表示による閉じ方も親の WindowListView が制御するため、破棄はここに集約する。
         .onDisappear { hover.clear() }
         .onReceive(viewModel.imageManager.changedImageNames) { names in
@@ -282,7 +284,7 @@ struct WindowListRow: View {
                 .truncationMode(.tail)
             Text(windowInfo.subtitle)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
                 .lineLimit(1)
         }
     }
@@ -314,6 +316,7 @@ struct WindowListRow: View {
 
             // Thumbnail
             RoundedThumbnail(image: windowInfo.thumbnail)
+                .opacity(windowInfo.isHidden ? 0.5 : 1)
 
             windowDescription
 

@@ -112,7 +112,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
     ///
     /// コントローラーは表示ごとに作り直す前提（`ImageWindow.showAdjustmentPanel` 参照）。
     /// 表示中の値の更新は `updateAngle` / `updatePosition` / `updateSize` で行う。
-    func show(near window: NSWindow, state: AdjustmentPanelState) {
+    func show(near window: NSWindow, state: AdjustmentPanelState, defaults: UserDefaults = .standard) {
         imageWindow = window
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged),
@@ -124,7 +124,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         currentAspectRatio = state.aspectRatio
         currentScreen = NSScreen.orMain(NSScreen.screen(containing: window.frame))
 
-        let newPanel = makePanel(angle: state.angle)
+        let newPanel = makePanel(angle: state.angle, defaults: defaults)
         panel = newPanel
         newPanel.setFrameOrigin(NSPanel.auxiliaryPanelOrigin(
             near: window, panelSize: newPanel.frame.size, gap: Self.panelGap
@@ -132,7 +132,7 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
         newPanel.makeKeyAndOrderFront(nil)
     }
 
-    private func makePanel(angle: CGFloat) -> NSPanel {
+    private func makePanel(angle: CGFloat, defaults: UserDefaults) -> NSPanel {
         let panelRect = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight)
         let newPanel = NSPanel(
             contentRect: panelRect,
@@ -161,7 +161,9 @@ final class AdjustmentPanelController: NSObject, NSWindowDelegate {
 
         setupPositionSizeSection(in: contentView)
 
-        newPanel.contentView = contentView
+        newPanel.installPanelBackground(in: contentView, defaults: defaults) { [weak contentView] active in
+            contentView?.updatePanelButtons(glass: active)
+        }
         return newPanel
     }
 

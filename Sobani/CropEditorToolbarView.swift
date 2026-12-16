@@ -81,7 +81,6 @@ final class CropEditorToolbarView: NSView {
 
     private func setupSubviews() {
         wantsLayer = true
-        updateBackgroundColor()
 
         // ルーラーダイヤル（上部。初期モードが .aspectRatio のため非表示で開始）
         sliderView.onAngleChanged = { [weak self] angle in
@@ -217,15 +216,6 @@ final class CropEditorToolbarView: NSView {
         onSliderDragEnded = nil
         onShapeSelected = nil
         onCornersLinkedToggled = nil
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateBackgroundColor()
-    }
-
-    private func updateBackgroundColor() {
-        layer?.backgroundColor = CropEditorPanelController.toolbarBackgroundColor(for: effectiveAppearance).cgColor
     }
 
     /// 全モードの角度を一括同期する（初期化・Undo/Redo共通）

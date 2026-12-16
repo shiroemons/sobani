@@ -50,7 +50,7 @@ struct WindowPositionEditorView: View {
         HStack(spacing: 4) {
             Text(label)
                 .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
                 .frame(width: 16)
             TextField("", text: text)
                 .textFieldStyle(.roundedBorder)

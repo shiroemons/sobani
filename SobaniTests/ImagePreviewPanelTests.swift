@@ -386,7 +386,7 @@ extension ImagePreviewPanelTests {
         try #require(preview.isVisible)
         let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
         let panel = try #require(NSApp.windows.first { $0.isVisible && $0.level.rawValue == level + 1 && $0.ignoresMouseEvents })
-        let view = try #require(panel.contentView?.subviews.first as? NSImageView)
+        let view = try #require(panel.contentView?.subviews.compactMap { $0 as? NSImageView }.first)
         let image = try #require(view.image)
         let frames = ImagePreviewPanel.calculatePanelFrames(imageSize: image.size)
         #expect(view.frame == frames.imageFrame)

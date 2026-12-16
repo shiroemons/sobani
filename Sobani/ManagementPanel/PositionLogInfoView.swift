@@ -20,10 +20,10 @@ struct PositionLogEmptyStateView: View {
                                 .font(.headline)
                             Text(L("log.disabled.description"))
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(PanelPalette.supportingText)
                                 .multilineTextAlignment(.center)
                             Button(L("log.disabled.action"), action: onEnable)
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.bordered)
                                 .controlSize(.large)
                         }
                     } else {
@@ -36,7 +36,7 @@ struct PositionLogEmptyStateView: View {
                                 .font(.headline)
                             Text(L("log.footer.description"))
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(PanelPalette.supportingText)
                                 .multilineTextAlignment(.center)
                         }
                     }
@@ -62,7 +62,7 @@ struct PositionLogInfoView: View {
             GroupBox {
                 Text(L("log.info.purpose.body"))
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 Label(L("log.info.purpose.title"), systemImage: "info.circle")
@@ -101,14 +101,14 @@ struct PositionLogInfoView: View {
 
     private func logInfoItem(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: "checkmark.circle")
                 .accessibilityHidden(true)
                 .font(.caption)
-                .foregroundStyle(.green)
+                .foregroundStyle(PanelPalette.supportingText)
                 .padding(.top, 2)
             Text(text)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PanelPalette.supportingText)
         }
     }
 }
