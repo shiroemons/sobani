@@ -12,4 +12,4 @@ Sobani のユーザー向け操作ガイドと開発者向けアーキテクチ�
 
 - [アーキテクチャ](architecture.md) — コンポーネント関係、ライフサイクル、ウィンドウ構造
 - [データフロー](data-flow.md) — ウィンドウ状態の保存・復元、画像管理のデータの流れ
-- [管理パネルの Liquid Glass 導入計画](liquid-glass-plan.md) — 設定で切り替える範囲、対応環境、検証項目
+- [Liquid Glass の画面別対応表と導入計画](liquid-glass-plan.md) — 設定で切り替える範囲、対応環境、検証項目
