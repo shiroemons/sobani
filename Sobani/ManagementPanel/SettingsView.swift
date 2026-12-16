@@ -257,7 +257,7 @@ private struct SettingsSwitch: View {
     let key: String
     @Binding var isOn: Bool
     var detail: String?
-    var size: NSControl.ControlSize = .mini
+    var size: ControlSize = .mini
 
     var body: some View {
         HStack {
@@ -273,11 +273,11 @@ private struct SettingsSwitch: View {
             .contentShape(Rectangle())
             .onTapGesture { isOn.toggle() }
             .accessibilityHidden(true)
-            SettingsSwitchControl(key: key, isOn: $isOn, detail: detail, size: size)
+            SettingsSwitchControl(key: key, isOn: $isOn, detail: detail)
+                .controlSize(size)
                 .fixedSize()
         }
     }
-
 }
 
 // macOS のバージョンや支援技術の起動状態によらず、操作対象自体に名前と説明を渡す。
@@ -285,7 +285,6 @@ private struct SettingsSwitchControl: NSViewRepresentable {
     let key: String
     @Binding var isOn: Bool
     let detail: String?
-    let size: NSControl.ControlSize
 
     func makeCoordinator() -> Coordinator {
         Coordinator(selection: $isOn)
@@ -300,7 +299,7 @@ private struct SettingsSwitchControl: NSViewRepresentable {
 
     func updateNSView(_ control: NSSwitch, context: Context) {
         context.coordinator.selection = $isOn
-        control.controlSize = size
+        control.controlSize = context.environment.controlSize == .mini ? .mini : .regular
         control.state = isOn ? .on : .off
         control.setAccessibilityIdentifier(key)
         control.setAccessibilityLabel(L(key))

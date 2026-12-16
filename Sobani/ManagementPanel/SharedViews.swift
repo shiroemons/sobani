@@ -56,9 +56,20 @@ struct PanelBackground: View {
 
     var body: some View {
         if glass == .active, contrast == .standard {
+            let dark = scheme == .dark
+            let tint = dark ? Color.black : Color.white
             PanelBackdrop()
-                // 白い背景が透けても、ダークモードの標準タイトルが読める明るさに抑える。
-                .overlay(Color.black.opacity(scheme == .dark ? 0.46 : 0))
+                // 標準タイトルは本文より淡いため、上端の保護色だけを濃くしてなだらかに薄める。
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: tint.opacity(dark ? 0.70 : 0.60), location: 0),
+                            .init(color: tint.opacity(dark ? 0.53 : 0.32), location: 0.18)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
                 .ignoresSafeArea()
         } else {
             Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
@@ -71,7 +82,7 @@ private struct PanelBackdrop: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
         view.material = .underWindowBackground
-        view.alphaValue = 0.80
+        view.alphaValue = 0.38
         view.state = .active
         return view
     }
