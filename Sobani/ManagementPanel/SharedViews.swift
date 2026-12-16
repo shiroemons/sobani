@@ -1,5 +1,102 @@
 import SwiftUI
 
+// MARK: - 管理パネルの外観
+
+enum PanelPalette {
+    // 半透明な面では標準の副次ラベルが背景に溶け込みやすい。
+    static let supportingText = Color.primary
+
+    static let warning = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.isDark
+            ? NSColor(srgbRed: 1, green: 0.83, blue: 0.82, alpha: 1)
+            : NSColor(srgbRed: 0.53, green: 0.04, blue: 0.12, alpha: 1)
+    })
+}
+
+struct PanelLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+    }
+}
+
+extension AppPreferences {
+    var panelGlassStorage: AppStorage<Bool> {
+        AppStorage(wrappedValue: true, AppConstants.panelGlassEnabledKey, store: defaults)
+    }
+}
+
+enum PanelGlass {
+    case off
+    case active
+    case suspended
+
+    init(enabled: Bool, reduceTransparency: Bool) {
+        if #available(macOS 26, *), enabled {
+            self = reduceTransparency ? .suspended : .active
+        } else {
+            self = .off
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var panelGlass: PanelGlass = .off
+}
+
+/// ナビゲーションや操作部と区別するため、本文には標準マテリアルを使う。
+struct PanelSurface: ViewModifier {
+    @Environment(\.panelGlass) private var glass
+
+    func body(content: Content) -> some View {
+        let active = glass == .active
+        let shape = RoundedRectangle(cornerRadius: active ? 22 : 0, style: .continuous)
+        content
+            .scrollContentBackground(active ? .hidden : .automatic)
+            .clipShape(shape)
+            .background {
+                if active {
+                    shape.fill(.regularMaterial)
+                        .overlay(shape.strokeBorder(.separator, lineWidth: 0.5))
+                }
+            }
+            .padding(active ? 8 : 0)
+    }
+}
+
+struct PanelGlassGroup: ViewModifier {
+    @Environment(\.panelGlass) private var glass
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), glass == .active {
+            GlassEffectContainer(spacing: 0) { content }
+        } else {
+            content
+        }
+    }
+}
+
+struct PanelGlassButton: ViewModifier {
+    @Environment(\.panelGlass) private var glass
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), glass == .active {
+            content.buttonStyle(.glass)
+        } else {
+            content
+        }
+    }
+}
+
 /// 一覧の行で使う角丸サムネイル。画像がない場合はプレースホルダーを表示する
 struct RoundedThumbnail: View {
     /// 一覧の行の標準サイズ
@@ -53,6 +150,7 @@ struct ToolbarIconButton: View {
                 .frame(width: Self.iconSize, height: Self.iconSize)
         }
         .help(help)
+        .modifier(PanelGlassButton())
     }
 }
 
@@ -130,11 +228,11 @@ struct EmptySelectionView: View {
                 .foregroundStyle(.secondary)
             Text(message)
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
             if let hint {
                 Text(hint)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PanelPalette.supportingText)
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -203,7 +301,10 @@ extension View {
     /// HSplitViewの各パネルに適用し、コンテンツの最小幅が親に伝播するのを遮断する。
     /// GeometryReaderの最小サイズがゼロである性質を利用して、HSplitViewがidealWidthのみで分割を決定するようにする。
     func splitPanelFrame() -> some View {
-        GeometryReader { _ in self }
+        GeometryReader { _ in
+            self.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(PanelSurface())
+        }
             .frame(minWidth: 160, idealWidth: AppConstants.managementSplitIdealWidth)
     }
 }

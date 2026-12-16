@@ -70,7 +70,7 @@ import Testing
         #expect(model.presentingWindow === panel)
         #expect(model.selectedTab == .images)
 
-        model.selectedTab = .settings
+        model.selectedTab = .logs
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.performClose(nil)
         #expect(!controller.isVisible)
@@ -78,7 +78,7 @@ import Testing
         controller.show()
         #expect(panel.isVisible)
         #expect(model.isPanelVisible)
-        #expect(model.selectedTab == .settings)
+        #expect(model.selectedTab == .logs)
         controller.toggle()
         #expect(!panel.isVisible)
     }
@@ -274,8 +274,7 @@ import Testing
         let service = MockLoginItemService(mockStatus: status)
         let delegate = AppDelegate(loginManager: LaunchAtLoginManager(service: service))
         delegate.preferences = AppPreferences(languageManager: language) { _ in Issue.record("外観が変更された") }
-        let model = ManagementPanelViewModel(appDelegate: delegate)
-        model.setPanelVisible(true)
+        let model = SettingsWindowModel(appDelegate: delegate)
         let settings = HotkeySettings(defaults: defaults)
         let recorder = CarbonHotkeyManagerTests.Recorder()
         var backend = recorder.backend
@@ -310,7 +309,7 @@ import Testing
         #expect(editor.display.hasDuplicates && editor.display.hasNonDefaults)
         #expect(manager.failedActions == [.toggleVisibility])
         #expect(recorder.ids.count == settings.buildConfig().bindings.count)
-        model.setPanelVisible(false)
+        panel.orderOut(nil)
         let hiddenReads = service.statusReadCount
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         #expect(service.statusReadCount == hiddenReads)

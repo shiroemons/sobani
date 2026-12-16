@@ -4,19 +4,21 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    let viewModel: ManagementPanelViewModel
+    let viewModel: SettingsWindowModel
     private let inputSourceNotifications: NotificationCenter
     private let preferences: AppPreferences
     // ビューの再生成のたびに OS へ問い合わせず、表示とアクティブ化の際に同期する。
     @State private var loginStatus: SMAppService.Status = .notRegistered
     @AppStorage private var isSnapEnabled: Bool
+    @AppStorage private var glassEnabled: Bool
+    @Environment(\.panelGlass) private var glass
     @State private var ghostAlpha: CGFloat
     @State private var currentTheme: AppTheme
     @State private var currentLanguage: Language
     @State private var hotkeys: HotkeyEditor
 
     init(
-        viewModel: ManagementPanelViewModel,
+        viewModel: SettingsWindowModel,
         hotkeys: HotkeyEditor? = nil,
         inputSourceNotifications: NotificationCenter = DistributedNotificationCenter.default()
     ) {
@@ -25,6 +27,7 @@ struct SettingsView: View {
         self.inputSourceNotifications = inputSourceNotifications
         self.preferences = preferences
         _isSnapEnabled = AppStorage(wrappedValue: false, AppConstants.snapEnabledKey, store: preferences.defaults)
+        _glassEnabled = preferences.panelGlassStorage
         _ghostAlpha = State(initialValue: preferences.ghostAlpha)
         _currentTheme = State(initialValue: preferences.theme)
         _hotkeys = State(initialValue: hotkeys ?? HotkeyEditor(
@@ -43,7 +46,7 @@ struct SettingsView: View {
             updateSection
         }
         .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollContentBackground(glass == .active ? .hidden : .automatic)
         .onAppear {
             syncSettingsFromStorage()
         }
@@ -57,7 +60,7 @@ struct SettingsView: View {
         // 全件リセットなどで連続する保存通知は、最後にまとめて反映する。
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: preferences.defaults)
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)) { _ in
-            guard viewModel.isPanelVisible else { return }
+            guard viewModel.presentingWindow?.isVisible != false else { return }
             syncPreferences()
         }
         .onReceive(inputSourceNotifications.publisher(for: KeyCodeMapper.inputSourceDidChange)
@@ -68,7 +71,7 @@ struct SettingsView: View {
     }
 
     private func syncSettingsFromStorage() {
-        guard viewModel.isPanelVisible else { return }
+        guard viewModel.presentingWindow?.isVisible != false else { return }
         loginStatus = viewModel.loginManager.status
         syncPreferences()
     }
@@ -97,8 +100,9 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var generalSection: some View {
-        Section(L("management.general")) {
+        Section {
             Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
+                .accessibilityIdentifier("management.launch_at_login")
             if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
                     viewModel.loginManager.openSystemSettingsIfApprovalRequired()
@@ -106,6 +110,9 @@ struct SettingsView: View {
             }
 
             Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
+                .accessibilityIdentifier("management.snap_enabled")
+        } header: {
+            PanelLabel(title: L("management.general"), symbol: "slider.horizontal.3")
         }
     }
 
@@ -113,7 +120,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var ghostModeSection: some View {
-        Section(L("management.ghost_mode_section")) {
+        Section {
             HStack {
                 Text(L("management.ghost_alpha"))
                 OpacitySliderRow(
@@ -126,6 +133,8 @@ struct SettingsView: View {
                     valueFont: .body.monospaced()
                 )
             }
+        } header: {
+            PanelLabel(title: L("management.ghost_mode_section"), symbol: AppConstants.ghostModeSymbol)
         }
     }
 
@@ -133,7 +142,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var appearanceSection: some View {
-        Section(L("management.appearance")) {
+        Section {
             Picker(L("management.language"), selection: Binding(get: { currentLanguage }, set: { language in
                 currentLanguage = language
                 preferences.language = language
@@ -158,18 +167,44 @@ struct SettingsView: View {
                 }
             }
             .pickerStyle(.menu)
+
+            if #available(macOS 26, *) {
+                glassToggle
+            }
+        } header: {
+            PanelLabel(title: L("management.appearance"), symbol: "paintpalette")
         }
+    }
+
+    @available(macOS 26, *)
+    private var glassToggle: some View {
+        let description = L(glass == .suspended
+            ? "management.liquid_glass_suspended"
+            : "management.liquid_glass_description")
+        return Toggle(isOn: $glassEnabled) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("management.liquid_glass"))
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(PanelPalette.supportingText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityLabel(L("management.liquid_glass"))
+        .accessibilityHint(description)
+        .accessibilityIdentifier("management.liquid_glass")
     }
 
     // MARK: - Hotkey
 
     @ViewBuilder
     private var hotkeySection: some View {
-        Section(L("management.hotkey_section")) {
+        Section {
             Toggle(L("management.hotkey_enabled"), isOn: Binding(
                 get: { hotkeys.isEnabled },
                 set: { hotkeys.setEnabled($0) }
             ))
+            .accessibilityIdentifier("management.hotkey_enabled")
 
             if hotkeys.isEnabled {
                 ForEach(hotkeys.display.rows) { row in
@@ -181,11 +216,11 @@ struct SettingsView: View {
                         L("management.hotkey_duplicate_warning"),
                         systemImage: "exclamationmark.triangle"
                     )
-                    .foregroundStyle(.red)
+                    .foregroundStyle(PanelPalette.warning)
                 }
                 ForEach(hotkeys.manager.failedActions, id: \.self) { action in
                     Label(String(format: L("hotkey.unavailable"), action.label), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(PanelPalette.warning)
                 }
 
                 if hotkeys.display.hasNonDefaults {
@@ -200,11 +235,13 @@ struct SettingsView: View {
                             )
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.supportingText)
                         .buttonStyle(.borderless)
                     }
                 }
             }
+        } header: {
+            PanelLabel(title: L("management.hotkey_section"), symbol: "keyboard")
         }
     }
 
@@ -212,6 +249,7 @@ struct SettingsView: View {
         let action = row.binding.action
         return HStack {
             Text(action.label)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if !row.isDefault {
                 Button {
@@ -225,6 +263,7 @@ struct SettingsView: View {
                 .accessibilityLabel(L("management.hotkey_reset_default"))
             }
             HotkeyRecorderButton(editor: hotkeys, action: action, shortcutLabel: row.label)
+                .fixedSize()
         }
     }
 
@@ -232,16 +271,18 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var updateSection: some View {
-        Section(L("management.update_section")) {
+        Section {
             HStack {
                 Text(L("management.current_version"))
                 Spacer()
                 Text("v\(AppConstants.versionInfo.version)")
                     .font(.body.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.supportingText)
             }
 
             UpdateCheckButton(manager: viewModel.updater)
+        } header: {
+            PanelLabel(title: L("management.update_section"), symbol: "arrow.triangle.2.circlepath")
         }
     }
 }
@@ -259,6 +300,7 @@ struct UpdateCheckButton: View {
         Button(L("management.check_update")) {
             manager.checkForUpdates(nil)
         }
+        .modifier(PanelGlassButton())
         .disabled(!canCheckForUpdates)
         .onReceive(manager.canCheckForUpdatesPublisher) { canCheckForUpdates = $0 }
     }

@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
     private var managementPanelController: ManagementPanelController?
+    private(set) lazy var settingsPanel = SettingsWindowModel(appDelegate: self).makePanel()
 
     init(
         stateManager: WindowStateManager = .shared,
@@ -463,6 +464,11 @@ extension AppDelegate {
         let enabled = sender.state == .off
         preferences.isSnapEnabled = enabled
         sender.state = enabled ? .on : .off
+    }
+
+    @objc func showSettings() {
+        settingsPanel.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     @objc func showManagementPanel() {

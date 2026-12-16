@@ -142,7 +142,7 @@ struct HotkeyRecorderButton: View {
             if editor.recordingAction == action {
                 HStack {
                     Text(L("management.hotkey_press_key"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                     HotkeyRecorderRepresentable(
                         onCapture: { editor.capture($0, modifiers: $1, for: action) },
                         onCancel: { editor.cancelRecording(action) }

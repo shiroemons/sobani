@@ -3,13 +3,17 @@ import SwiftUI
 struct ManagementPanelView: View {
     @Bindable var viewModel: ManagementPanelViewModel
     @State private var columnVisibility: NavigationSplitViewVisibility
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage private var glassEnabled: Bool
 
     init(viewModel: ManagementPanelViewModel) {
         self.viewModel = viewModel
         _columnVisibility = State(initialValue: .all)
+        _glassEnabled = viewModel.preferences.panelGlassStorage
     }
 
     var body: some View {
+        let glass = PanelGlass(enabled: glassEnabled, reduceTransparency: reduceTransparency)
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
                 .toolbar(removing: .sidebarToggle)
@@ -17,8 +21,10 @@ struct ManagementPanelView: View {
         } detail: {
             detailContent
         }
+        .navigationTitle(glass == .active ? viewModel.activeTab.label : L("management.title"))
         .id(viewModel.languageRefreshId)
         .environment(\.locale, viewModel.currentLocale)
+        .environment(\.panelGlass, glass)
         .navigationSplitViewStyle(.balanced)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -43,45 +49,47 @@ struct ManagementPanelView: View {
                 ManagementPanelViewModel.ManagementTab.topTabs,
                 selection: $viewModel.selectedTab
             ) { tab in
-                Label {
-                    Text(tab.label)
-                } icon: {
-                    Image(systemName: tab.iconName)
-                }
-                .tag(tab)
+                sidebarLabel(for: tab)
+                    .listItemTint(.monochrome)
+                    .listRowSeparator(.hidden)
+                    .tag(tab)
             }
+            // サイドバー専用スタイルでは非アクティブ時にラベル全体が薄くなる。
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
 
-            Divider()
-
-            sidebarButton(for: .logs)
-                .padding(.top, 8)
-            sidebarButton(for: .settings)
-                .padding(.bottom, 8)
+            let logs = ManagementPanelViewModel.ManagementTab.logs
+            sidebarButton(title: logs.label, symbol: logs.iconName, selected: viewModel.selectedTab == logs) {
+                viewModel.selectedTab = .logs
+            }
+            .padding(.top, 8)
+            sidebarButton(title: L("menu.settings"), symbol: "gearshape", selected: false) {
+                viewModel.appDelegate?.showSettings()
+            }
+            .keyboardShortcut(",", modifiers: .command)
+            .padding(.bottom, 8)
         }
     }
 
-    @ViewBuilder
-    private func sidebarButton(for tab: ManagementPanelViewModel.ManagementTab) -> some View {
-        Button {
-            viewModel.selectedTab = tab
-        } label: {
-            Label {
-                Text(tab.label)
-            } icon: {
-                Image(systemName: tab.iconName)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .background(
-                viewModel.selectedTab == tab
-                    ? Color.accentColor.opacity(0.2)
-                    : Color.clear
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+    private func sidebarLabel(for tab: ManagementPanelViewModel.ManagementTab) -> some View {
+        // リストの選択背景はフォーカスで変わるため、文字と線画の前景色はシステムに任せる。
+        Label(tab.label, systemImage: tab.iconName)
+            .fontWeight(viewModel.selectedTab == tab ? .semibold : .regular)
+    }
+
+    private func sidebarButton(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .fontWeight(selected ? .semibold : .regular)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .background(selected ? Color.accentColor.opacity(0.18) : .clear)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.horizontal, 8)
     }
 
@@ -98,10 +106,6 @@ struct ManagementPanelView: View {
             }
         case .logs:
             PositionLogView(viewModel: viewModel)
-        case .settings:
-            if viewModel.isPanelVisible {
-                SettingsView(viewModel: viewModel)
-            }
         }
     }
 }

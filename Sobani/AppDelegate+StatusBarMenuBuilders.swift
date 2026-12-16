@@ -99,7 +99,11 @@ extension AppDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(submenuItem(title: L("menu.settings"), tag: .settingsSubmenu, icon: "gearshape"))
+        let settings = menu.addItem(withTitle: L("menu.settings"), action: #selector(showSettings), keyEquivalent: ",")
+        settings.keyEquivalentModifierMask = .command
+        settings.target = self
+        settings.image = menuIcon("gearshape")
+        menu.addItem(submenuItem(title: L("menu.quick_settings"), tag: .settingsSubmenu, icon: "slider.horizontal.3"))
 
         let managementItem = NSMenuItem(
             title: L("management.title"),

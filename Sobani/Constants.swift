@@ -204,6 +204,7 @@ enum AppConstants {
     // UserDefaults Keys
     static let appLanguageKey = "AppLanguage"
     static let appThemeKey = "AppTheme"
+    static let panelGlassEnabledKey = "panelGlassEnabled"
     static let appleLanguagesKey = "AppleLanguages"
 
     // Hotkey Settings

@@ -2168,13 +2168,29 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定"
+            "value": "設定…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "Settings…"
+          }
+        }
+      }
+    },
+    "menu.quick_settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイック設定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Settings"
           }
         }
       }
@@ -3133,18 +3149,18 @@
         }
       }
     },
-    "management.settings": {
+    "settings.title": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定"
+            "value": "Sobani の設定"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "Sobani Settings"
           }
         }
       }
@@ -3925,6 +3941,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Theme"
+          }
+        }
+      }
+    },
+    "management.liquid_glass": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass を使う"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Liquid Glass"
+          }
+        }
+      }
+    },
+    "management.liquid_glass_description": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理パネルと設定のボタン、ログの検索バーにガラス効果を加えます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add glass effects to management and settings buttons and the log search bar."
+          }
+        }
+      }
+    },
+    "management.liquid_glass_suspended": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS の「透明度を下げる」がオンのため、効果を一時停止しています。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The effect is paused while Reduce Transparency is on in macOS."
           }
         }
       }

@@ -8,6 +8,11 @@ import Testing
     let panel: NSPanel
     let view: NSView
 
+    init(panel: NSPanel, view: NSView) {
+        self.panel = panel
+        self.view = view
+    }
+
     init(
         _ content: some View,
         size: CGSize = CGSize(width: AppConstants.managementPanelWidth, height: AppConstants.managementPanelHeight)
