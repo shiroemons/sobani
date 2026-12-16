@@ -85,7 +85,7 @@ brew upgrade --cask shiroemons/tap/sobani
 | 画像の表示・非表示を切り替える | `Option + H` | `Option + Shift + H` |
 | ゴーストモードを切り替える | `Option + G` | `Option + Shift + G` |
 
-ゴーストモード中はクリックが画像の下のアプリに届きます。もう一度同じキーを押すと解除できます。`Option + M` で管理パネルを開き、「設定」からショートカットを変更できます。
+ゴーストモード中はクリックが画像の下のアプリに届きます。もう一度同じキーを押すと解除できます。メニューバーの「設定…」からショートカットを変更できます。管理パネルでは `Command + ,` でも設定を開けます。
 
 > 詳しい操作方法は [操作ガイド](docs/guide/usage.md) をご覧ください。
 
@@ -112,7 +112,7 @@ PNG（推奨）・JPEG / JPG・GIF・TIFF・HEIC
 
 ## 開発
 
-Swift 6 に対応した Xcode と [SwiftLint](https://github.com/realm/SwiftLint)（`brew install swiftlint`）を使用します。
+macOS 26 以降の SDK を含む Xcode と [SwiftLint](https://github.com/realm/SwiftLint)（`brew install swiftlint`）を使用します。アプリは macOS 14 以降で動作します。
 
 ```sh
 # Developer ID 署名を省略してローカルでビルド
