@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Observation
 import ServiceManagement
@@ -97,22 +98,14 @@ struct SettingsView: View {
     @ViewBuilder
     private var generalSection: some View {
         Section {
-            Toggle(L("management.launch_at_login"), isOn: launchAtLogin)
-                .font(.body)
-                .controlSize(.mini)
-                .accessibilityLabel(L("management.launch_at_login"))
-                .accessibilityIdentifier("management.launch_at_login")
+            SettingsSwitch(key: "management.launch_at_login", isOn: launchAtLogin)
             if loginStatus == .requiresApproval {
                 Button(L("login.approval_pending")) {
                     viewModel.loginManager.openSystemSettingsIfApprovalRequired()
                 }
             }
 
-            Toggle(L("management.snap_enabled"), isOn: $isSnapEnabled)
-                .font(.body)
-                .controlSize(.mini)
-                .accessibilityLabel(L("management.snap_enabled"))
-                .accessibilityIdentifier("management.snap_enabled")
+            SettingsSwitch(key: "management.snap_enabled", isOn: $isSnapEnabled)
         } header: {
             PanelLabel(title: L("management.general"), symbol: "slider.horizontal.3")
         }
@@ -168,20 +161,7 @@ struct SettingsView: View {
         let description = L(glass == .suspended
             ? "management.liquid_glass_suspended"
             : "management.liquid_glass_description")
-        return Toggle(isOn: $glassEnabled) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("management.liquid_glass"))
-                    .font(.body)
-                Text(description)
-                    .font(.caption)
-                    .foregroundStyle(PanelPalette.supportingText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .controlSize(.mini)
-        .accessibilityLabel(L("management.liquid_glass"))
-        .accessibilityHint(description)
-        .accessibilityIdentifier("management.liquid_glass")
+        return SettingsSwitch(key: "management.liquid_glass", isOn: $glassEnabled, detail: description)
     }
 
     // MARK: - Hotkey
@@ -189,12 +169,10 @@ struct SettingsView: View {
     @ViewBuilder
     private var hotkeySection: some View {
         Section {
-            Toggle(L("management.hotkey_enabled"), isOn: Binding(
+            SettingsSwitch(key: "management.hotkey_enabled", isOn: Binding(
                 get: { hotkeys.isEnabled },
                 set: { hotkeys.setEnabled($0) }
-            ))
-            .accessibilityLabel(L("management.hotkey_enabled"))
-            .accessibilityIdentifier("management.hotkey_enabled")
+            ), size: .regular)
 
             if hotkeys.isEnabled {
                 ForEach(hotkeys.display.rows) { row in
@@ -271,6 +249,73 @@ struct SettingsView: View {
             UpdateCheckButton(manager: viewModel.updater)
         } header: {
             PanelLabel(title: L("management.update_section"), symbol: "arrow.triangle.2.circlepath")
+        }
+    }
+}
+
+private struct SettingsSwitch: View {
+    let key: String
+    @Binding var isOn: Bool
+    var detail: String?
+    var size: NSControl.ControlSize = .mini
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L(key))
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { isOn.toggle() }
+            .accessibilityHidden(true)
+            SettingsSwitchControl(key: key, isOn: $isOn, detail: detail, size: size)
+                .fixedSize()
+        }
+    }
+
+}
+
+// macOS のバージョンや支援技術の起動状態によらず、操作対象自体に名前と説明を渡す。
+private struct SettingsSwitchControl: NSViewRepresentable {
+    let key: String
+    @Binding var isOn: Bool
+    let detail: String?
+    let size: NSControl.ControlSize
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $isOn)
+    }
+
+    func makeNSView(context: Context) -> NSSwitch {
+        let control = NSSwitch()
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.change(_:))
+        return control
+    }
+
+    func updateNSView(_ control: NSSwitch, context: Context) {
+        context.coordinator.selection = $isOn
+        control.controlSize = size
+        control.state = isOn ? .on : .off
+        control.setAccessibilityIdentifier(key)
+        control.setAccessibilityLabel(L(key))
+        control.setAccessibilityHelp(detail)
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var selection: Binding<Bool>
+
+        init(selection: Binding<Bool>) {
+            self.selection = selection
+        }
+
+        @objc func change(_ sender: NSSwitch) {
+            selection.wrappedValue = sender.state == .on
         }
     }
 }

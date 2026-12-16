@@ -36,47 +36,15 @@ import Testing
         return ManagementPanelTestHost(view, size: CGSize(width: 640, height: 1000))
     }
 
-    private func switchElement(
-        _ key: String,
-        in host: ManagementPanelTestHost
-    ) -> (control: NSSwitch, element: any NSAccessibilityProtocol)? {
-        // SwiftUI は OS やホストによって、識別子を NSSwitch または別の読み上げ要素に公開する。
-        for control in host.view.descendants(of: NSSwitch.self) {
-            let center = CGPoint(x: control.bounds.midX, y: control.bounds.midY)
-            let point = host.panel.convertPoint(toScreen: control.convert(center, to: nil))
-            var parent = control.superview
-            while let view = parent {
-                _ = view.accessibilityChildren()
-                if let element = view.accessibilityHitTest(point) as? any NSAccessibilityProtocol,
-                   element.accessibilityIdentifier() == key || element.accessibilityLabel() == L(key) {
-                    return (control, element)
-                }
-                parent = view.superview
-            }
-            if control.accessibilityIdentifier() == key || control.accessibilityLabel() == L(key) {
-                return (control, control)
-            }
-        }
-        return nil
-    }
-
     private func toggle(
         _ key: String,
         in host: ManagementPanelTestHost,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws -> NSSwitch {
         var control: NSSwitch?
-        do {
-            try await host.waitForLayout(sourceLocation: sourceLocation) {
-                control = switchElement(key, in: host)?.control
-                return control != nil
-            }
-        } catch {
-            let available = host.view.descendants(of: NSSwitch.self).map {
-                ($0.accessibilityIdentifier(), $0.accessibilityLabel(), $0.accessibilityTitle())
-            }
-            print("設定スイッチの検出失敗", key, available)
-            throw error
+        try await host.waitForLayout(sourceLocation: sourceLocation) {
+            control = host.view.descendants(of: NSSwitch.self).first { $0.accessibilityIdentifier() == key }
+            return control != nil
         }
         return try #require(control, "スイッチが見つかりません \(key)", sourceLocation: sourceLocation)
     }
@@ -85,15 +53,23 @@ import Testing
         let host = showSettings()
         defer { host.panel.close() }
         for key in ["management.launch_at_login", "management.snap_enabled", "management.hotkey_enabled"] {
-            _ = try await toggle(key, in: host)
-            #expect(switchElement(key, in: host)?.element.accessibilityLabel() == L(key))
+            let control = try await toggle(key, in: host)
+            #expect(control.accessibilityLabel() == L(key))
         }
         if #available(macOS 26, *) {
-            _ = try await toggle("management.liquid_glass", in: host)
-            let control = try #require(switchElement("management.liquid_glass", in: host)?.element)
+            let control = try await toggle("management.liquid_glass", in: host)
             #expect(control.accessibilityLabel() == L("management.liquid_glass"))
             #expect(control.accessibilityHelp() == L("management.liquid_glass_description"))
         }
+    }
+
+    @Test func clickingSwitchLabelChangesTheSameSetting() async throws {
+        let host = showSettings()
+        defer { host.panel.close() }
+        let control = try await toggle("management.snap_enabled", in: host)
+        let frame = control.convert(control.bounds, to: host.view)
+        try host.click(at: CGPoint(x: 64, y: frame.midY))
+        try await host.waitForLayout { control.state == .on && self.session.preferences.isSnapEnabled }
     }
 
     @Test func inputSourceChangeRefreshesLabelsWithoutRegisteringShortcuts() async throws {
@@ -513,7 +489,7 @@ extension SettingsViewTests {
         let key = "management.liquid_glass"
         guard #available(macOS 26, *) else {
             _ = try await toggle("management.hotkey_enabled", in: host)
-            #expect(switchElement(key, in: host) == nil)
+            #expect(!host.view.descendants(of: NSSwitch.self).contains { $0.accessibilityIdentifier() == key })
             return
         }
         let defaults = settings.defaults
@@ -553,8 +529,7 @@ extension SettingsViewTests {
         defer { host.panel.close() }
         let toggle = try await toggle("management.liquid_glass", in: host)
         #expect(toggle.state == .on)
-        let element = try #require(switchElement("management.liquid_glass", in: host)?.element)
-        #expect(element.accessibilityHelp() == L("management.liquid_glass_suspended"))
+        #expect(toggle.accessibilityHelp() == L("management.liquid_glass_suspended"))
         let resumed = PanelGlass(enabled: toggle.state == .on, reduceTransparency: false)
         #expect(resumed == .active)
     }
