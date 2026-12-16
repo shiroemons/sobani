@@ -36,31 +36,53 @@ import Testing
         return ManagementPanelTestHost(view, size: CGSize(width: 640, height: 1000))
     }
 
-    private func toggle(_ key: String, in host: ManagementPanelTestHost) async throws -> NSSwitch {
-        // 分割ビュー内ではルートとは別のホストが識別子を反映する。
-        var control: NSSwitch?
-        try await host.waitForLayout {
-            let switches = host.view.descendants(of: NSSwitch.self)
-            var parent = switches.first?.superview
+    private func switchElement(
+        _ key: String,
+        in host: ManagementPanelTestHost
+    ) -> (control: NSSwitch, element: any NSAccessibilityProtocol)? {
+        // SwiftUI は OS やホストによって、識別子を NSSwitch または別の読み上げ要素に公開する。
+        for control in host.view.descendants(of: NSSwitch.self) {
+            let center = CGPoint(x: control.bounds.midX, y: control.bounds.midY)
+            let point = host.panel.convertPoint(toScreen: control.convert(center, to: nil))
+            var parent = control.superview
             while let view = parent {
                 _ = view.accessibilityChildren()
+                if let element = view.accessibilityHitTest(point) as? any NSAccessibilityProtocol,
+                   element.accessibilityIdentifier() == key || element.accessibilityLabel() == L(key) {
+                    return (control, element)
+                }
                 parent = view.superview
             }
-            control = switches.first { $0.accessibilityIdentifier() == key }
+            if control.accessibilityIdentifier() == key || control.accessibilityLabel() == L(key) {
+                return (control, control)
+            }
+        }
+        return nil
+    }
+
+    private func toggle(
+        _ key: String,
+        in host: ManagementPanelTestHost,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> NSSwitch {
+        var control: NSSwitch?
+        try await host.waitForLayout(sourceLocation: sourceLocation) {
+            control = switchElement(key, in: host)?.control
             return control != nil
         }
-        return try #require(control)
+        return try #require(control, "スイッチが見つかりません \(key)", sourceLocation: sourceLocation)
     }
 
     @Test func switchesExposeTheirVisibleLabelsToAssistiveTechnology() async throws {
         let host = showSettings()
         defer { host.panel.close() }
         for key in ["management.launch_at_login", "management.snap_enabled", "management.hotkey_enabled"] {
-            let control = try await toggle(key, in: host)
-            #expect(control.accessibilityLabel() == L(key))
+            _ = try await toggle(key, in: host)
+            #expect(switchElement(key, in: host)?.element.accessibilityLabel() == L(key))
         }
         if #available(macOS 26, *) {
-            let control = try await toggle("management.liquid_glass", in: host)
+            _ = try await toggle("management.liquid_glass", in: host)
+            let control = try #require(switchElement("management.liquid_glass", in: host)?.element)
             #expect(control.accessibilityLabel() == L("management.liquid_glass"))
             #expect(control.accessibilityHelp() == L("management.liquid_glass_description"))
         }
@@ -403,7 +425,7 @@ extension SettingsViewTests {
 
 extension SettingsViewTests {
     @Test(arguments: [ColorScheme.light, .dark])
-    func panelSupportingTextHaveEnoughContrast(_ scheme: ColorScheme) {
+    func panelSupportingTextHasEnoughContrast(_ scheme: ColorScheme) {
         var environment = EnvironmentValues()
         environment.colorScheme = scheme
         // 標準マテリアルの相対輝度を明色で約 0.70、暗色で約 0.06 と想定する。
@@ -419,7 +441,7 @@ extension SettingsViewTests {
         )
         let foreground = 0.2126 * text.linearRed + 0.7152 * text.linearGreen + 0.0722 * text.linearBlue
         let ratio = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
-        #expect(ratio >= 7, "補助テキスト のコントラストが不足しています")
+        #expect(ratio >= 7, "補助テキストのコントラストが不足しています")
     }
 
     @Test func glassToggleKeepsNativeTitleAndSelectedTab() async throws {
@@ -471,9 +493,7 @@ extension SettingsViewTests {
         let key = "management.liquid_glass"
         guard #available(macOS 26, *) else {
             _ = try await toggle("management.hotkey_enabled", in: host)
-            #expect(!host.view.descendants(of: NSSwitch.self).contains {
-                $0.accessibilityIdentifier() == key
-            })
+            #expect(switchElement(key, in: host) == nil)
             return
         }
         let defaults = settings.defaults
@@ -513,7 +533,8 @@ extension SettingsViewTests {
         defer { host.panel.close() }
         let toggle = try await toggle("management.liquid_glass", in: host)
         #expect(toggle.state == .on)
-        #expect(toggle.accessibilityHelp() == L("management.liquid_glass_suspended"))
+        let element = try #require(switchElement("management.liquid_glass", in: host)?.element)
+        #expect(element.accessibilityHelp() == L("management.liquid_glass_suspended"))
         let resumed = PanelGlass(enabled: toggle.state == .on, reduceTransparency: false)
         #expect(resumed == .active)
     }
