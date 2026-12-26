@@ -375,6 +375,30 @@ extension WindowSessionTests {
         #expect(SetImageRenderer.visibleBounds(image) == CGRect(x: 200, y: 0, width: 200, height: 200))
     }
 
+    @Test func imageSetPanelShowsTheEditorAndSchedule() async throws {
+        var set = try makeCats()
+        set.schedule.mode = .times
+        set.schedule.exceptions = [ScheduleException(title: "休日")]
+        try #require(images.sets.put(set))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        model.selectedTab = .sets
+        model.selectedSetID = set.id
+        let host = ManagementPanelTestHost(ManagementPanelView(viewModel: model))
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        try await host.waitForLayout { !host.view.descendants(of: RotationDialView.self).isEmpty }
+        let dial = try #require(host.view.descendants(of: RotationDialView.self).first)
+        dial.onAngleChanged?(45)
+        try await host.waitForLayout { self.images.sets[set.id]?.items.first?.adjustment.angle == 45 }
+        model.setSection = 1
+        try await host.waitForLayout { host.view.descendants(of: RotationDialView.self).isEmpty }
+        let saved = try #require(ImageSetLibrary(directory: directory)[set.id])
+        #expect(saved.items.map(\.adjustment.angle) == [45, 0, 0])
+    }
+
     @Test func imageSetMenusAndShortcutsAffectOnlyTheFrontSet() throws {
         let set = try makeCats()
         let menu = NSMenu()

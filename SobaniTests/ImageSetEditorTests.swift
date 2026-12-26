@@ -17,6 +17,53 @@ extension ManagementPanelTestHost {
 }
 
 extension WindowSessionTests {
+    @Test func imageSetScheduleControlsKeepValidDatesAndPriorities() throws {
+        let set = try makeCats()
+        @Bindable var model = ManagementPanelViewModel(appDelegate: session)
+        @Bindable var editor = ImageSetEditor(model: model, set: set)
+        let plan = $editor.set.schedule
+        let screen = SetScheduleView(schedule: plan, items: set.items, images: images)
+        screen.add(.period)
+        screen.add(.weekly)
+        screen.move([1], to: 0)
+        let row = ExceptionRow(rule: plan.exceptions[0], items: set.items, images: images, schedule: plan)
+        row.weekday(1).wrappedValue = false
+        row.weekday(3).present()
+        #expect(row.weekday(3).wrappedValue)
+        #expect(editor.set.schedule.exceptions[0].weekdays == [3, 7])
+        row.move(1)
+        #expect(editor.set.schedule.exceptions.first?.kind == .period)
+        let start = editor.set.schedule.anchor.date
+        plan.exceptions[0].endDay.date.wrappedValue = start.addingTimeInterval(86400)
+        plan.exceptions[0].startDay.date.wrappedValue = start.addingTimeInterval(259200)
+        let period = editor.set.schedule.exceptions[0]
+        #expect(period.startDay == period.endDay)
+        #expect(period.isValid)
+        row.remove()
+        #expect(editor.set.schedule.exceptions.first?.kind == .weekly)
+        editor.set.schedule.times = []
+        screen.addTime()
+        screen.addTime()
+        #expect(editor.set.schedule.times.map(\.minute) == [60, 120])
+        let clock = MinutePicker(label: "開始", minute: plan.times[1].minute)
+        clock.time.wrappedValue = ScheduleDay.clockTime(60, on: start)
+        #expect(ImageSchedule.minute(of: clock.time.wrappedValue) == 60)
+        plan.mode.wrappedValue = .times
+        let slots = editor.set.schedule.times
+        editor.set.schedule.exceptions = []
+        #expect(editor.set.schedule.slot(at: clock.time.wrappedValue).rule == slots[1].id)
+        screen.removeTime(slots[0].id)
+        #expect(editor.set.schedule.times == [slots[1]])
+        plan.interval.wrappedValue = 0
+        #expect(editor.set.schedule.interval == 1)
+        let toggle = $model.selectedSetID.hasOverride(default: set.id)
+        toggle.present()
+        #expect(toggle.wrappedValue)
+        toggle.wrappedValue = false
+        #expect(model.selectedSetID == nil)
+        editor.flush()
+    }
+
     @Test func imageSetCanvasDragsAndNumericEntryChangeTheSameAdjustment() async throws {
         let set = try makeCats()
         let image = try #require(images.registeredImage(named: set.items[0].file)?.image)
@@ -319,5 +366,72 @@ extension WindowSessionTests {
         try await host.waitForLayout { editor.set.items.count == 2 }
         #expect(editor.set.items[1].file != cats.items[0].file)
         editor.flush()
+    }
+
+    @Test func imageSetScheduleEditingAndCandidateLists() throws {
+        let cats = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        @Bindable var editor = ImageSetEditor(model: model, set: cats)
+        var schedule = ImageSchedule(mode: .interval)
+        var annual = ScheduleException(kind: .annual)
+        let previous = annual.startDay
+        annual.startDay = ScheduleDay(date: previous.date.addingTimeInterval(172800))
+        #expect(annual.endDay == annual.startDay)
+        annual.allDay = false
+        #expect(!annual.allDay)
+        annual.start = 1200
+        annual.end = 420
+        let weekend = ScheduleException(weekdays: [])
+        schedule.exceptions = [weekend, annual]
+        schedule.moveException(annual.id, by: -1)
+        #expect(schedule.exceptions.first == annual)
+        let plan = ManagementPanelTestHost(SetScheduleView(schedule: .constant(schedule), items: cats.items, images: images))
+        defer { plan.panel.close() }
+        schedule.removeException(weekend.id)
+        #expect(schedule.exceptions == [annual])
+        let count = schedule.times.count
+        schedule.addTime()
+        #expect(schedule.times.count == count + 1)
+        schedule.removeTime(schedule.times[0].id)
+        #expect(schedule.times.count == count)
+        schedule.mode = .times
+        schedule.times[1].minute = schedule.times[0].minute
+        let times = ManagementPanelTestHost(SetScheduleView(schedule: .constant(schedule), items: [], images: images))
+        defer { times.panel.close() }
+        let picker = SelectionPicker(value: $editor.set.schedule.selection, items: cats.items, images: images)
+        picker.choose(cats.items[0].id)
+        picker.choose(cats.items[1].id)
+        picker.choose(cats.items[0].id)
+        #expect(editor.set.schedule.selection.ids == [cats.items[1].id])
+        let host = ManagementPanelTestHost(picker.choices())
+        defer { host.panel.close() }
+        editor.set.schedule.selection.order = .fixed
+        picker.choose(cats.items[2].id)
+        let fixed = ManagementPanelTestHost(picker.choices())
+        defer { fixed.panel.close() }
+        #expect(editor.set.schedule.selection.ids == [cats.items[2].id])
+        editor.flush()
+    }
+
+    @Test func imageSetWindowSheetAppliesOnlyToTheChosenWindow() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        session.addSetWindow(set)
+        let left = try #require(session.zOrderedWindows.first)
+        let right = try #require(session.zOrderedWindows.last)
+        let shared = try #require(left.playback)
+        let linked = ManagementPanelTestHost(SetWindowControls(window: left, set: set, options: shared).editor())
+        defer { linked.panel.close() }
+        var options = shared
+        options.transition = SetTransition(style: .slide)
+        options.customSchedule = ImageSchedule(mode: .interval)
+        options.independentSeed = 2
+        let panel = WindowScheduleSheet(window: left, set: set, options: options)
+        let host = ManagementPanelTestHost(panel, size: CGSize(width: 680, height: 650))
+        defer { host.panel.close() }
+        try host.confirmSetDialog()
+        try await host.waitForLayout { left.playback == options }
+        #expect(right.playback == shared)
+        #expect(images.sets[set.id] == set)
     }
 }

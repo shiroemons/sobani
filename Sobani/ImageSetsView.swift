@@ -146,6 +146,11 @@ struct ImageSetDetail: View {
     var body: some View {
         VStack(spacing: 12) {
             header
+            Picker("編集内容", selection: $model.setSection) {
+                Text("画像（\(set.items.count)）").tag(0)
+                Text("スケジュール").tag(1)
+            }
+            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
             if set.items.isEmpty {
                 ContentUnavailableView {
                     Label("ここに画像をドロップ", systemImage: "square.and.arrow.down")
@@ -173,7 +178,12 @@ struct ImageSetDetail: View {
     }
 
     @ViewBuilder private var content: some View {
-        SetPictureEditor(set: draft, model: model)
+        switch model.setSection {
+        case 1:
+            SetScheduleView(schedule: draft.schedule, items: set.items, images: model.imageManager)
+        default:
+            SetPictureEditor(set: draft, model: model)
+        }
     }
 
     private var header: some View {
