@@ -6,16 +6,16 @@
     <description>Sobani アップデート情報</description>
     <language>ja</language>
     <item>
-      <title>v202612.1</title>
-      <pubDate>Wed, 16 Dec 2026 12:05:29 +0000</pubDate>
+      <title>v202612.2</title>
+      <pubDate>Sat, 26 Dec 2026 16:30:29 +0000</pubDate>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <enclosure
-        url="https://github.com/shiroemons/sobani/releases/download/v202612.1/Sobani-universal.dmg"
+        url="https://github.com/shiroemons/sobani/releases/download/v202612.2/Sobani-universal.dmg"
         type="application/octet-stream"
-        sparkle:version="202612.1"
-        sparkle:shortVersionString="202612.1"
-        length="10529305"
-        sparkle:edSignature="XuaHaFOe7drlIek10LmLgEjVHaqJ/2F6XqrCTDXi6n2s4J9FoYTVbd/5f5cv77gUgaHhY8z/bQ3zZ9MekQMXDg=="
+        sparkle:version="202612.2"
+        sparkle:shortVersionString="202612.2"
+        length="10564048"
+        sparkle:edSignature="d47CRahRrXOmatcTm5B44dcgYTzaxI8tRaMbfs5YkYDEtNoDC9u8sOpDIFopIR19/j1NOG+z4ChXu2+34leVAg=="
       />
     </item>
   </channel>
