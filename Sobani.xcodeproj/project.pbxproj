@@ -56,7 +56,12 @@
 		DD000005 /* ImageWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000006 /* ImageWindow.swift */; };
 		DD000007 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000008 /* AppDelegate.swift */; };
 		DD000009 /* WindowStateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000010 /* WindowStateManager.swift */; };
+		D58A00000000000000000002 /* ImageSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000001 /* ImageSet.swift */; };
+		D58A00000000000000000102 /* ImageSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000101 /* ImageSchedule.swift */; };
+		D58A00000000000000000202 /* ImageSetLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000201 /* ImageSetLibrary.swift */; };
+		D58A00000000000000000302 /* SetImageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000301 /* SetImageRenderer.swift */; };
 		DD000011 /* WindowStateManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000012 /* WindowStateManagerTests.swift */; };
+		D58A00000000000000003202 /* ImageSetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000003201 /* ImageSetTests.swift */; };
 		DD000013 /* AppDelegate+StatusBarMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000014 /* AppDelegate+StatusBarMenu.swift */; };
 		DD000015 /* AdjustmentPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000016 /* AdjustmentPanelController.swift */; };
 		E1F2A3B4C5D6E7F8A9B0C1D2 /* WakeRestorationContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C1B0A9F8E7D6C5B4A3F2E1 /* WakeRestorationContextTests.swift */; };
@@ -232,7 +237,12 @@
 		DD000006 /* ImageWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWindow.swift; sourceTree = "<group>"; };
 		DD000008 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		DD000010 /* WindowStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateManager.swift; sourceTree = "<group>"; };
+		D58A00000000000000000001 /* ImageSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSet.swift; sourceTree = "<group>"; };
+		D58A00000000000000000101 /* ImageSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSchedule.swift; sourceTree = "<group>"; };
+		D58A00000000000000000201 /* ImageSetLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSetLibrary.swift; sourceTree = "<group>"; };
+		D58A00000000000000000301 /* SetImageRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetImageRenderer.swift; sourceTree = "<group>"; };
 		DD000012 /* WindowStateManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateManagerTests.swift; sourceTree = "<group>"; };
+		D58A00000000000000003201 /* ImageSetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSetTests.swift; sourceTree = "<group>"; };
 		DD000014 /* AppDelegate+StatusBarMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppDelegate+StatusBarMenu.swift"; sourceTree = "<group>"; };
 		DD000016 /* AdjustmentPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdjustmentPanelController.swift; sourceTree = "<group>"; };
 		E8A1B2C3D4E5F6A7 /* AdjustmentPanelControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdjustmentPanelControllerTests.swift; sourceTree = "<group>"; };
@@ -479,6 +489,10 @@
 				F0NP000001000000000001 /* NSPanel+FloatingConfig.swift */,
 				F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */,
 				DD000010 /* WindowStateManager.swift */,
+				D58A00000000000000000001 /* ImageSet.swift */,
+				D58A00000000000000000101 /* ImageSchedule.swift */,
+				D58A00000000000000000201 /* ImageSetLibrary.swift */,
+				D58A00000000000000000301 /* SetImageRenderer.swift */,
 				A1B2C3D401000026 /* KeyCodeMapper.swift */,
 				A1B2C3D401000007 /* ManagementPanel */,
 				HH000002 /* Localizable.xcstrings */,
@@ -506,6 +520,7 @@
 				F0IMR0000100000000001 /* ImageManagerRegressionTests.swift */,
 				ST000001 /* SparkleManagerTests.swift */,
 				DD000012 /* WindowStateManagerTests.swift */,
+				D58A00000000000000003201 /* ImageSetTests.swift */,
 				EE000004 /* LaunchAtLoginManagerTests.swift */,
 				FF000004 /* ScreenRestorationManagerTests.swift */,
 				II000004 /* LanguageManagerTests.swift */,
@@ -692,6 +707,10 @@
 				DD000001 /* ImageManager.swift in Sources */,
 				SM000002 /* SparkleManager.swift in Sources */,
 				DD000009 /* WindowStateManager.swift in Sources */,
+				D58A00000000000000000002 /* ImageSet.swift in Sources */,
+				D58A00000000000000000102 /* ImageSchedule.swift in Sources */,
+				D58A00000000000000000202 /* ImageSetLibrary.swift in Sources */,
+				D58A00000000000000000302 /* SetImageRenderer.swift in Sources */,
 				DD000015 /* AdjustmentPanelController.swift in Sources */,
 				RDV000002000000000001 /* RotationDialView.swift in Sources */,
 				APPS00002000000000001 /* AdjustmentPanelController+PositionSize.swift in Sources */,
@@ -792,6 +811,7 @@
 				F0IMR0000200000000001 /* ImageManagerRegressionTests.swift in Sources */,
 				ST000002 /* SparkleManagerTests.swift in Sources */,
 				DD000011 /* WindowStateManagerTests.swift in Sources */,
+				D58A00000000000000003202 /* ImageSetTests.swift in Sources */,
 				EE000003 /* LaunchAtLoginManagerTests.swift in Sources */,
 				FF000003 /* ScreenRestorationManagerTests.swift in Sources */,
 				II000003 /* LanguageManagerTests.swift in Sources */,
