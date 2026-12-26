@@ -149,6 +149,7 @@ struct ImageSetDetail: View {
             Picker("編集内容", selection: $model.setSection) {
                 Text("画像（\(set.items.count)）").tag(0)
                 Text("スケジュール").tag(1)
+                Text("カレンダー").tag(2)
             }
             .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
             if set.items.isEmpty {
@@ -181,6 +182,8 @@ struct ImageSetDetail: View {
         switch model.setSection {
         case 1:
             SetScheduleView(schedule: draft.schedule, items: set.items, images: model.imageManager)
+        case 2:
+            SetCalendarView(set: set, images: model.imageManager)
         default:
             SetPictureEditor(set: draft, model: model)
         }

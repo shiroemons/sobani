@@ -395,6 +395,8 @@ extension WindowSessionTests {
         try await host.waitForLayout { self.images.sets[set.id]?.items.first?.adjustment.angle == 45 }
         model.setSection = 1
         try await host.waitForLayout { host.view.descendants(of: RotationDialView.self).isEmpty }
+        model.setSection = 2
+        try await host.waitForLayout { host.panel.title == "画像セット" }
         let saved = try #require(ImageSetLibrary(directory: directory)[set.id])
         #expect(saved.items.map(\.adjustment.angle) == [45, 0, 0])
     }

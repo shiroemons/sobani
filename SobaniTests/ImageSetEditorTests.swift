@@ -64,6 +64,18 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetEmptyCalendarStillNavigatesDays() async throws {
+        let set = ImageSet(name: "空")
+        let cursor = SetCalendarCursor()
+        let host = ManagementPanelTestHost(SetCalendarView(set: set, images: images, cursor: cursor))
+        defer { host.panel.close() }
+        try await host.waitForLayout { !cursor.events.isEmpty }
+        cursor.weekly = true
+        cursor.move(1)
+        try await host.waitForLayout { cursor.events.first == ScheduleDay(date: cursor.date).date }
+        #expect(set.selection(at: cursor.date) == nil)
+    }
+
     @Test func imageSetCanvasDragsAndNumericEntryChangeTheSameAdjustment() async throws {
         let set = try makeCats()
         let image = try #require(images.registeredImage(named: set.items[0].file)?.image)
@@ -433,5 +445,38 @@ extension WindowSessionTests {
         try await host.waitForLayout { left.playback == options }
         #expect(right.playback == shared)
         #expect(images.sets[set.id] == set)
+    }
+
+    @Test func imageSetCalendarPlaysOneDayWithoutChangingTheWindow() async throws {
+        var cats = try makeCats()
+        session.addSetWindow(cats)
+        let window = try #require(session.zOrderedWindows.first)
+        let original = window.displayedPicture
+        let cursor = SetCalendarCursor()
+        let day = cats.schedule.anchor.date
+        cursor.now()
+        cursor.select(day)
+        cursor.move(1)
+        #expect(cursor.date > day)
+        cursor.select(day)
+        cursor.weekly = true
+        cursor.move(-1)
+        #expect(ScheduleDay(date: cursor.date).number == cats.schedule.anchor.number - 7)
+        cursor.move(1)
+        cats.schedule.exceptions = [ScheduleException(title: "誕生日", kind: .period), ScheduleException(kind: .annual)]
+        let calendar = SetCalendarView(set: cats, images: images, cursor: cursor)
+        let host = ManagementPanelTestHost(calendar)
+        defer { host.panel.close() }
+        try await host.waitForLayout { cursor.events == [day] }
+        cursor.toggle()
+        try await host.waitForLayout { !cursor.playing }
+        #expect(cursor.date == day)
+        cursor.next()
+        #expect(cursor.date > day)
+        cursor.previous()
+        #expect(cursor.date == day)
+        cursor.previous()
+        #expect(cursor.date < day)
+        #expect(window.displayedPicture == original)
     }
 }
