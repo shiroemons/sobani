@@ -8,6 +8,8 @@ extension AppDelegate {
         case toggleScreenVisibility
         case toggleGhostMode
         case toggleScreenGhostMode
+        case nextSetPicture
+        case pauseSet
         case toggleManagement
 
         var label: String {
@@ -17,6 +19,8 @@ extension AppDelegate {
             case .toggleGhostMode: return L("management.hotkey_toggle_ghost")
             case .toggleScreenGhostMode: return L("management.hotkey_toggle_screen_ghost")
             case .toggleManagement: return L("management.hotkey_toggle_management")
+            case .nextSetPicture: return "最前面の画像セットを次へ"
+            case .pauseSet: return "最前面の画像セットを一時停止・再開"
             }
         }
     }
@@ -43,6 +47,12 @@ extension AppDelegate {
         case .toggleGhostMode: toggleAllGhostMode()
         case .toggleScreenGhostMode: toggleCurrentScreenGhostMode()
         case .toggleManagement: showManagementPanel()
+        case .nextSetPicture: frontSetWindow?.nextPicture()
+        case .pauseSet: frontSetWindow?.toggleSetPause()
         }
+    }
+
+    private var frontSetWindow: ImageWindow? {
+        zOrderedWindows.first { !$0.isHidden && $0.playback != nil }
     }
 }

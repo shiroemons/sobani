@@ -380,7 +380,7 @@ extension OnboardingWindowController {
     static let step3HotkeyKeyWidth: CGFloat = 120
     static let step3HotkeyLabelHeight: CGFloat = 20
     static let step3HintHeight: CGFloat = 36
-    static let step3HintY: CGFloat = 172
+    static let step3HintY: CGFloat = 132
 
     // MARK: Step 4: はじめよう
     private static let step4DescriptionY: CGFloat = 250

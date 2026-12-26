@@ -345,4 +345,29 @@ extension WindowSessionTests {
         #expect(image.size == set.canvas)
         #expect(SetImageRenderer.visibleBounds(image) == CGRect(x: 200, y: 0, width: 200, height: 200))
     }
+
+    @Test func imageSetMenusAndShortcutsAffectOnlyTheFrontSet() throws {
+        let set = try makeCats()
+        let menu = NSMenu()
+        menu.appendSets(from: session)
+        let submenu = try #require(menu.items.first?.submenu)
+        submenu.performActionForItem(at: 0)
+        let previous = try #require(session.zOrderedWindows.first)
+        session.addSetWindow(set)
+        let front = try #require(session.zOrderedWindows.first)
+        session.performKeyboardAction(.nextSetPicture)
+        #expect(front.displayedPicture == set.items[1])
+        #expect(previous.displayedPicture == set.items[0])
+        session.performKeyboardAction(.pauseSet)
+        let context = try #require(front.imageView.menu)
+        front.menuNeedsUpdate(context)
+        let resume = try #require(context.item(withTitle: "自動切り替えを再開"))
+        context.performActionForItem(at: context.index(of: resume))
+        #expect(front.playback?.paused == nil)
+        #expect(front.displayedPicture == previous.displayedPicture)
+        if let active = context.item(withTitle: "次の画像") {
+            context.performActionForItem(at: context.index(of: active))
+            #expect(front.displayedPicture != previous.displayedPicture)
+        }
+    }
 }

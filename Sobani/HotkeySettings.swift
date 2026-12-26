@@ -16,6 +16,16 @@ struct HotkeySettings {
 
     private static func actionConfig(for action: AppDelegate.KeyboardAction) -> ActionConfig {
         switch action {
+        case .nextSetPicture:
+            return ActionConfig(
+                keyCodeKey: "nextSetPictureKey", modifiersKey: "nextSetPictureModifiers",
+                defaultKeyCode: 45, defaultModifiers: [.control, .option]
+            )
+        case .pauseSet:
+            return ActionConfig(
+                keyCodeKey: "pauseSetKey", modifiersKey: "pauseSetModifiers",
+                defaultKeyCode: 35, defaultModifiers: [.control, .option]
+            )
         case .toggleVisibility:
             return ActionConfig(
                 keyCodeKey: AppConstants.hotkeyToggleVisibilityKeyCodeKey,
