@@ -241,6 +241,7 @@ extension AppDelegate {
         while menu.numberOfItems > 2 {
             menu.removeItem(at: menu.numberOfItems - 1)
         }
+        menu.appendSets(from: self)
         menu.addRegisteredImageItems(
             names: imageNames(),
             target: self,

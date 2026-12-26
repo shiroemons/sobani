@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.presetManager = presetManager
         self.imageManager = imageManager
         super.init()
+        imageManager.sets.onUpdate = { [weak self] in self?.refreshImageSets() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -444,7 +445,7 @@ extension AppDelegate: ImageWindowDelegate {
 
     func applyDefaultImage(toWindowsDisplaying name: String, in manager: ImageManager) {
         lazy var image = manager.defaultImage()
-        for imageWindow in zOrderedWindows where imageWindow.displayName == name {
+        for imageWindow in zOrderedWindows where imageWindow.displayName == name && imageWindow.playback == nil {
             guard let image else { return }
             imageWindow.applyDefaultImage(image)
         }

@@ -165,9 +165,11 @@ extension AppDelegate {
         )
         resetItem.target = self
         resetItem.tag = windowId
-        resetItem.isEnabled = imageWindow.displayName != AppConstants.defaultImageName
+        resetItem.isEnabled = imageWindow.displayName != AppConstants.defaultImageName || imageWindow.playback != nil
         resetItem.image = menuIcon("arrow.counterclockwise")
         menu.addItem(resetItem)
+        menu.appendSets(from: self, replacing: imageWindow)
+        menu.appendPlaybackActions(for: imageWindow)
 
         menu.addRegisteredImageItems(
             names: imageNames(),
@@ -175,7 +177,7 @@ extension AppDelegate {
             action: #selector(selectRegisteredImageByWindowId(_:))
         ) { item, name in
             item.tag = windowId
-            item.state = (name == imageWindow.displayName) ? .on : .off
+            item.state = name == imageWindow.displayName && imageWindow.playback == nil ? .on : .off
         }
 
     }

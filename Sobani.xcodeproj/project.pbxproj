@@ -56,6 +56,7 @@
 		DD000005 /* ImageWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000006 /* ImageWindow.swift */; };
 		DD000007 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000008 /* AppDelegate.swift */; };
 		DD000009 /* WindowStateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD000010 /* WindowStateManager.swift */; };
+		D58A00000000000000000A02 /* ImageSetPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000A01 /* ImageSetPlayback.swift */; };
 		D58A00000000000000000002 /* ImageSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000001 /* ImageSet.swift */; };
 		D58A00000000000000000102 /* ImageSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000101 /* ImageSchedule.swift */; };
 		D58A00000000000000000202 /* ImageSetLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00000000000000000201 /* ImageSetLibrary.swift */; };
@@ -237,6 +238,7 @@
 		DD000006 /* ImageWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWindow.swift; sourceTree = "<group>"; };
 		DD000008 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		DD000010 /* WindowStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateManager.swift; sourceTree = "<group>"; };
+		D58A00000000000000000A01 /* ImageSetPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSetPlayback.swift; sourceTree = "<group>"; };
 		D58A00000000000000000001 /* ImageSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSet.swift; sourceTree = "<group>"; };
 		D58A00000000000000000101 /* ImageSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSchedule.swift; sourceTree = "<group>"; };
 		D58A00000000000000000201 /* ImageSetLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSetLibrary.swift; sourceTree = "<group>"; };
@@ -489,6 +491,7 @@
 				F0NP000001000000000001 /* NSPanel+FloatingConfig.swift */,
 				F0NM000001000000000001 /* NSMenu+RegisteredImages.swift */,
 				DD000010 /* WindowStateManager.swift */,
+				D58A00000000000000000A01 /* ImageSetPlayback.swift */,
 				D58A00000000000000000001 /* ImageSet.swift */,
 				D58A00000000000000000101 /* ImageSchedule.swift */,
 				D58A00000000000000000201 /* ImageSetLibrary.swift */,
@@ -707,6 +710,7 @@
 				DD000001 /* ImageManager.swift in Sources */,
 				SM000002 /* SparkleManager.swift in Sources */,
 				DD000009 /* WindowStateManager.swift in Sources */,
+				D58A00000000000000000A02 /* ImageSetPlayback.swift in Sources */,
 				D58A00000000000000000002 /* ImageSet.swift in Sources */,
 				D58A00000000000000000102 /* ImageSchedule.swift in Sources */,
 				D58A00000000000000000202 /* ImageSetLibrary.swift in Sources */,

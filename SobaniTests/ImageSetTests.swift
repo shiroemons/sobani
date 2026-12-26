@@ -235,4 +235,114 @@ extension WindowSessionTests {
             #expect(error.localizedDescription.contains("白ねこ"))
         }
     }
+
+    @Test func imageSetWindowRecoversFromDisabledOrMissingImages() throws {
+        var set = try makeCats()
+        session.addSetWindow(ImageSet(name: "空"))
+        #expect(session.zOrderedWindows.isEmpty)
+        try #require(session.createNewWindow())
+        let window = try #require(session.zOrderedWindows.first)
+        let sender = NSMenuItem()
+        sender.representedObject = set.id
+        window.selectSet(sender)
+        let timer = try #require(window.setTimer)
+        timer.fire()
+        #expect(window.setTimer !== timer)
+        window.previousPicture()
+        #expect(window.displayedPicture == set.items[2])
+        window.toggleSetPause()
+        window.nextPicture()
+        #expect(window.playback?.paused == set.items[0].id)
+        set.items[0].enabled = false
+        set.items[1].file = "missing.png"
+        set.items[2].adjustment.crop = CropRect(x: 0, y: 0, width: 0.5, height: 1)
+        try #require(images.sets.put(set))
+        #expect(window.playback?.paused == nil)
+        #expect(window.displayedPicture == set.items[2])
+        set.items[2].enabled = false
+        try #require(images.sets.put(set))
+        #expect(window.displayName == AppConstants.defaultImageName)
+        #expect(window.displayedPicture == nil)
+        let menu = NSMenu()
+        session.updateChangeImageMenu(menu, windowId: window.windowId) { [] }
+        #expect(menu.item(withTitle: L("image.default_reset"))?.isEnabled == true)
+        #expect(menu.item(withTitle: "次の画像")?.isEnabled == false)
+        #expect(window.localizedDisplayName.contains("画像なし"))
+        let context = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(context)
+        let submenu = try #require(context.items.first?.submenu)
+        window.menuNeedsUpdate(submenu)
+        #expect(submenu.item(withTitle: L("image.default_reset"))?.isEnabled == true)
+        set.items[0].enabled = true
+        try #require(images.sets.put(set))
+        #expect(window.displayedPicture == set.items[0])
+        window.animatePicture(SetTransition(style: .fade), reduceMotion: false)
+        let layer = try #require(window.imageView.layer)
+        #expect((layer.animation(forKey: kCATransition) as? CATransition)?.type == .fade)
+        #expect(window.window.contentView?.layer?.animation(forKey: "setOpacity") != nil)
+        window.animatePicture(SetTransition(style: .slide), reduceMotion: false)
+        #expect((layer.animation(forKey: kCATransition) as? CATransition)?.type == .push)
+    }
+
+    @Test func imageSetPauseAndLayoutSurviveDiskRestore() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        session.addSetWindow(set)
+        let left = try #require(session.zOrderedWindows.first)
+        let right = try #require(session.zOrderedWindows.last)
+        let frame = left.imageFrameInScreen
+        #expect(left.displayedPicture == right.displayedPicture)
+        left.nextPicture()
+        #expect(left.displayedPicture != right.displayedPicture)
+        left.toggleSetPause()
+        #expect(left.playback?.paused == set.items[1].id)
+        #expect(right.playback?.paused == nil)
+        let states = session.captureCurrentWindowStates()
+        try #require(session.stateManager.saveStates(states))
+        #expect(session.stateManager.loadStates() == states)
+        try #require(session.presetManager.savePreset(name: "セット", states: states))
+        let layout = try #require(session.presetManager.loadPresets().first)
+        session.applyLayout(layout)
+        let restored = try #require(session.zOrderedWindows.first)
+        #expect(restored.playback == left.playback)
+        #expect(restored.displayedPicture == set.items[1])
+        #expect(restored.imageFrameInScreen.size == frame.size)
+        restored.toggleSetPause()
+        #expect(restored.displayedPicture == set.items[0])
+        #expect(restored.selectRegisteredImage(named: set.items[0].file))
+        #expect(restored.playback == nil)
+    }
+
+    @Test func imageSetChangesRefreshAtBoundariesAndDeletionWarns() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        let today = set.schedule.anchor.date
+        window.stepPicture(-1, at: today)
+        window.refreshSet(at: today.addingTimeInterval(40))
+        #expect(window.displayedPicture == set.items[2])
+        let next = try #require(set.schedule.nextChange(after: today))
+        window.refreshSet(at: next)
+        #expect(window.displayedPicture == set.items[1])
+        let deletion = try #require(RegisteredImageDeletion(
+            name: set.items[1].file, windows: [window], presets: session.presetManager, images: images
+        ))
+        #expect(deletion.message.contains(set.name))
+        #expect(deletion.perform(notifying: session))
+        #expect(images.sets[set.id]?.items.count == 2)
+        #expect(window.playback?.setID == set.id)
+        #expect(images.sets.save([]))
+        #expect(window.playback == nil)
+        #expect(window.displayName == AppConstants.defaultImageName)
+    }
+
+    @Test func imageSetRenderingPreservesTheFrameAndTransparentPadding() throws {
+        let set = try makeCats()
+        var picture = set.items[0]
+        picture.adjustment.scale = 0.5
+        picture.adjustment.offset = CGPoint(x: 0.25, y: -0.25)
+        let image = try #require(SetImageRenderer.render(picture, canvas: set.canvas, images: images, limit: 400))
+        #expect(image.size == set.canvas)
+        #expect(SetImageRenderer.visibleBounds(image) == CGRect(x: 200, y: 0, width: 200, height: 200))
+    }
 }
