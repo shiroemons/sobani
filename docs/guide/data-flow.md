@@ -16,6 +16,7 @@ Sobani のデータ永続化とファイル管理の仕組みを解説します�
 │   ├── foo.png
 │   └── bar.jpg
 ├── default.png                  # カスタムデフォルト画像（任意）
+├── image_sets.json              # 画像セットの構成・画像ごとの調整・予定
 ├── window_states.json           # ウィンドウ状態（自動生成）
 ├── pending_restorations.json    # 画面復元待ちキュー（自動生成・一時的）
 ├── position_log.jsonl           # 画面位置の診断ログ（有効時のみ生成）
@@ -25,11 +26,16 @@ Sobani のデータ永続化とファイル管理の仕組みを解説します�
 | ファイル / ディレクトリ | 管理クラス | 説明 |
 |---|---|---|
 | `images/` | `ImageManager` | ユーザーが登録した画像を保持する |
+| `image_sets.json` | `ImageSetLibrary` | 登録画像のファイル名、セット内の識別子、表示枠、調整値、予定、シャッフルのシードを保存する |
 | `default.png` | `ImageManager` | カスタムデフォルト画像。存在しない場合は内蔵の `character` アセットを使用 |
 | `window_states.json` | `WindowStateManager` | 終了時にウィンドウの位置・サイズ・状態を保存し、次回起動時に復元する |
 | `pending_restorations.json` | `ScreenRestorationManager` | モニター切断・スリープ後の復元待ちキュー。復元完了後は削除される |
 | `position_log.jsonl` | `PositionLogger` | 画面位置の診断ログ。JSONL形式でイベントごとに1行。有効時のみ生成される |
 | `layouts/` | `LayoutPresetManager` | レイアウトプリセット。プリセットごとに1つのJSONファイルを保持する |
+
+画像セットを表示しているウィンドウでは、`WindowState.playback` にセットの識別子、一時停止中の画像、個別の予定・演出・選択設定を保存します。通常の画像ではこの項目を省略します。起動・レイアウトの適用・スリープ復帰時には現在日時から表示画像を選びます。一時停止中は保存した画像を優先します。
+
+セットの編集と表示には同じ登録画像を使用します。書き出した `.sobaniset` ファイルには画像データも含まれます。読み込み時は画像を登録し直し、同名のファイルがあれば自動で別名を付けます。
 
 ---
 
