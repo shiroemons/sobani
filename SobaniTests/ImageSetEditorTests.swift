@@ -372,11 +372,12 @@ extension WindowSessionTests {
         }
         let table = try #require(host.view.descendants(of: NSTableView.self).first)
         try await host.waitForLayout { table.numberOfRows == 2 }
-        try host.clickRow(0, in: table)
-        try await host.waitForLayout { table.selectedRow == 0 }
+        table.selectRowIndexes(IndexSet(integersIn: 0..<2), byExtendingSelection: false)
+        try await host.waitForLayout { table.numberOfSelectedRows == 2 }
         try host.confirmSetDialog()
-        try await host.waitForLayout { editor.set.items.count == 2 }
-        #expect(editor.set.items[1].file != cats.items[0].file)
+        try await host.waitForLayout { editor.set.items.count == 3 }
+        #expect(editor.set.items[0] == cats.items[0])
+        #expect(Set(editor.set.items.map(\.file)) == Set(cats.items.map(\.file)))
         editor.flush()
     }
 
