@@ -25,6 +25,13 @@ enum ImageFileDialog {
         return panel
     }
 
+    static func makeDefaultImagePanel() -> NSOpenPanel {
+        makeOpenPanel(
+            title: L("dialog.select_default_image"),
+            message: L("dialog.select_default_image_message")
+        )
+    }
+
     /// ユーザーが選んだ画像を読み込めなかったことを、対応形式とサイズ上限とともに知らせる。
     /// `fileNames` が空なら何もしない。
     static func showLoadFailedAlert(fileNames: [String], using presenter: AlertFactory.Presenter?) {

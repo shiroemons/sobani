@@ -336,7 +336,7 @@ extension ImageManagerRegressionTests {
         let name = try #require(imageManager.registerPNGData(data, name: "preview.png"))
         let url = try #require(imageManager.registeredImageURL(named: name))
         func load(_ size: CGFloat = AppConstants.managementPreviewMaxHeight) -> NSImage? {
-            model.registeredImagePreview(name: name, maxPixelSize: size)
+            model.imagePreview(name: name, maxPixelSize: size)
         }
         #expect(load() == nil)
         model.setPanelVisible(true)
@@ -719,7 +719,7 @@ extension ImageManagerRegressionTests {
         let model = ManagementPanelViewModel(appDelegate: delegate, imageManager: imageManager)
         model.setPanelVisible(true)
         var displayedSize: CGSize?
-        let preview = RegisteredImagePreview(viewModel: model, name: name, maxPixelSize: 96) { image in
+        let preview = PanelImagePreview(viewModel: model, name: name, maxPixelSize: 96) { image in
             displayedSize = image?.size
             return RoundedThumbnail(image: image)
         }
@@ -739,5 +739,43 @@ extension ImageManagerRegressionTests {
         host.view.layoutSubtreeIfNeeded()
         #expect(model.registeredImageNames == [name])
         #expect(displayedSize == CGSize(width: 48, height: 96))
+    }
+
+    @Test func defaultPreviewTracksChangesAndResetWithoutOpenImageWindows() throws {
+        let source = tempDirectory.appendingPathComponent("source.png")
+        try createPNGData(width: 600, height: 300).write(to: source)
+        try #require(imageManager.setCustomDefault(from: source))
+        let delegate = AppDelegate(imageManager: imageManager)
+        let model = ManagementPanelViewModel(appDelegate: delegate)
+        model.setPanelVisible(true)
+        var displayed: NSImage?
+        let preview = PanelImagePreview(
+            viewModel: model,
+            name: AppConstants.defaultImageName,
+            maxPixelSize: 96
+        ) { image in
+            displayed = image
+            return ImagePreviewBox(image: image)
+        }
+        let host = ManagementPanelTestHost(preview)
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        #expect(displayed?.size == CGSize(width: 96, height: 48))
+
+        try createPNGData(width: 300, height: 600).write(to: source)
+        delegate.selectImageFile = { _ in source }
+        delegate.changeDefaultImageFromMenu()
+        host.view.layoutSubtreeIfNeeded()
+        #expect(displayed?.size == CGSize(width: 48, height: 96))
+
+        delegate.resetDefaultImage()
+        host.view.layoutSubtreeIfNeeded()
+        let bundled = try #require(
+            CroppedImageHelper.defaultThumbnail(maxPixelSize: 96, in: imageManager)
+        )
+        #expect(displayed === bundled)
+        #expect(delegate.zOrderedWindows.isEmpty)
     }
 }

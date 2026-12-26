@@ -309,6 +309,7 @@ struct EmptySelectionView: View {
 /// 画像プレビュー: 画像がある場合は表示、ない場合はプレースホルダーアイコン
 struct ImagePreviewBox: View {
     let image: NSImage?
+    var maxHeight: CGFloat = AppConstants.managementPreviewMaxHeight
 
     var body: some View {
         GroupBox {
@@ -317,13 +318,13 @@ struct ImagePreviewBox: View {
                     .resizable()
                     .scaledToFit()
                     .accessibilityLabel(L("management.image_preview"))
-                    .frame(maxWidth: .infinity, maxHeight: AppConstants.managementPreviewMaxHeight)
+                    .frame(maxWidth: .infinity, maxHeight: maxHeight)
             } else {
                 Image(systemName: "photo")
                     .font(.system(size: 48))
                     .accessibilityLabel(L("management.preview_unavailable"))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: AppConstants.managementPreviewMaxHeight)
+                    .frame(maxWidth: .infinity, maxHeight: maxHeight)
             }
         }
     }

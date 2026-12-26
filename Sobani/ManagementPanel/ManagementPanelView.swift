@@ -82,6 +82,35 @@ struct ManagementPanelView: View {
             }
         case .logs:
             PositionLogView(viewModel: viewModel)
+        case .defaultImage:
+            if viewModel.isPanelVisible {
+                defaultImagePanel
+            }
         }
+    }
+
+    private var defaultImagePanel: some View {
+        VStack(spacing: 16) {
+            PanelImagePreview(
+                viewModel: viewModel,
+                name: AppConstants.defaultImageName,
+                maxPixelSize: AppConstants.managementPanelHeight * 2
+            ) { image in
+                ImagePreviewBox(image: image, maxHeight: .infinity)
+            }
+
+            Text(L("management.default_image_hint"))
+                .font(.callout)
+                .foregroundStyle(PanelPalette.supportingText)
+                .multilineTextAlignment(.center)
+
+            Button(L("image.default_change")) {
+                Task { await viewModel.changeDefaultImage() }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+        .padding(24)
+        .modifier(PanelSurface())
     }
 }

@@ -59,7 +59,13 @@ extension ManagementPanelViewModel {
         if previous != window.customGhostAlpha { triggerRefresh() }
     }
 
-    // MARK: - Image Addition
+    // MARK: - 画像の選択
+
+    func changeDefaultImage() async {
+        let panel = ImageFileDialog.makeDefaultImagePanel()
+        guard let url = await runDialog(panel).first else { return }
+        appDelegate?.changeDefaultImage(from: url, in: imageManager)
+    }
 
     func addImageFromFile(createWindow: Bool = true) {
         let panel = ImageFileDialog.makeOpenPanel(message: L("file.select_new_image_message"))
@@ -72,6 +78,15 @@ extension ManagementPanelViewModel {
         }
     }
 
+    func imagePreview(name: String, maxPixelSize: CGFloat) -> NSImage? {
+        // パネルを隠している間も一覧の選択は保ち、画像への参照だけを外す。
+        guard isPanelVisible else { return nil }
+        if name == AppConstants.defaultImageName {
+            return CroppedImageHelper.defaultThumbnail(maxPixelSize: maxPixelSize, in: imageManager)
+        }
+        return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
+    }
+
     // MARK: - Registered Images
 
     func addFromRegisteredImage(name: String) {
@@ -81,13 +96,7 @@ extension ManagementPanelViewModel {
     }
 
     func registeredImagePreview(name: String) -> NSImage? {
-        registeredImagePreview(name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight)
-    }
-
-    func registeredImagePreview(name: String, maxPixelSize: CGFloat) -> NSImage? {
-        // パネルを隠している間も一覧の選択は保ち、画像への参照だけを外す。
-        guard isPanelVisible else { return nil }
-        return imageManager.loadRegisteredThumbnailCached(named: name, maxPixelSize: maxPixelSize)
+        imagePreview(name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight)
     }
 
     func imageDeletion(named name: String) -> RegisteredImageDeletion? {

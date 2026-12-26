@@ -115,6 +115,95 @@ extension WindowSessionTests {
         #expect(session.zOrderedWindows.map(\.displayName) == (createWindow ? ["new.png"] : []))
     }
 
+    @Test func defaultImageTabOnlyOpensThePickerFromItsChangeButton() async throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(ManagementPanelView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        let source = directory.appendingPathComponent("chosen.png")
+        try createTestPNGData().write(to: source)
+        var requests = 0
+        model.presentFileDialog = { [weak panel = host.panel] dialog, window in
+            #expect(window === panel)
+            #expect(dialog.message == L("dialog.select_default_image_message"))
+            #expect((dialog as? NSOpenPanel)?.allowsMultipleSelection == false)
+            requests += 1
+            return [source]
+        }
+        let tabs = ManagementPanelViewModel.ManagementTab.allCases
+        let row = try #require(tabs.firstIndex(of: .defaultImage))
+        var sidebar: NSTableView?
+        try await host.waitForLayout {
+            sidebar = host.view.descendants(of: NSTableView.self).first {
+                $0.numberOfRows == tabs.count + 1
+            }
+            return sidebar != nil
+        }
+        let list = try #require(sidebar)
+        list.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        try await host.waitForLayout { host.panel.title == L("image.default") }
+        #expect(model.activeTab == .defaultImage)
+        #expect(requests == 0)
+        #expect(!images.hasCustomDefault)
+
+        let split = try #require(host.view.descendants(of: NSSplitView.self).first)
+        let detail = try #require(split.arrangedSubviews.last)
+        // SwiftUI のボタンが NSButton を持たない場合も、右パネルで唯一のフォーカス枠から押せる。
+        let button = try #require(detail.descendants(of: NSView.self).first {
+            !$0.bounds.isEmpty && $0.bounds.width < detail.bounds.width / 2
+        })
+        try host.click(button)
+        try await host.waitForLayout { self.images.hasCustomDefault }
+        #expect(requests == 1)
+        #expect(model.selectedTab == .defaultImage)
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(model.registeredImageNames.isEmpty)
+    }
+
+    @Test func changingDefaultImageFromPanelPreservesItOnCancelOrFailure() async throws {
+        session.restoreWindowSession(images: images)
+        let window = try #require(session.zOrderedWindows.first)
+        let source = directory.appendingPathComponent("chosen.png")
+        try createTestPNGData().write(to: source)
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedTab = .defaultImage
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(ManagementPanelView(viewModel: model))
+        model.presentingWindow = host.panel
+        defer {
+            model.setPanelVisible(false)
+            host.panel.close()
+        }
+        var alerts: [String] = []
+        session.presentAlert = { alert in
+            alerts.append(alert.messageText)
+            return .alertFirstButtonReturn
+        }
+        model.presentFileDialog = { _, _ in [source] }
+        await model.changeDefaultImage()
+        #expect(images.hasCustomDefault)
+        let updated = try #require(images.defaultImage())
+        #expect(window.imageView.sourceImage === updated)
+        #expect(model.registeredImageNames.isEmpty)
+        #expect(session.zOrderedWindows.count == 1)
+
+        model.presentFileDialog = { _, _ in [] }
+        await model.changeDefaultImage()
+        #expect(alerts.isEmpty)
+        #expect(images.defaultImage() === updated)
+
+        let missing = directory.appendingPathComponent("missing.png")
+        model.presentFileDialog = { _, _ in [missing] }
+        await model.changeDefaultImage()
+        #expect(alerts == [L("image.error.load_failed")])
+        #expect(images.defaultImage() === updated)
+        #expect(window.imageView.sourceImage === updated)
+    }
+
     @Test func acceptedSheetsReturnAllSelectedFilesOrOneDestination() async throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         let host = ManagementPanelTestHost(WindowListView(viewModel: model))

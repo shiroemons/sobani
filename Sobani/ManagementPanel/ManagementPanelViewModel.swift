@@ -50,6 +50,7 @@ final class ManagementPanelViewModel {
         case layouts
         case registeredImages
         case logs
+        case defaultImage
 
         var id: String { rawValue }
 
@@ -59,6 +60,7 @@ final class ManagementPanelViewModel {
             case .layouts: return L("management.layout")
             case .registeredImages: return L("management.registered_images")
             case .logs: return L("management.logs")
+            case .defaultImage: return L("image.default")
             }
         }
 
@@ -68,6 +70,7 @@ final class ManagementPanelViewModel {
             case .layouts: return "rectangle.3.group"
             case .registeredImages: return "photo.stack"
             case .logs: return "doc.text.magnifyingglass"
+            case .defaultImage: return "photo"
             }
         }
     }

@@ -69,7 +69,11 @@ struct RegisteredImagesView: View {
     private var imageList: some View {
         List(selection: $viewModel.selectedRegisteredImageName) {
             ForEach(viewModel.registeredImageNames, id: \.self) { name in
-                RegisteredImagePreview(viewModel: viewModel, name: name, maxPixelSize: CroppedImageHelper.compactPixelSize) {
+                PanelImagePreview(
+                    viewModel: viewModel,
+                    name: name,
+                    maxPixelSize: CroppedImageHelper.compactPixelSize
+                ) {
                     ImageListRow(name: name, thumbnail: $0, windowCount: viewModel.windowCountUsingImage(named: name))
                 }
                 .tag(name)
@@ -98,7 +102,11 @@ struct RegisteredImagesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Preview
-                RegisteredImagePreview(viewModel: viewModel, name: name, maxPixelSize: AppConstants.managementPreviewMaxHeight) {
+                PanelImagePreview(
+                    viewModel: viewModel,
+                    name: name,
+                    maxPixelSize: AppConstants.managementPreviewMaxHeight
+                ) {
                     ImagePreviewBox(image: $0)
                 }
 
@@ -218,9 +226,9 @@ struct RegisteredImagesView: View {
     }
 }
 
-// MARK: - Registered Image Preview
+// MARK: - 画像プレビュー
 
-struct RegisteredImagePreview<Content: View>: View {
+struct PanelImagePreview<Content: View>: View {
     let viewModel: ManagementPanelViewModel
     let name: String
     let maxPixelSize: CGFloat
@@ -253,7 +261,7 @@ struct RegisteredImagePreview<Content: View>: View {
     }
 
     private func load(_ name: String) -> NSImage? {
-        viewModel.registeredImagePreview(name: name, maxPixelSize: maxPixelSize)
+        viewModel.imagePreview(name: name, maxPixelSize: maxPixelSize)
     }
 }
 
