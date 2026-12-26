@@ -3035,6 +3035,12 @@
         "en": { "stringUnit": { "state": "translated", "value": "Toggle sidebar" } }
       }
     },
+    "management.default_image_hint": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "変更すると、デフォルト画像を使っているすべてのウィンドウに反映されます。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Changes apply to all windows that use the default image." } }
+      }
+    },
     "management.image_preview": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "画像プレビュー" } },
