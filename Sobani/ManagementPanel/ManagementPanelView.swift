@@ -76,6 +76,8 @@ struct ManagementPanelView: View {
             WindowManagementView(viewModel: viewModel)
         case .layouts:
             LayoutPresetsView(viewModel: viewModel)
+        case .sets:
+            if viewModel.isPanelVisible { ImageSetsView(model: viewModel) }
         case .registeredImages:
             if viewModel.isPanelVisible {
                 RegisteredImagesView(viewModel: viewModel)

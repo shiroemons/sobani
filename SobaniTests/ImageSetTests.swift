@@ -284,6 +284,35 @@ extension WindowSessionTests {
         #expect((layer.animation(forKey: kCATransition) as? CATransition)?.type == .push)
     }
 
+    @Test func imageSetPickerAndEditActionOpenTheDisplayedPicture() throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let picker = RegisteredImagePicker(viewModel: model, isPresented: .constant(true))
+        let host = ManagementPanelTestHost(picker)
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let choices = ManagementPanelTestHost(picker.setChoices())
+        defer { choices.panel.close() }
+        setAction(set, picker.addSet)()
+        let window = try #require(session.zOrderedWindows.first)
+        let previews = CroppedImageHelper.previews(for: session.captureCurrentWindowStates(), in: images)
+        #expect(previews.first?.displayName == set.name)
+        model.selectedWindowIds = [window.windowId]
+        let detail = ManagementPanelTestHost(WindowDetailView(viewModel: model))
+        defer { detail.panel.close() }
+        window.nextPicture()
+        window.enterCropMode()
+        let editor = try #require(NSApp.windows.compactMap {
+            $0.contentViewController as? NSHostingController<ManagementPanelView>
+        }.first { $0.rootView.viewModel.appDelegate === session })
+        defer { editor.view.window?.performClose(nil) }
+        #expect(editor.rootView.viewModel.selectedTab == .sets)
+        #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
+    }
+
     @Test func imageSetPauseAndLayoutSurviveDiskRestore() throws {
         let set = try makeCats()
         session.addSetWindow(set)

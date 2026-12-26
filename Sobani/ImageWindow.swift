@@ -499,6 +499,7 @@ extension ImageWindow: FloatingMenuDelegate {
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
         if playback != nil {
+            editSet()
             return
         }
         guard !isRemovingBackground, !isEditingCrop, let sourceImage = imageView.sourceImage else { return }

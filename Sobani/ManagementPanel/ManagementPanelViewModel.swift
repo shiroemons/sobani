@@ -29,6 +29,11 @@ final class ManagementPanelViewModel {
     var activeTab: ManagementTab { selectedTab ?? .images }
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
+    var selectedSetID: UUID?
+    var setSearch = ""
+    var primaryPicture: UUID?
+    var selectedPictures: Set<UUID> = []
+    var setSection = 0
     private(set) var windows: [WindowInfo] = []
     private(set) var globalGhostAlpha = AppConstants.ghostModeAlphaDefault
     private(set) var registeredImageNames: [String] = []
@@ -49,6 +54,7 @@ final class ManagementPanelViewModel {
         case images
         case layouts
         case registeredImages
+        case sets
         case logs
         case defaultImage
 
@@ -59,6 +65,7 @@ final class ManagementPanelViewModel {
             case .images: return L("management.images")
             case .layouts: return L("management.layout")
             case .registeredImages: return L("management.registered_images")
+            case .sets: return "画像セット"
             case .logs: return L("management.logs")
             case .defaultImage: return L("image.default")
             }
@@ -69,6 +76,7 @@ final class ManagementPanelViewModel {
             case .images: return "photo.on.rectangle"
             case .layouts: return "rectangle.3.group"
             case .registeredImages: return "photo.stack"
+            case .sets: return "photo.stack.fill"
             case .logs: return "doc.text.magnifyingglass"
             case .defaultImage: return "photo"
             }
@@ -149,7 +157,8 @@ final class ManagementPanelViewModel {
                 height: imageFrame.height,
                 imageName: imageWindow.displayName,
                 isFlippedHorizontally: imageWindow.imageView.isFlippedHorizontally,
-                rotationAngle: imageWindow.imageView.rotationAngle
+                rotationAngle: imageWindow.imageView.rotationAngle,
+                playback: imageWindow.playback
             )
         }
         if !newWindows.elementsEqual(windows, by: { $0.matchesForDisplay($1) }) {

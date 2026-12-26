@@ -180,6 +180,10 @@ struct RegisteredImagePicker: View {
             .modifier(PanelGlassButton())
             .buttonStyle(.plain)
             .padding(8)
+            if !viewModel.imageManager.sets.collections.isEmpty {
+                Menu("画像セット", content: setChoices)
+                .padding(.horizontal, 8)
+            }
             Divider()
             Text(L("management.registered_images"))
                 .font(.caption)
@@ -212,6 +216,18 @@ struct RegisteredImagePicker: View {
         .onReceive(viewModel.imageManager.changedImageNames) { names in
             hover.refresh(changedNames: names, load: viewModel.registeredImagePreview)
         }
+    }
+
+    func setChoices() -> some View {
+        ForEach(viewModel.imageManager.sets.collections) { set in
+            Button(set.name, action: setAction(set, addSet))
+                .disabled(set.active.isEmpty)
+        }
+    }
+
+    func addSet(_ set: ImageSet) {
+        isPresented = false
+        viewModel.appDelegate?.addSetWindow(set)
     }
 
     private var imageList: some View {

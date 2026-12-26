@@ -27,6 +27,7 @@ extension ManagementPanelViewModel {
         let imageName: String
         let isFlippedHorizontally: Bool
         let rotationAngle: CGFloat
+        var playback: SetPlayback?
 
         static func == (lhs: Self, rhs: Self) -> Bool {
             matches(lhs, rhs, geometryMatches: ==)
@@ -45,6 +46,7 @@ extension ManagementPanelViewModel {
                 && lhs.isGhostMode == rhs.isGhostMode
                 && lhs.opacityLevel == rhs.opacityLevel
                 && lhs.displayName == rhs.displayName
+                && lhs.playback == rhs.playback
                 && lhs.subtitle == rhs.subtitle
                 // 画像の差し替え（背景除去・画像変更など）を検出するため、画像は同一性で比較する
                 && lhs.thumbnail === rhs.thumbnail
@@ -77,7 +79,8 @@ extension ManagementPanelViewModel {
                 cropRect: cropRect,
                 isGhostMode: isGhostMode,
                 customGhostAlpha: customGhostAlpha,
-                isHidden: isHidden
+                isHidden: isHidden,
+                playback: playback
             )
         }
     }

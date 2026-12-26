@@ -477,6 +477,13 @@ extension AppDelegate {
         }
         managementPanelController?.toggle()
     }
+
+    func showSetEditor(_ id: UUID, picture: UUID?) {
+        if managementPanelController == nil {
+            managementPanelController = ManagementPanelController(appDelegate: self)
+        }
+        managementPanelController?.showSet(id, picture: picture)
+    }
 }
 
 // MARK: - Ghost Mode
