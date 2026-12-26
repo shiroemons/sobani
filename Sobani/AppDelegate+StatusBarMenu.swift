@@ -415,31 +415,27 @@ extension AppDelegate {
     }
 
     @objc func changeDefaultImageFromMenu() {
-        let panel = ImageFileDialog.makeOpenPanel(
-            title: L("dialog.select_default_image"),
-            message: L("dialog.select_default_image_message")
-        )
-        guard let url = selectImageFile(panel) else { return }
-        if !updateDefaultImage(from: url) {
-            ImageFileDialog.showLoadFailedAlert(fileNames: [url.lastPathComponent], using: presentAlert)
+        guard let url = selectImageFile(ImageFileDialog.makeDefaultImagePanel()) else { return }
+        changeDefaultImage(from: url, in: imageManager)
+    }
+
+    func changeDefaultImage(from url: URL, in manager: ImageManager) {
+        guard manager.setCustomDefault(from: url) else {
+            ImageFileDialog.showLoadFailedAlert(
+                fileNames: [url.lastPathComponent],
+                using: presentAlert
+            )
+            return
         }
+        applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: manager)
     }
 
     @objc func resetDefaultImage() {
-        if !updateDefaultImage(from: nil) {
+        guard imageManager.resetCustomDefault() else {
             _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("image.default_reset_failed")))
+            return
         }
-    }
-
-    private func updateDefaultImage(from url: URL?) -> Bool {
-        let updated = if let url {
-            imageManager.setCustomDefault(from: url)
-        } else {
-            imageManager.resetCustomDefault()
-        }
-        guard updated else { return false }
         applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: imageManager)
-        return true
     }
 
     @objc func resetAllRotations() {
