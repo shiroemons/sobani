@@ -81,20 +81,13 @@ struct ImageSetsView: View {
     private struct SelectedRow: Equatable {
         let id: UUID
         let index: Int
-        let height: CGFloat
     }
 
     private var setList: some View {
         let matches = model.filteredSets
         let index = matches.firstIndex { $0.id == model.selectedSetID }
-        return GeometryReader { geometry in
-            let row = index.map { SelectedRow(id: matches[$0].id, index: $0, height: geometry.size.height) }
-            list(of: matches, revealing: row)
-        }
-    }
-
-    private func list(of matches: [ImageSet], revealing row: SelectedRow?) -> some View {
-        ScrollViewReader { reader in
+        let row = index.map { SelectedRow(id: matches[$0].id, index: $0) }
+        return ScrollViewReader { reader in
             List(selection: selection) {
                 ForEach(matches) { set in
                     HStack(spacing: 10) {
@@ -126,6 +119,9 @@ struct ImageSetsView: View {
                 // 検索解除や新規追加で行が移動するので、一覧が更新されてから表示する。
                 await Task.yield()
                 if !Task.isCancelled, let row { reader.scrollTo(row.id) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification, object: model.presentingWindow)) { _ in
+                if model.presentingWindow != nil, let row { reader.scrollTo(row.id) }
             }
         }
     }
