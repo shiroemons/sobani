@@ -254,6 +254,9 @@ struct DetailInfoLabels: View {
             Label {
                 Text(name)
                     .font(.headline)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .help(name)
             } icon: {
                 Image(systemName: "photo")
             }
@@ -364,11 +367,11 @@ extension View {
 extension View {
     /// HSplitViewの各パネルに適用し、コンテンツの最小幅が親に伝播するのを遮断する。
     /// GeometryReaderの最小サイズがゼロである性質を利用して、HSplitViewがidealWidthのみで分割を決定するようにする。
-    func splitPanelFrame() -> some View {
+    func splitPanelFrame(minWidth: CGFloat = 260) -> some View {
         GeometryReader { _ in
             self.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(PanelSurface())
         }
-            .frame(minWidth: 160, idealWidth: AppConstants.managementSplitIdealWidth)
+        .frame(minWidth: minWidth, idealWidth: AppConstants.managementSplitIdealWidth)
     }
 }

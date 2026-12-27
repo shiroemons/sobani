@@ -295,6 +295,9 @@ extension LayoutPresetsView {
                         Image(systemName: "chevron.left")
                         Text(preset.name)
                             .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(preset.name)
                     }
                 }
                 .buttonStyle(.plain)

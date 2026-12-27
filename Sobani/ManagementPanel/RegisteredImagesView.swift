@@ -143,6 +143,7 @@ struct RegisteredImagesView: View {
                 .font(.body)
                 .lineLimit(2)
                 .truncationMode(.middle)
+                .help(name)
 
             Divider()
 

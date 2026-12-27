@@ -219,9 +219,12 @@ struct WindowDetailView: View {
                     .font(.title3)
                     .accessibilityHidden(true)
                     .frame(height: 24)
-                Text(command.title)
-                    .font(.caption)
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(command.title)
+                    Text(command.shortLabel).fixedSize()
+                }
+                .font(.caption)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -229,6 +232,8 @@ struct WindowDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(command.title)
+        .help(command.title)
     }
 
     // MARK: - Multi Selection

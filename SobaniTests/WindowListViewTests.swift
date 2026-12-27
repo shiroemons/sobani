@@ -47,6 +47,17 @@ extension RegisteredImagePreviewTests {
 }
 
 extension ManagementPanelHostingTests {
+    @Test func longImageNamesDoNotPushTheRestOfTheDetailsDown() {
+        func height(for name: String) -> CGFloat {
+            let labels = DetailInfoLabels(name: name, number: "ID 1", detail: "400 × 400 pt")
+            let host = NSHostingController(rootView: labels)
+            return host.sizeThatFits(in: CGSize(width: 200, height: 1000)).height
+        }
+
+        let title = "いつものねこ"
+        #expect(height(for: String(repeating: title, count: 30)) <= height(for: title + "\n" + title))
+    }
+
     @Test func cropOverlayUsesSquareBoundsForMissingDimensions() {
         let overlay = CropOverlayPreviewView(originalImage: NSImage(size: .zero), cropRect: .full)
         let host = NSHostingController(rootView: overlay)
@@ -56,6 +67,36 @@ extension ManagementPanelHostingTests {
 }
 
 extension WindowSessionTests {
+    @Test func managementSplitKeepsWindowControlsInsideBothPanes() throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        session.addSetWindow(try makeCats())
+        model.setPanelVisible(true)
+        model.selectedWindowIds = [try #require(model.windows.first?.id)]
+        let host = ManagementPanelTestHost(
+            WindowManagementView(viewModel: model).environment(\.panelGlass, .active),
+            size: CGSize(width: 1000, height: 760)
+        )
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let split = try #require(host.view.descendants(of: NSSplitView.self).first)
+        func minimumWidth(of content: some View) -> CGFloat {
+            let root = content.modifier(PanelSurface()).environment(\.panelGlass, .active)
+            let controller = NSHostingController(rootView: root)
+            return controller.sizeThatFits(in: CGSize(width: 0, height: split.bounds.height)).width
+        }
+
+        let list = try #require(split.arrangedSubviews.first)
+        split.setPosition(160, ofDividerAt: 0)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(list.bounds.width >= minimumWidth(of: WindowListView(viewModel: model)))
+        let detail = try #require(split.arrangedSubviews.last)
+        split.setPosition(split.bounds.width - 160, ofDividerAt: 0)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(detail.bounds.width >= minimumWidth(of: WindowDetailView(viewModel: model)))
+    }
+
     @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)
