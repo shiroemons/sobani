@@ -553,6 +553,22 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetWindowSheetKeepsTheSameSizeForLongSetNames() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        let options = try #require(window.playback)
+        func size(for set: ImageSet) -> CGSize {
+            let sheet = WindowScheduleSheet(window: window, set: set, options: options)
+            let host = NSHostingController(rootView: sheet)
+            return host.sizeThatFits(in: CGSize(width: 680, height: 650))
+        }
+
+        var renamed = set
+        renamed.name = String(repeating: "お気に入りのねこ", count: 24)
+        #expect(size(for: renamed) == size(for: set))
+    }
+
     @Test func imageSetWindowSheetAppliesOnlyToTheChosenWindow() async throws {
         let set = try makeCats()
         session.addSetWindow(set)

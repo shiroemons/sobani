@@ -269,10 +269,12 @@ struct SetTransitionEditor: View {
             ForEach(SetTransition.Style.allCases, id: \.self) { Text($0.rawValue) }
         }
         if transition.style != .instant {
-            Slider(value: $transition.duration, in: 0.1...5, step: 0.1) {
-                Text("時間")
+            HStack {
+                Slider(value: $transition.duration, in: 0.1...5, step: 0.1) {
+                    Text("時間").padding(.trailing, 8)
+                }
+                Text("\(transition.duration, specifier: "%.1f") 秒").monospacedDigit().fixedSize()
             }
-            Text("\(transition.duration, specifier: "%.1f") 秒").monospacedDigit()
         }
     }
 }
@@ -339,6 +341,7 @@ struct SetWindowRow: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ID \(info.id) · \(info.displayName)").fontWeight(.medium).lineLimit(1)
+                        .truncationMode(.middle).help(info.displayName)
                     Text(info.isHidden ? "非表示" : info.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -379,8 +382,9 @@ struct SetWindowControls: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(set.name, systemImage: "photo.stack.fill").font(.headline).lineLimit(1)
+                    .truncationMode(.middle).help(set.name)
                 Spacer()
-                Text(options.customSchedule == nil ? "共通の予定" : "個別の予定").foregroundStyle(.secondary)
+                Text(options.customSchedule == nil ? "共通の予定" : "個別の予定").foregroundStyle(.secondary).fixedSize()
             }
             TimelineView(.everyMinute) { tick in
                 if let forecast = forecast(at: tick.date) {
@@ -440,9 +444,15 @@ struct WindowScheduleSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold())
-            Text("変更はこのウィンドウだけに反映されます。「\(set.name)」の共通設定は変わりません。")
-                .foregroundStyle(.secondary).lineLimit(2)
+            HStack {
+                Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold()).fixedSize()
+                Spacer()
+                Label(set.name, systemImage: "photo.stack")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle).help(set.name)
+            }
+            Text("変更はこのウィンドウだけに反映されます。セットの共通設定は変わりません。")
+                .foregroundStyle(.secondary)
             Divider()
             Toggle("画像を別々に選ぶ", isOn: $options.independentSeed.hasOverride(default: UInt64.random(in: 1...UInt64.max)))
             Text("順番とシャッフルで別々に選びます。同じ画像になることもあります。「固定」の場合は指定した画像を表示します。")
