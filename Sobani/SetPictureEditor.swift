@@ -140,7 +140,8 @@ struct SetPictureEditor: View {
         return Button(action: setAction(item, pick)) {
             VStack(spacing: 5) {
                 SetThumbnail(item: item, images: model.imageManager).frame(width: 72, height: 58)
-                Text(item.title).font(.caption).lineLimit(1)
+                Text(item.title).font(.caption).lineLimit(1).truncationMode(.middle)
+                    .padding(.horizontal, 4)
             }
             .frame(width: 88, height: 90)
             .opacity(item.enabled ? 1 : 0.4)
@@ -150,7 +151,7 @@ struct SetPictureEditor: View {
                 if !item.enabled { Image(systemName: "eye.slash").accessibilityLabel("除外中").padding(4) }
             }
         }
-        .buttonStyle(.plain).help(item.note.isEmpty ? item.file : item.note)
+        .buttonStyle(.plain).help(item.thumbnailHelp)
     }
 }
 
@@ -192,7 +193,7 @@ struct SetInspector: View {
                         Text("編集中").font(.caption).foregroundStyle(.secondary).fixedSize()
                         Text(item.file).font(.headline).lineLimit(1).truncationMode(.middle).help(item.file)
                     }
-                    TextField("表示名", text: $item.name)
+                    TextField("表示名", text: $item.name).help(item.title)
                     TextField("メモ", text: $item.note, axis: .vertical).lineLimit(1...3)
                     Toggle("切り替えに含める", isOn: $item.enabled)
                     Divider()

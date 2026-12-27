@@ -80,6 +80,7 @@ struct ImageSetsView: View {
                             .frame(width: 38, height: 42)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(set.name).fontWeight(.medium).lineLimit(1)
+                                .truncationMode(.middle).help(set.name)
                             Text("\(set.active.count) 枚 · \(set.schedule.mode.rawValue)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -118,6 +119,12 @@ struct ImageSetsView: View {
         } catch {
             library.error = "画像セットを読み込めませんでした。\n" + error.localizedDescription
         }
+    }
+}
+
+extension SetPicture {
+    var thumbnailHelp: String {
+        [title, title == file ? "" : file, note].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
@@ -210,7 +217,7 @@ struct ImageSetDetail: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 TextField("セット名", text: draft.name)
-                    .textFieldStyle(.roundedBorder).font(.title2.bold()).help("クリックして名前を変更")
+                    .textFieldStyle(.roundedBorder).font(.title2.bold()).help("\(set.name)\nクリックして名前を変更")
                 headerActions
             }
             Text(editor.scopeLabel)
@@ -311,7 +318,7 @@ struct SetForecastView: View {
         VStack(alignment: .leading, spacing: 2) {
             Label("明日の特別日", systemImage: "calendar.badge.clock")
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
-            Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
+            Text(rule.displayTitle).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
         }
         .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
     }

@@ -240,14 +240,14 @@ struct SelectionPicker: View {
                 Button(action: setAction(item.id, choose)) {
                     HStack {
                         SetThumbnail(item: item, images: images).frame(width: 38, height: 38)
-                        Text(item.title).lineLimit(1)
+                        Text(item.title).lineLimit(1).truncationMode(.middle)
                         Spacer()
                         let selected = value.order == .fixed ? candidates.first?.id == item.id : value.ids.contains(item.id)
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                             .accessibilityLabel(selected ? "選択中" : "未選択")
                     }.contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(!item.enabled)
+                }.buttonStyle(.plain).help(item.thumbnailHelp).disabled(!item.enabled)
             }
             Button("完了", action: finish).keyboardShortcut(.defaultAction)
         }.padding(14).frame(width: 318, height: 360)

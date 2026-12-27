@@ -41,7 +41,9 @@ struct SetAlignmentView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("選択した \(items.count) 枚を一括調整").font(.title2.bold())
             Picker("基準の画像", selection: $reference) {
-                ForEach(items) { item in Text(item.title).tag(item.id) }
+                ForEach(items) { item in
+                    Text(item.title).lineLimit(1).truncationMode(.middle).tag(item.id)
+                }
             }
             Picker("操作", selection: $previewState.copying) {
                 Text("自動整列").tag(false)
@@ -97,8 +99,9 @@ struct SetAlignmentView: View {
                 Image(nsImage: image).resizable().scaledToFit()
                     .frame(height: 116).background(.secondary.opacity(0.1)).accessibilityHidden(true)
             }
-            Text(item.title).font(.caption).lineLimit(1)
+            Text(item.title).font(.caption).lineLimit(1).truncationMode(.middle)
         }
+        .help(item.thumbnailHelp)
     }
 
 }

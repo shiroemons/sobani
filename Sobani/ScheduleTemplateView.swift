@@ -139,6 +139,7 @@ struct ScheduleTemplateView: View {
                     Text(item.title).font(.caption).lineLimit(1).truncationMode(.middle)
                 }
                 .frame(maxWidth: .infinity)
+                .help(item.thumbnailHelp)
             }
         }
     }

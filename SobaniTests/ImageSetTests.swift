@@ -19,6 +19,16 @@ import Testing
         return set
     }
 
+    @Test func thumbnailHelpShowsTheFullNameFileAndNoteWithoutRepeatingTheFile() {
+        var picture = white
+        #expect(picture.thumbnailHelp == "white.png")
+        picture.name = picture.file
+        picture.note = "庭の桜\n朝の散歩"
+        #expect(picture.thumbnailHelp == "white.png\n庭の桜\n朝の散歩")
+        picture.name = "季節の写真 01"
+        #expect(picture.thumbnailHelp == "季節の写真 01\nwhite.png\n庭の桜\n朝の散歩")
+    }
+
     @Test func dailyRestoresTheCalendarDayAndKeepsIndependentWindowsSeparate() throws {
         var set = try cats()
         set.schedule.minute = 420

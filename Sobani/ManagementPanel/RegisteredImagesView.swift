@@ -281,6 +281,7 @@ private struct ImageListRow: View {
                 .font(.body)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(name)
 
             Spacer()
 
