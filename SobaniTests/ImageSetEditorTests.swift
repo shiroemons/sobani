@@ -478,6 +478,36 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetChooserRecoversFromNoAvailableImagesAndEmptySearchResults() async throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let editor = ImageSetEditor(model: model, set: set)
+        let host = ManagementPanelTestHost(editor.chooser(), size: CGSize(width: 490, height: 510))
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let list = try #require(host.view.descendants(of: NSTableView.self).first)
+        #expect(list.numberOfRows == 0)
+        let image = try #require(images.registerPNGData(try createTestPNGData(), name: "茶ねこ"))
+        model.refreshRegisteredImageNames()
+        try await host.waitForLayout { list.numberOfRows == 1 }
+
+        let search = try #require(host.view.descendants(of: NSTextField.self).first { $0.isEditable })
+        host.panel.makeFirstResponder(search)
+        let text = try #require(search.currentEditor() as? NSTextView)
+        text.insertText("白ねこ", replacementRange: text.selectedRange())
+        try await host.waitForLayout { list.numberOfRows == 0 }
+        text.selectAll(nil)
+        text.insertText("茶", replacementRange: text.selectedRange())
+        try await host.waitForLayout { list.numberOfRows == 1 }
+        list.selectRowIndexes([0], byExtendingSelection: false)
+        try await host.waitForLayout { list.numberOfSelectedRows == 1 }
+        try host.confirmSetDialog()
+        try await host.waitForLayout { editor.set.items.last?.file == image }
+    }
+
     @Test func imageSetScheduleEditingAndCandidateLists() throws {
         let cats = try makeCats()
         let model = ManagementPanelViewModel(appDelegate: session)

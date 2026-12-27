@@ -520,14 +520,27 @@ struct SetImageChooser: View {
     }
 
     var body: some View {
+        let candidates = matches(query)
         VStack(alignment: .leading, spacing: 14) {
             Text("登録画像から追加").font(.title2.bold())
             TextField("画像名で検索", text: $query)
-            List(matches(query), id: \.self, selection: $selection) { name in
+            List(candidates, id: \.self, selection: $selection) { name in
                 HStack {
                     SetThumbnail(item: SetPicture(file: name), images: model.imageManager)
                         .frame(width: 42, height: 42)
-                    Text(name)
+                    Text(name).lineLimit(2).truncationMode(.middle).help(name)
+                }
+            }
+            .overlay {
+                if candidates.isEmpty {
+                    if query.isEmpty {
+                        ContentUnavailableView(
+                            "追加できる画像がありません", systemImage: "photo.stack",
+                            description: Text("このセットに追加済みの画像は表示されません。")
+                        )
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
                 }
             }
             HStack {
