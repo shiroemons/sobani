@@ -14,6 +14,13 @@ struct PictureSelection: Codable, Equatable, Sendable {
 
     func includes(_ id: UUID) -> Bool { ids.isEmpty || ids.contains(id) }
 
+    func candidates(from active: [SetPicture]) -> [SetPicture] {
+        // 指定した画像がすべて一時除外中でも、指定は残して有効な画像で再生を続ける。
+        guard !ids.isEmpty else { return active }
+        let selected = active.filter { ids.contains($0.id) }
+        return selected.isEmpty ? active : selected
+    }
+
     mutating func toggle(_ id: UUID) {
         if order == .fixed {
             ids = [id]

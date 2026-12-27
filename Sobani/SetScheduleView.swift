@@ -198,9 +198,18 @@ struct SelectionPicker: View {
         _choosing = State(initialValue: false)
     }
 
-    private var candidates: [SetPicture] { items.filter { $0.enabled && value.includes($0.id) } }
+    var summary: (picture: SetPicture?, title: String) {
+        let candidates = value.candidates(from: items.filter(\.enabled))
+        guard let first = candidates.first else { return (nil, "有効な画像なし") }
+        if !value.includes(first.id) {
+            return (first, value.order == .fixed ? "代わりに \(first.title)" : "代わりに有効な\(candidates.count)枚")
+        }
+        if value.order == .fixed { return (first, first.title) }
+        return (first, value.ids.isEmpty ? "画像を選ぶ（全\(candidates.count)枚）" : "選択した\(candidates.count)枚")
+    }
 
     var body: some View {
+        let selection = summary
         HStack {
             if showsOrder {
                 Picker("選び方", selection: $value.order) {
@@ -208,33 +217,34 @@ struct SelectionPicker: View {
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
             }
             Spacer()
-            if let first = candidates.first {
+            if let first = selection.picture {
                 SetThumbnail(item: first, images: images).frame(width: 34, height: 34)
+                Button(action: $choosing.present) {
+                    HStack {
+                        Text(selection.title).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
+                    }.frame(maxWidth: 170)
+                }
+                .accessibilityLabel("画像を選ぶ、\(selection.title)")
+                .help("表示する画像を選ぶ\n\(selection.title)")
+                .popover(isPresented: $choosing, content: choices)
+            } else {
+                Text(selection.title).foregroundStyle(.secondary)
             }
-            Button(action: $choosing.present) {
-                HStack {
-                    Text(selectionTitle).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
-                }.frame(maxWidth: 170)
-            }
-            .accessibilityLabel("画像を選ぶ、\(selectionTitle)")
-            .help("表示する画像を選ぶ")
-            .popover(isPresented: $choosing, content: choices)
         }
     }
 
-    private var selectionTitle: String {
-        guard let first = candidates.first else { return "候補なし・全画像を使用" }
-        if value.order == .fixed { return first.title }
-        return value.ids.isEmpty ? "画像を選ぶ（全\(candidates.count)枚）" : "選択した\(candidates.count)枚"
-    }
-
     func choices() -> some View {
-        VStack(alignment: .leading) {
+        let first = summary.picture
+        return VStack(alignment: .leading) {
             Text(value.order == .fixed ? "表示する1枚" : "候補を選択").font(.headline)
             if value.order != .fixed {
-                Button("すべての画像を使う", action: setAction([], $value.ids.update))
-                Text("未選択のときは全画像を使います。").font(.caption).foregroundStyle(.secondary)
+                Button("有効な画像をすべて使う", action: setAction([], $value.ids.update))
+                Text("未選択のときは有効な全画像を使います。").font(.caption).foregroundStyle(.secondary)
+            }
+            if let first, !value.includes(first.id) {
+                Text("指定した画像は除外中のため、代わりに有効な画像を使っています。")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             List(items) { item in
                 Button(action: setAction(item.id, choose)) {
@@ -242,7 +252,7 @@ struct SelectionPicker: View {
                         SetThumbnail(item: item, images: images).frame(width: 38, height: 38)
                         Text(item.title).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        let selected = value.order == .fixed ? candidates.first?.id == item.id : value.ids.contains(item.id)
+                        let selected = value.order == .fixed ? first?.id == item.id : value.ids.contains(item.id)
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                             .accessibilityLabel(selected ? "選択中" : "未選択")

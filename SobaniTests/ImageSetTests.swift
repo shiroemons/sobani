@@ -492,6 +492,56 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func excludedScheduleChoicesMatchPlaybackAndReturnWhenEnabled() throws {
+        var set = try makeCats()
+        let first = set.items[0]
+        let second = set.items[1]
+        set.schedule.selection = PictureSelection(order: .fixed, ids: [first.id])
+        func picker() -> SelectionPicker {
+            SelectionPicker(value: .constant(set.schedule.selection), items: set.items, images: images)
+        }
+
+        #expect(picker().summary.title == first.title)
+        set.items[0].enabled = false
+        #expect(picker().summary.picture == second)
+        #expect(picker().summary.title == "代わりに \(second.title)")
+        #expect(set.selection(at: Date()) == second)
+        let choices = ManagementPanelTestHost(picker().choices())
+        defer { choices.panel.close() }
+        for order in [PictureSelection.Order.sequential, .shuffle] {
+            set.schedule.selection.order = order
+            #expect(picker().summary.title == "代わりに有効な2枚")
+            #expect(set.selection(at: Date()) != first)
+        }
+        set.items[0].enabled = true
+        #expect(set.schedule.selection.ids == [first.id])
+        #expect(picker().summary.title == "選択した1枚")
+        #expect(picker().summary.picture == first)
+        #expect(set.selection(at: Date()) == first)
+    }
+
+    @Test func excludingEveryPictureOffersAPathBackToTheCurrentImage() async throws {
+        var set = try makeCats()
+        for index in set.items.indices { set.items[index].enabled = false }
+        try #require(images.sets.put(set))
+        let picker = SelectionPicker(value: .constant(set.schedule.selection), items: set.items, images: images)
+        #expect(picker.summary.picture == nil)
+        #expect(picker.summary.title == "有効な画像なし")
+        #expect(set.selection(at: Date()) == nil)
+
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedPictures = [set.items[1].id]
+        model.setSection = 1
+        let detail = ImageSetDetail(model: model, set: set)
+        let host = ManagementPanelTestHost(detail, size: CGSize(width: 630, height: 560))
+        defer { host.panel.close() }
+        try await host.waitForLayout { !host.view.descendants(of: NSScrollView.self).isEmpty }
+        detail.showPictures()
+        try await host.waitForLayout { !host.view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(model.selectedPictures == [set.items[1].id])
+        #expect(images.sets[set.id] == set)
+    }
+
     @Test func clearingAnEmptySetSearchKeepsTheCurrentEdit() async throws {
         let set = try makeCats()
         try #require(images.sets.put(ImageSet(name: "旅の花")))

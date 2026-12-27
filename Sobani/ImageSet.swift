@@ -25,8 +25,8 @@ struct ImageSet: Codable, Equatable, Identifiable, Sendable {
         }
         let plan = playback?.customSchedule ?? schedule
         let slot = plan.slot(at: date)
-        let pool = choices.filter { slot.selection.includes($0.id) }
-        return slot.picture(in: pool.isEmpty ? choices : pool, seed: playback?.independentSeed ?? 0)
+        let pool = slot.selection.candidates(from: choices)
+        return slot.picture(in: pool, seed: playback?.independentSeed ?? 0)
     }
 
     mutating func remove(_ ids: Set<UUID>) {

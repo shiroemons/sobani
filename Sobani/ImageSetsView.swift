@@ -278,14 +278,23 @@ struct ImageSetDetail: View {
                 if let forecast = SetForecast(set: set, at: tick.date) {
                     SetForecastView(forecast: forecast, images: model.imageManager)
                 } else {
-                    Label("表示する画像を1枚以上有効にしてください", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+                        if model.setSection == 0 {
+                            Text("「切り替えに含める」をオンにしてください")
+                        } else {
+                            Text("すべての画像が除外中です")
+                            Button("画像の設定へ", action: showPictures)
+                        }
+                    }
+                    .font(.callout)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
+    func showPictures() { model.setSection = 0 }
 }
 
 struct SetForecastView: View {
