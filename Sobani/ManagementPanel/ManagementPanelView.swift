@@ -22,6 +22,12 @@ struct ManagementPanelView: View {
             detailContent
         }
         .navigationTitle(viewModel.activeTab.label)
+        // サイドバーを折りたたんでも、管理パネル内で設定に切り替えられるようにする。
+        .background {
+            Button(L("management.settings")) { viewModel.selectedTab = .settings }
+                .keyboardShortcut(",", modifiers: .command)
+                .hidden()
+        }
         .background { PanelBackground(glass: glass) }
         .id(viewModel.languageRefreshId)
         .environment(\.locale, viewModel.currentLocale)
@@ -51,18 +57,6 @@ struct ManagementPanelView: View {
                     .listRowSeparator(.hidden)
                     .tag(tab)
             }
-
-            Button {
-                viewModel.appDelegate?.showSettings()
-            } label: {
-                Label(L("menu.settings"), systemImage: "gearshape")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(",", modifiers: .command)
-            .selectionDisabled()
-            .listRowSeparator(.hidden)
         }
         // 非アクティブ時もラベルの濃さを保ち、選択色と前景色はシステムに任せる。
         .listStyle(.inset)
@@ -87,6 +81,10 @@ struct ManagementPanelView: View {
         case .defaultImage:
             if viewModel.isPanelVisible {
                 defaultImagePanel
+            }
+        case .settings:
+            if viewModel.isPanelVisible {
+                SettingsView(viewModel: viewModel.settingsModel)
             }
         }
     }

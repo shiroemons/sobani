@@ -3615,6 +3615,22 @@
         }
       }
     },
+    "management.settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
     "management.snap_enabled": {
       "localizations": {
         "ja": {

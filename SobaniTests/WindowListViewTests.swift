@@ -342,7 +342,7 @@ extension WindowSessionTests {
         var sidebar: NSTableView?
         try await host.waitForLayout {
             sidebar = host.view.descendants(of: NSTableView.self).first {
-                $0.numberOfRows == tabs.count + 1
+                $0.numberOfRows == tabs.count
             }
             return sidebar != nil
         }

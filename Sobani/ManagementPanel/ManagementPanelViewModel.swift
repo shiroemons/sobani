@@ -16,8 +16,11 @@ final class ManagementPanelViewModel {
     let imageManager: ImageManager
     @ObservationIgnored lazy var backgroundRemovalManager = BackgroundRemovalManager.shared
     let presetBrowser: LayoutPresetBrowser
+    let settingsModel: SettingsWindowModel
     /// 選択・保存ダイアログをシートとして表示する親ウィンドウ（管理パネル）
-    @ObservationIgnored weak var presentingWindow: NSWindow?
+    @ObservationIgnored weak var presentingWindow: NSWindow? {
+        didSet { settingsModel.presentingWindow = presentingWindow }
+    }
     @ObservationIgnored var presentFileDialog: @MainActor (NSSavePanel, NSWindow) async -> [URL] = { dialog, window in
         guard await dialog.beginSheetModal(for: window) == .OK else { return [] }
         if let open = dialog as? NSOpenPanel { return open.urls }
@@ -74,6 +77,7 @@ final class ManagementPanelViewModel {
         case sets
         case logs
         case defaultImage
+        case settings
 
         var id: String { rawValue }
 
@@ -85,6 +89,7 @@ final class ManagementPanelViewModel {
             case .sets: return "画像セット"
             case .logs: return L("management.logs")
             case .defaultImage: return L("image.default")
+            case .settings: return L("management.settings")
             }
         }
 
@@ -96,6 +101,7 @@ final class ManagementPanelViewModel {
             case .sets: return "photo.stack.fill"
             case .logs: return "doc.text.magnifyingglass"
             case .defaultImage: return "photo"
+            case .settings: return "gearshape"
             }
         }
     }
@@ -108,6 +114,7 @@ final class ManagementPanelViewModel {
         self.positionLogger = appDelegate.positionLogger
         self.imageManager = imageManager ?? appDelegate.imageManager
         self.presetBrowser = LayoutPresetBrowser(images: self.imageManager)
+        self.settingsModel = SettingsWindowModel(appDelegate: appDelegate)
         setupNotificationObservers()
     }
 
