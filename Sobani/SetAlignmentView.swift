@@ -42,7 +42,9 @@ struct SetAlignmentView: View {
             Text("選択した \(items.count) 枚を一括調整").font(.title2.bold())
             Picker("基準の画像", selection: $reference) {
                 ForEach(items) { item in
-                    Text(item.title).lineLimit(1).truncationMode(.middle).tag(item.id)
+                    let unavailable = !previewState.isLoading && previewState.samples[item.id] == nil
+                    Text(unavailable ? "\(item.title)（読み込み不可）" : item.title)
+                        .lineLimit(1).truncationMode(.middle).tag(item.id).disabled(unavailable)
                 }
             }
             Picker("操作", selection: $previewState.copying) {
@@ -65,18 +67,10 @@ struct SetAlignmentView: View {
             }
             Divider()
             Text("適用後のプレビュー").font(.headline)
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 118))], spacing: 14) {
-                    ForEach(items) { item in
-                        if let adjustment = changes[item.id] {
-                            preview(item, adjustment: adjustment)
-                        }
-                    }
-                }
-            }
+            previews(changes).frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
-                if changes.count < items.count {
-                    Text("\(changes.count) / \(items.count) 枚を読み込み済み").foregroundStyle(.secondary)
+                if !changes.isEmpty, changes.count < items.count {
+                    Text("読み込めない \(items.count - changes.count) 枚は変更しません。").foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("キャンセル", action: dismiss.callAsFunction)
@@ -90,14 +84,48 @@ struct SetAlignmentView: View {
         .task(id: alignment.trim) { await previewState.prepare(items, images: images, trim: alignment.trim) }
     }
 
-    private func preview(_ item: SetPicture, adjustment: PictureAdjustment) -> some View {
-        var adjusted = item
-        adjusted.adjustment = adjustment
-        let image = SetImageRenderer.render(adjusted, canvas: canvas, images: images, limit: 260)
+    @ViewBuilder
+    private func previews(_ changes: [UUID: PictureAdjustment]) -> some View {
+        if previewState.isLoading {
+            ProgressView("画像を読み込み中…")
+        } else if previewState.samples.isEmpty {
+            ContentUnavailableView(
+                "選択した画像を読み込めません", systemImage: "photo",
+                description: Text("登録済み画像管理で元の画像を確認してください。")
+            )
+        } else if changes.isEmpty {
+            ContentUnavailableView(
+                "基準の画像を読み込めません", systemImage: "photo",
+                description: Text("上の「基準の画像」で別の画像を選んでください。")
+            )
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 118))], spacing: 14) {
+                    ForEach(items) { item in
+                        preview(item, adjustment: changes[item.id])
+                    }
+                }
+            }
+        }
+    }
+
+    private func preview(_ item: SetPicture, adjustment: PictureAdjustment?) -> some View {
+        let image = adjustment.flatMap { value in
+            var adjusted = item
+            adjusted.adjustment = value
+            return SetImageRenderer.render(adjusted, canvas: canvas, images: images, limit: 260)
+        }
         return VStack {
             if let image {
                 Image(nsImage: image).resizable().scaledToFit()
                     .frame(height: 116).background(.secondary.opacity(0.1)).accessibilityHidden(true)
+            } else {
+                VStack {
+                    Image(systemName: "photo").font(.title2).accessibilityHidden(true)
+                    Text("読み込み不可").font(.callout)
+                }
+                .foregroundStyle(.secondary)
+                .frame(width: 116, height: 116).background(.secondary.opacity(0.1))
             }
             Text(item.title).font(.caption).lineLimit(1).truncationMode(.middle)
         }
@@ -109,9 +137,11 @@ struct SetAlignmentView: View {
 @MainActor @Observable
 final class SetAlignmentPreview {
     private(set) var samples: [UUID: PictureAlignment.Sample] = [:]
+    private(set) var isLoading = true
     var copying = false
 
     func prepare(_ items: [SetPicture], images: ImageManager, trim: Bool) async {
+        isLoading = true
         samples = [:]
         var loaded: [UUID: PictureAlignment.Sample] = [:]
         for item in items {
@@ -123,6 +153,8 @@ final class SetAlignmentPreview {
             }
             await Task.yield()
         }
-        if !Task.isCancelled { samples = loaded }
+        guard !Task.isCancelled else { return }
+        samples = loaded
+        isLoading = false
     }
 }

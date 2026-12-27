@@ -492,6 +492,37 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func batchAlignmentSkipsMissingFilesAndRequiresAReadableReference() async throws {
+        var pictures = try makeCats().items
+        pictures[0].file = "見つからない画像.png"
+        var changes: [UUID: PictureAdjustment]?
+        func presented(_ items: [SetPicture], reference: UUID) async throws -> ManagementPanelTestHost {
+            let preview = SetAlignmentPreview()
+            let sheet = SetAlignmentView(
+                items: items, reference: reference, canvas: CGSize(width: 400, height: 400), images: images, preview: preview
+            ) { changes = $0 }
+            let host = ManagementPanelTestHost(sheet, size: CGSize(width: 620, height: 560))
+            try await host.waitForLayout { !preview.isLoading }
+            return host
+        }
+
+        let missing = try await presented(pictures, reference: pictures[0].id)
+        defer { missing.panel.close() }
+        try missing.confirmSetDialog()
+        #expect(changes == nil)
+        let unavailable = try await presented([pictures[0]], reference: pictures[0].id)
+        defer { unavailable.panel.close() }
+        try unavailable.confirmSetDialog()
+        #expect(changes == nil)
+
+        let valid = try await presented(pictures, reference: pictures[1].id)
+        defer { valid.panel.close() }
+        try valid.confirmSetDialog()
+        try await valid.waitForLayout { changes != nil }
+        let edited = try #require(changes)
+        #expect(Set(edited.keys) == [pictures[1].id, pictures[2].id])
+    }
+
     @Test func excludedScheduleChoicesMatchPlaybackAndReturnWhenEnabled() throws {
         var set = try makeCats()
         let first = set.items[0]
