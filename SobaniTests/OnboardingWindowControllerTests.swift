@@ -242,18 +242,19 @@ extension WindowSessionTests {
         @objc func clicked(_ sender: NSButton) { clicks += 1 }
     }
 
-    @Test("初回ガイドは登録済みのキーに追従し、閉じた後に選んだ操作だけを実行する", arguments: [true, false])
+    @Test("画像横から開いたガイドは登録済みのキーに追従し、閉じた後に選んだ操作だけを実行する", arguments: [true, false])
     func guideFollowsRegisteredShortcutsAndCompletesBeforeAction(addImage: Bool) async throws {
-        let suite = UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let language = LanguageManager(defaults: defaults, updatesSharedBundle: false)
-        session.preferences = AppPreferences(languageManager: language)
         let recorder = CarbonHotkeyManagerTests.Recorder()
         session.hotkeyManager = CarbonHotkeyManager(backend: recorder.backend)
         let shortcut = AppDelegate.HotkeyBinding(action: .toggleVisibility, keyCode: 122, modifiers: .option)
         session.hotkeyManager.registerAll(config: .init(bindings: [shortcut]))
-        session.presentOnboarding(atLaunch: true, manager: session.onboardingManager)
+        let welcome = try showFirstLaunch()
+        welcome.start()
+        #expect(welcome.showingTips)
+        #expect(!images.hasCustomDefault)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === welcome.mascot)
+        welcome.openGuide()
+        #expect(session.firstLaunchController == nil)
         let guide = try #require(session.onboardingController)
         let container = try #require(guide.contentContainer)
         func shows(_ text: String) -> Bool {
@@ -302,6 +303,216 @@ extension WindowSessionTests {
         #expect(target.clicks == (addImage ? 0 : 1))
         #expect(selections == (addImage ? 1 : 0))
         #expect(images.hasCustomDefault == addImage)
+    }
+}
+
+extension WindowSessionTests {
+    private func showFirstLaunch(images source: ImageManager? = nil) throws -> FirstLaunchController {
+        session.onboardingManager.reset()
+        session.restoreWindowSession(images: source ?? images)
+        return try #require(session.firstLaunchController)
+    }
+
+    @Test func closingThePickerKeepsTheMascotAndTheGuideCanBeReopened() throws {
+        let welcome = try showFirstLaunch()
+        #expect(session.zOrderedWindows.isEmpty)
+        let file = directory.appendingPathComponent("unconfirmed.png")
+        try createTestPNGData().write(to: file)
+        #expect(welcome.drop([file]))
+        welcome.close()
+        #expect(session.firstLaunchController == nil)
+        #expect(!session.onboardingManager.shouldShowOnboarding)
+        #expect(!images.hasCustomDefault)
+        #expect(session.zOrderedWindows.count == 1)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === welcome.mascot)
+        session.showOnboarding()
+        let guide = try #require(session.onboardingController)
+        #expect(guide.isVisible)
+        #expect(guide.onFinish != nil)
+        session.showOnboarding()
+        #expect(session.onboardingController === guide)
+        guide.contentContainer?.window?.close()
+        #expect(session.onboardingController == nil)
+        session.showOnboarding()
+        let reopened = try #require(session.onboardingController)
+        #expect(reopened.isVisible)
+        #expect(reopened !== guide)
+    }
+
+    @Test(arguments: ["custom", "registered", "finished", "earlier"])
+    func existingUsersKeepTheirDefaultWithoutChoosingAgain(_ setup: String) throws {
+        let manager = session.onboardingManager
+        manager.reset()
+        if setup == "custom" || setup == "registered" {
+            let file = directory.appendingPathComponent("existing.png")
+            try createTestPNGData().write(to: file)
+            if setup == "custom" {
+                try #require(images.setCustomDefault(from: file))
+            } else {
+                try #require(images.registerImage(from: file) != nil)
+            }
+        } else {
+            let version = setup == "earlier" ? 1 : AppConstants.Onboarding.currentVersion
+            session.preferences.defaults.set(version, forKey: AppConstants.Onboarding.completedVersionKey)
+        }
+        let previous = try #require(images.defaultImage())
+        session.restoreWindowSession(images: images)
+        #expect(session.firstLaunchController == nil)
+        #expect(!manager.shouldShowOnboarding)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === previous)
+        #expect(images.hasCustomDefault == (setup == "custom"))
+    }
+
+    @Test func firstImageIsOnlyCommittedAfterPreviewAndCanBeChangedFromTips() async throws {
+        let welcome = try showFirstLaunch()
+        let panel = welcome.panel
+        let file = directory.appendingPathComponent("photo.png")
+        try createTestPNGData().write(to: file)
+        session.selectImageFile = { dialog in
+            #expect(dialog.title == L("dialog.select_default_image"))
+            #expect(!dialog.allowsMultipleSelection)
+            return file
+        }
+        #expect(!welcome.usesCustomImage)
+        #expect(!welcome.showingTips)
+        let host = ManagementPanelTestHost(panel: panel, view: try #require(panel.contentView))
+        try await host.waitForLayout { panel.isVisible && host.view.frame.width == AppConstants.Onboarding.width }
+        try host.click(at: CGPoint(x: host.view.bounds.width * 0.75, y: host.view.bounds.midY))
+        try await host.waitForLayout { welcome.usesCustomImage }
+        #expect(welcome.usesCustomImage)
+        #expect(welcome.candidate?.file.url.lastPathComponent == file.lastPathComponent)
+        #expect(!images.hasCustomDefault)
+        #expect(session.onboardingManager.shouldShowOnboarding)
+        #expect(session.zOrderedWindows.isEmpty)
+        let preview = try #require(welcome.candidate?.preview)
+        session.selectImageFile = { _ in nil }
+        welcome.chooseFile()
+        #expect(panel.isVisible)
+        #expect(welcome.candidate?.preview === preview)
+        let alternate = welcome.alternateLanguage
+        welcome.switchLanguage()
+        #expect(session.preferences.language == alternate)
+        #expect(welcome.alternateLanguage != alternate)
+        #expect(welcome.usesCustomImage)
+        #expect(welcome.candidate?.preview === preview)
+        welcome.selectMascot()
+        #expect(!welcome.usesCustomImage)
+        welcome.selectCustomImage()
+        welcome.start()
+        let window = try #require(session.zOrderedWindows.first)
+        #expect(welcome.showingTips)
+        #expect(!session.onboardingManager.shouldShowOnboarding)
+        #expect(window.window.isVisible)
+        #expect(!panel.frame.intersects(window.window.frame))
+        #expect(panel.visibleScreenFrame.contains(panel.frame))
+        #expect(window.imageView.sourceImage === images.defaultImage())
+        #expect(images.hasCustomDefault)
+        window.hideThisWindow()
+        welcome.showPicker()
+        #expect(welcome.usesCustomImage)
+        welcome.selectMascot()
+        #expect(images.hasCustomDefault)
+        welcome.start()
+        #expect(!images.hasCustomDefault)
+        #expect(session.zOrderedWindows.count == 1)
+        #expect(!window.isHidden)
+        #expect(window.imageView.sourceImage === welcome.mascot)
+        welcome.close()
+        #expect(session.firstLaunchController == nil)
+        #expect(window.window.isVisible)
+    }
+
+    @Test func invalidOrChangedDropCanBeRetriedWithoutCompletingSetup() async throws {
+        let welcome = try showFirstLaunch()
+        let file = directory.appendingPathComponent("drop.png")
+        try createTestPNGData().write(to: file)
+        #expect(!welcome.drop([file, file]))
+        #expect(welcome.selectionError == .multipleImages)
+        #expect(welcome.selectionError?.message == L("welcome.one_image"))
+        #expect(welcome.drop([file]))
+        #expect(welcome.selectionError == nil)
+        let invalid = directory.appendingPathComponent("broken.png")
+        try Data("broken".utf8).write(to: invalid)
+        #expect(!welcome.drop([invalid]))
+        #expect(welcome.selectionError == .unreadable)
+        #expect(welcome.selectionError?.message.contains("\(AppConstants.maxImagePixelDimension)") == true)
+        let panel = welcome.panel
+        let host = ManagementPanelTestHost(panel: panel, view: try #require(panel.contentView))
+        try await host.waitForLayout { panel.isVisible && host.view.frame.width == AppConstants.Onboarding.width }
+        #expect(welcome.candidate?.file.url.lastPathComponent == file.lastPathComponent)
+        try FileManager.default.removeItem(at: file)
+        welcome.start()
+        #expect(welcome.selectionError == .changed)
+        #expect(welcome.selectionError?.message == L("welcome.changed"))
+        #expect(!images.hasCustomDefault)
+        #expect(welcome.panel.isVisible)
+        #expect(session.onboardingManager.shouldShowOnboarding)
+        try createTestPNGData().write(to: file)
+        #expect(welcome.drop([file]))
+        let destination = try #require(images.customDefaultURL)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        welcome.start()
+        #expect(welcome.selectionError == .saveFailed)
+        #expect(welcome.selectionError?.message == L("welcome.save_failed"))
+        #expect(welcome.usesCustomImage)
+        #expect(!welcome.showingTips)
+        #expect(session.zOrderedWindows.isEmpty)
+        #expect(session.onboardingManager.shouldShowOnboarding)
+        try FileManager.default.removeItem(at: destination)
+        welcome.start()
+        #expect(welcome.showingTips)
+        #expect(images.hasCustomDefault)
+        #expect(session.zOrderedWindows.count == 1)
+    }
+
+    @Test func unavailableMascotLeavesThePickerOpenForAnotherChoice() throws {
+        let source = ImageManager(baseDirectory: directory, loadBundledImage: { nil })
+        let welcome = try showFirstLaunch(images: source)
+        welcome.start()
+        #expect(welcome.selectionError == .unreadable)
+        #expect(welcome.panel.isVisible)
+        #expect(session.onboardingManager.shouldShowOnboarding)
+        let file = directory.appendingPathComponent("other.png")
+        try createTestPNGData().write(to: file)
+        #expect(welcome.drop([file]))
+        welcome.start()
+        #expect(welcome.showingTips)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === source.defaultImage())
+    }
+
+    @Test func changingTheDefaultFromQuickSettingsDiscardsUnconfirmedChoices() throws {
+        let welcome = try showFirstLaunch()
+        let preview = directory.appendingPathComponent("preview.png")
+        try createTestPNGData().write(to: preview)
+        #expect(welcome.drop([preview]))
+        let file = directory.appendingPathComponent("settings.tiff")
+        let image = try DraggableImageViewImageReplacementTests.makeImage(width: 40, height: 20)
+        try #require(image.tiffRepresentation).write(to: file)
+        session.changeDefaultImage(from: file, in: images)
+        #expect(!welcome.panel.isVisible)
+        #expect(session.firstLaunchController == nil)
+        #expect(images.hasCustomDefault)
+        #expect(session.zOrderedWindows.first?.imageView.aspectRatio == 2)
+        #expect(session.zOrderedWindows.count == 1)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === images.defaultImage())
+    }
+
+    @Test func returnStartsWithTheMascotAndThenDismissesTheTips() async throws {
+        let welcome = try showFirstLaunch()
+        let panel = welcome.panel
+        for step in 0..<2 {
+            let host = ManagementPanelTestHost(panel: panel, view: try #require(panel.contentView))
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+            ))
+            try await host.waitForLayout { panel.performKeyEquivalent(with: event) }
+            try await host.waitForLayout { step == 0 ? welcome.showingTips : !panel.isVisible }
+        }
+        #expect(session.firstLaunchController == nil)
+        #expect(session.zOrderedWindows.count == 1)
+        #expect(session.zOrderedWindows.first?.imageView.sourceImage === welcome.mascot)
     }
 }
 

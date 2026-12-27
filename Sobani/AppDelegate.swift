@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 直近の画面構成変更時刻（直後の保存を見送る判定に使う）
     var lastScreenChangeAt: Date?
     var windowGeometryObservers: [NSObjectProtocol] = []
+    var firstLaunchController: FirstLaunchController?
     private(set) var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
     private lazy var managementPanelController = ManagementPanelController(appDelegate: self)
@@ -95,33 +96,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = presentAlert(AlertFactory.make(style: .warning, messageText: L("state.save_blocked")))
         }
 
-        presentOnboarding(atLaunch: true, manager: onboardingManager)
         startWindowMonitoring()
     }
 
     @objc func showOnboarding() {
-        presentOnboarding(atLaunch: false, manager: onboardingManager)
-    }
-
-    func presentOnboarding(atLaunch: Bool, manager: OnboardingManager) {
-        if atLaunch {
-            guard manager.shouldShowOnboarding, !stateManager.isSaveBlocked else { return }
-            guard statesAtLaunch.isEmpty else {
-                manager.markCompleted()
-                return
-            }
-        }
+        if firstLaunchController?.showingTips == true { firstLaunchController?.close() }
         if let onboardingController {
             onboardingController.bringToFront()
             return
         }
         let controller = OnboardingWindowController(
-            onboardingManager: manager, hotkeySettings: hotkeySettings, hotkeyManager: hotkeyManager
+            onboardingManager: onboardingManager, hotkeySettings: hotkeySettings, hotkeyManager: hotkeyManager
         )
         controller.onAddImage = { [weak self] in self?.changeDefaultImageFromMenu() }
-        if atLaunch {
-            controller.onFinish = { [weak self] in self?.statusItem?.button?.performClick(nil) }
-        }
+        controller.onFinish = { [weak self] in self?.statusItem?.button?.performClick(nil) }
         onboardingController = controller
         controller.show { [weak self] in self?.onboardingController = nil }
     }
@@ -132,6 +120,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var states = statesAtLaunch
         windowIDs.restore(&states)
         logStates(event: "states.load", states, screens: screens)
+        if onboardingManager.shouldShowOnboarding, !stateManager.isSaveBlocked {
+            // 初回はプレビューと実物が重ならないよう、選択が済むまで画像ウィンドウを作らない。
+            if onboardingManager.isFirstLaunch, states.isEmpty, !images.hasCustomDefault, images.registeredImageNames().isEmpty {
+                let controller = FirstLaunchController(app: self, images: images)
+                firstLaunchController = controller
+                controller.showPicker()
+                return
+            }
+            onboardingManager.markCompleted()
+        }
         if !states.isEmpty {
             restoreWindows(states, screens: screens, images: images)
         } else if let image = images.defaultImage() {

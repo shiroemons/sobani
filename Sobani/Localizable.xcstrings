@@ -1299,6 +1299,114 @@
         }
       }
     },
+    "welcome.question": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "最初にどの画像を飾りますか？" } },
+        "en": { "stringUnit": { "state": "translated", "value": "What would you like to display?" } }
+      }
+    },
+    "welcome.intro": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "選んだ画像を、ほかのアプリの手前に表示します。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Your image will float above other apps." } }
+      }
+    },
+    "welcome.mascot": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "Sobani のマスコット" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sobani mascot" } }
+      }
+    },
+    "welcome.ready": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "そのまま使えます" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Ready to use" } }
+      }
+    },
+    "welcome.choose": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "自分の画像を選ぶ…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose an image…" } }
+      }
+    },
+    "welcome.drop": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "ここにドロップもできます" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Or drop an image here" } }
+      }
+    },
+    "welcome.choose_again": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "別の画像を選ぶ…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose another image…" } }
+      }
+    },
+    "welcome.start": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "マスコットで始める" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Start with the mascot" } }
+      }
+    },
+    "welcome.start_custom": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "この画像で始める" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Use this image" } }
+      }
+    },
+    "welcome.later": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "デフォルト画像はメニューバーの「クイック設定」でいつでも変更できます。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Change your default image anytime from Quick Settings in the menu bar." } }
+      }
+    },
+    "welcome.one_image": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像を1枚だけドロップしてください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Drop just one image at a time." } }
+      }
+    },
+    "welcome.invalid": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "この画像を読み込めませんでした。\n一辺 %@ px 以下の PNG、JPEG、GIF、TIFF、HEIC を選んでください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Couldn’t load this image.\nChoose a PNG, JPEG, GIF, TIFF or HEIC image up to %@ px on each side." } }
+      }
+    },
+    "welcome.changed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像が移動または変更されました。もう一度選んでください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "The image moved or changed. Please select it again." } }
+      }
+    },
+    "welcome.save_failed": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像を保存できません。空き容量とアクセス権を確認して、もう一度お試しください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Can’t save this image. Check disk space and file permissions, then try again." } }
+      }
+    },
+    "welcome.tips": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "画像を操作してみましょう" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Try it on your image" } }
+      }
+    },
+    "welcome.find_guide": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "メニューバーの人型アイコンから、いつでも使い方ガイドを開けます。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Open the guide anytime from the person icon in the menu bar." } }
+      }
+    },
+    "welcome.reselect": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "選び直す" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose again" } }
+      }
+    },
+    "welcome.done": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "完了" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Done" } }
+      }
+    },
     "onboarding.title": {
       "localizations": {
         "ja": {
@@ -1336,13 +1444,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sobani はメニューバーから操作するデスクトップアクスタアプリです。"
+            "value": "Sobani はお気に入りの画像をほかのアプリの手前に表示します。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sobani is a desktop acrylic stand app operated from the menu bar."
+            "value": "Sobani keeps your favorite images in front of other apps."
           }
         }
       }
@@ -1640,13 +1748,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メニューバーの Sobani アイコンから操作できます。\nまずはデフォルト画像を好きな画像に変えてみましょう。"
+            "value": "デフォルト画像はメニューバーの「クイック設定」で変更できます。\n「デフォルト画像をリセット」でマスコットに戻せます。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can operate Sobani from the menu bar icon.\nStart by changing the default image to your favorite."
+            "value": "Use Quick Settings in the menu bar to change your default image.\nChoose Reset Default Image to bring back the mascot."
           }
         }
       }
@@ -1720,13 +1828,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "はじめる！"
+            "value": "メニューを開く"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get Started!"
+            "value": "Open Menu"
           }
         }
       }

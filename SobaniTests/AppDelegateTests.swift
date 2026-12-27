@@ -242,6 +242,8 @@ final class WindowSessionTests {
             presetManager: LayoutPresetManager(baseDirectory: directory),
             imageManager: images
         )
+        session.preferences = AppPreferences(languageManager: LanguageManager(defaults: defaults, updatesSharedBundle: false))
+        session.onboardingManager.markCompleted()
         session.terminateApplication = { [weak self] in self?.terminationCount += 1 }
         session.presentAlert = { [weak self] alert in
             self?.quitButtons = alert.buttons.map(\.title)
@@ -250,6 +252,7 @@ final class WindowSessionTests {
     }
 
     isolated deinit {
+        session.firstLaunchController?.close()
         session.onboardingController?.contentContainer?.window?.close()
         session.teardownStatePersistenceObservers()
         session.teardownScreenRestorationObservers()
@@ -265,28 +268,10 @@ final class WindowSessionTests {
         )
     }
 
-    @Test func launchGuideIsReusedAndCanBeOpenedAgainFromMenu() throws {
-        let manager = OnboardingManager(defaults: try #require(UserDefaults(suiteName: suite)))
-        session.presentOnboarding(atLaunch: true, manager: manager)
-        let guide = try #require(session.onboardingController)
-        #expect(guide.isVisible)
-        #expect(guide.onFinish != nil)
-        session.showOnboarding()
-        #expect(session.onboardingController === guide)
-        guide.contentContainer?.window?.close()
-        #expect(session.onboardingController == nil)
-        #expect(!manager.shouldShowOnboarding)
-        session.presentOnboarding(atLaunch: true, manager: manager)
-        #expect(session.onboardingController == nil)
-        session.presentOnboarding(atLaunch: false, manager: manager)
-        let reopened = try #require(session.onboardingController)
-        #expect(reopened.isVisible)
-        #expect(reopened.onFinish == nil)
-    }
-
     @Test(arguments: [true, false])
     func restoredOrUnreadableSessionDoesNotCountAsFirstLaunch(unreadable: Bool) throws {
-        let manager = OnboardingManager(defaults: try #require(UserDefaults(suiteName: suite)))
+        let manager = session.onboardingManager
+        manager.reset()
         if unreadable {
             let url = try #require(session.stateManager.statesFileURL)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -294,18 +279,22 @@ final class WindowSessionTests {
             try #require(session.stateManager.saveStates([state()]))
         }
         session.restoreWindowSession(images: images)
-        session.presentOnboarding(atLaunch: true, manager: manager)
+        #expect(session.firstLaunchController == nil)
         #expect(session.onboardingController == nil)
         #expect(manager.shouldShowOnboarding == unreadable)
     }
 
     @Test func firstLaunchOpensDefaultAndDiscardLeavesNoSavedWindows() throws {
+        session.onboardingManager.reset()
         session.restoreWindowSession(images: images)
+        session.startWindowMonitoring()
+        let welcome = try #require(session.firstLaunchController)
+        welcome.start()
+        welcome.close()
         let window = try #require(session.zOrderedWindows.first)
         #expect(window.displayName == AppConstants.defaultImageName)
         #expect(window.windowId == 1)
         #expect(window.window.isVisible)
-        session.startWindowMonitoring()
         window.toggleFlip()
         session.persistDebouncer.flush()
         #expect(session.stateManager.loadStates().first?.isFlippedHorizontally == true)

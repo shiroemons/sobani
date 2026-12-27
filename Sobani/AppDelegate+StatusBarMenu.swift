@@ -429,6 +429,8 @@ extension AppDelegate {
             return
         }
         applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: manager)
+        // 設定から変更された後に、古いプレビューでデフォルト画像を上書きしない。
+        firstLaunchController?.close()
     }
 
     @objc func resetDefaultImage() {
@@ -437,6 +439,7 @@ extension AppDelegate {
             return
         }
         applyDefaultImage(toWindowsDisplaying: AppConstants.defaultImageName, in: imageManager)
+        firstLaunchController?.close()
     }
 
     @objc func resetAllRotations() {

@@ -14,8 +14,13 @@ final class OnboardingManager {
     }
 
     var shouldShowOnboarding: Bool {
-        let completedVersion = defaults.integer(forKey: AppConstants.Onboarding.completedVersionKey)
         return completedVersion < AppConstants.Onboarding.currentVersion
+    }
+
+    var isFirstLaunch: Bool { completedVersion == 0 }
+
+    private var completedVersion: Int {
+        defaults.integer(forKey: AppConstants.Onboarding.completedVersionKey)
     }
 
     func markCompleted() {
