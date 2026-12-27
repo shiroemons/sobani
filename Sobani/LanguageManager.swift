@@ -47,6 +47,7 @@ final class LanguageManager {
     let defaults: UserDefaults
     private let updatesSharedBundle: Bool
     private(set) var currentBundle: Bundle?
+    private(set) var resolvedLanguageCode = defaultLangCode
 
     private static func savedLanguage(in defaults: UserDefaults) -> Language {
         guard let raw = defaults.string(forKey: AppConstants.appLanguageKey),
@@ -107,17 +108,16 @@ final class LanguageManager {
 
     private func updateBundle() {
         let language = currentLanguage
-        let langCode: String
         if language == .system {
             let systemPreferences = UserDefaults.standard.persistentDomain(
                 forName: UserDefaults.globalDomain
             )?[AppConstants.appleLanguagesKey] as? [String]
-            langCode = Self.systemLanguageCode(preferences: systemPreferences)
+            resolvedLanguageCode = Self.systemLanguageCode(preferences: systemPreferences)
         } else {
-            langCode = language.rawValue
+            resolvedLanguageCode = language.rawValue
         }
 
-        currentBundle = Bundle.main.path(forResource: langCode, ofType: "lproj").flatMap(Bundle.init(path:))
+        currentBundle = Bundle.main.path(forResource: resolvedLanguageCode, ofType: "lproj").flatMap(Bundle.init(path:))
         if updatesSharedBundle { sharedLocalizationBundle = currentBundle }
     }
 }

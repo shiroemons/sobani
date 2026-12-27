@@ -340,7 +340,7 @@ extension OnboardingWindowController {
     private static let navigationButtonWidth: CGFloat = 80
     private static let navigationButtonHeight: CGFloat = 32
     private static let navigationSideMargin: CGFloat = 20
-    private static let startButtonWidth: CGFloat = 110
+    private static let startButtonWidth: CGFloat = 140
     private static let skipHintOffsetY: CGFloat = 20
     private static let skipHintHeight: CGFloat = 16
     private static let skipHintFontSize: CGFloat = 10
