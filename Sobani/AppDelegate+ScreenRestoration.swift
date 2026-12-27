@@ -7,6 +7,9 @@ extension AppDelegate {
     private static let screenRestorationLogger = Logger(category: "ScreenRestoration")
 
     func setupScreenRestorationObservers() {
+        for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshImageSets), name: name, object: nil)
+        }
         let screenCount = NSScreen.screens.count
         Self.screenRestorationLogger.debug(
             "[ScreenRestoration] observers registered, screens=\(screenCount, privacy: .public)"
@@ -44,6 +47,9 @@ extension AppDelegate {
     }
 
     func teardownScreenRestorationObservers() {
+        for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
         screenChangeDebouncer.cancel()
         snapshotDebouncer.cancel()
         pendingSnapshotTriggers.removeAll()
@@ -172,6 +178,7 @@ extension AppDelegate {
     }
 
     @objc func handleDidWake() {
+        refreshImageSets()
         let restoreCount = wakeContext.states.count
         let screens = ScreenInfo.current()
         Self.screenRestorationLogger.info(

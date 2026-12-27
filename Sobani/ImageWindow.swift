@@ -26,6 +26,11 @@ final class ImageWindow: NSObject, NSMenuDelegate {
         didSet { imageView.imageWindowDelegate = delegate }
     }
     var displayName: String = AppConstants.defaultImageName
+    var playback: SetPlayback?
+    var displayedPicture: SetPicture?
+    var manualSlot: PictureSlot?
+    var renderedCanvas: CGSize?
+    var setTimer: Timer?
     /// 保存した位置とメニューの操作対象を対応付ける一意識別子。
     var windowId: Int = 0
     var isApplyingState = false
@@ -38,7 +43,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     var backgroundRemovalRequest: BackgroundRemovalManager.Request?
     /// 背景除去を実行できるか（処理中でなく、元画像がまだ透過を含まない）
     var isRemoveBackgroundAvailable: Bool {
-        !isRemovingBackground && !isEditingCrop && !imageView.sourceImageHasAlpha()
+        playback == nil && !isRemovingBackground && !isEditingCrop && !imageView.sourceImageHasAlpha()
     }
     var isEditingCrop: Bool { cropEditorController?.isVisible == true }
     /// ゴーストモードの状態。有効時は `ignoresMouseEvents = true` になり、imageView の alpha は
@@ -49,6 +54,10 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     private(set) var customGhostAlpha: CGFloat?
     private(set) var floatingMenuController: FloatingMenuController?
     private(set) var cropEditorController: CropEditorPanelController?
+
+    isolated deinit {
+        setTimer?.invalidate()
+    }
 
     init(image: NSImage, imageManager: ImageManager = .shared) {
         self.imageManager = imageManager
@@ -280,6 +289,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     private func applyRegisteredImage(_ resolved: (image: NSImage, displayName: String)) {
+        leaveSet()
         if displayName == resolved.displayName, imageView.sourceImage === resolved.image { return }
         displayName = resolved.displayName
         applyImage(resolved.image)
@@ -295,6 +305,7 @@ final class ImageWindow: NSObject, NSMenuDelegate {
     }
 
     func applyDefaultImage(_ image: NSImage) {
+        leaveSet()
         displayName = AppConstants.defaultImageName
         applyImage(image)
     }
@@ -487,6 +498,10 @@ extension ImageWindow: FloatingMenuDelegate {
 
 extension ImageWindow: CropEditorPanelDelegate {
     func enterCropMode() {
+        if playback != nil {
+            editSet()
+            return
+        }
         guard !isRemovingBackground, !isEditingCrop, let sourceImage = imageView.sourceImage else { return }
         let controller = CropEditorPanelController(cropRect: imageView.savedCrop ?? .full, defaults: delegate?.preferences.defaults ?? .standard)
         controller.delegate = self

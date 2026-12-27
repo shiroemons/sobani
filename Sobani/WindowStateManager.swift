@@ -63,6 +63,7 @@ struct WindowState: Codable, Equatable, Sendable {
     var customGhostAlpha: CGFloat?
     var isHidden: Bool
     var displayAnchor: DisplayAnchor?
+    var playback: SetPlayback?
     /// 画像変換（反転・回転）の合成順序のバージョン。メモリ上の値は常に `currentTransformVersion`。
     ///
     /// - 1（キーなし）: 回転してから反転していたため、反転時の見た目の傾きは `-rotationAngle` だった。
@@ -79,6 +80,7 @@ struct WindowState: Codable, Equatable, Sendable {
         case customGhostAlpha
         case isHidden
         case displayAnchor
+        case playback
         case transformVersion
     }
 
@@ -96,7 +98,8 @@ struct WindowState: Codable, Equatable, Sendable {
         isGhostMode: Bool = false,
         customGhostAlpha: CGFloat? = nil,
         isHidden: Bool = false,
-        displayAnchor: DisplayAnchor? = nil
+        displayAnchor: DisplayAnchor? = nil,
+        playback: SetPlayback? = nil
     ) {
         self.imageName = imageName
         self.originX = originX
@@ -112,6 +115,7 @@ struct WindowState: Codable, Equatable, Sendable {
         self.customGhostAlpha = customGhostAlpha
         self.isHidden = isHidden
         self.displayAnchor = displayAnchor
+        self.playback = playback
     }
 
     init(from decoder: Decoder) throws {
@@ -142,6 +146,8 @@ struct WindowState: Codable, Equatable, Sendable {
         isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         let rawAnchor = try container.decodeIfPresent(DisplayAnchor.self, forKey: .displayAnchor)
         displayAnchor = rawAnchor.flatMap { $0.hasFiniteValues ? $0 : nil }
+        playback = try container.decodeIfPresent(SetPlayback.self, forKey: .playback)
+        if playback?.customSchedule?.isValid == false { playback?.customSchedule = nil }
         // transformVersion はデコード後も常に現行バージョン（移行済みの値として扱う）
     }
 
@@ -195,7 +201,8 @@ struct WindowState: Codable, Equatable, Sendable {
             isGhostMode: isGhostMode,
             customGhostAlpha: customGhostAlpha,
             isHidden: isHidden,
-            displayAnchor: displayAnchor
+            displayAnchor: displayAnchor,
+            playback: playback
         )
     }
 
@@ -312,7 +319,8 @@ extension WindowState {
             isGhostMode: isGhostMode,
             customGhostAlpha: customGhostAlpha.flatMap(Self.sanitizedGhostAlpha),
             isHidden: isHidden,
-            displayAnchor: displayAnchor.flatMap { $0.hasFiniteValues ? $0 : nil }
+            displayAnchor: displayAnchor.flatMap { $0.hasFiniteValues ? $0 : nil },
+            playback: playback
         )
     }
 
@@ -444,7 +452,8 @@ final class WindowStateManager {
             isGhostMode: imageWindow.isGhostMode,
             customGhostAlpha: imageWindow.customGhostAlpha,
             isHidden: imageWindow.isHidden,
-            displayAnchor: displayAnchor
+            displayAnchor: displayAnchor,
+            playback: imageWindow.playback
         )
     }
 
@@ -515,6 +524,10 @@ extension ImageWindow {
         }
         if adjusted.isHidden {
             setHidden(true)
+        }
+        if let playback = state.playback {
+            self.playback = playback
+            refreshSet(at: Date(), animated: false)
         }
 
         return resolution

@@ -120,6 +120,12 @@ enum CroppedImageHelper {
                 var fallbacks: [CGFloat: Preview] = [:]
                 for index in indices {
                     let size = index == selectedIndex ? thumbnailMaxPixelSize : overviewSize
+                    if let playback = state(at: index).playback, let set = manager.sets[playback.setID],
+                       let picture = set.selection(at: Date(), playback: playback),
+                       let image = SetImageRenderer.render(picture, canvas: set.canvas, images: manager, limit: size) {
+                        results[index] = Preview(displayName: set.name, image: image)
+                        continue
+                    }
                     let crop = state(at: index).forDisplayedImage(named: displayName).cropRect
                     if let crop, !crop.isEffectivelyEqual(to: .full),
                        let image = thumbnail(named: displayName, crop: crop, maxPixelSize: size, file: version, load: { pixels }) {

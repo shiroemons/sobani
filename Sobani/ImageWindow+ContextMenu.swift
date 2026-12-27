@@ -17,6 +17,7 @@ extension ImageWindow {
         registeredItem.submenu?.delegate = self
         registeredItem.image = SFSymbolUtils.icon(AppConstants.changeImageSymbol)
         menu.addItem(registeredItem)
+        menu.appendPlaybackActions(for: self)
         menu.addItem(NSMenuItem.separator())
 
         let flipItem = NSMenuItem(title: L("adjust.flip"), action: #selector(applyFlipFromMenu(_:)), keyEquivalent: "")
@@ -95,6 +96,9 @@ extension ImageWindow {
             return
         }
         contextMenuCleanup.cancel()
+        if playback != nil || menu.items.contains(where: { $0.action == #selector(nextPicture) }) {
+            menu.removeAllItems()
+        }
         // 復元時にすべての窓でスライダーの描画用ビューを確保しない。
         if menu.numberOfItems == 0 {
             populateContextMenu(menu)
@@ -134,14 +138,15 @@ extension ImageWindow {
 
         let defaultItem = NSMenuItem(title: L("image.default_reset"), action: #selector(resetToDefault), keyEquivalent: "d")
         defaultItem.target = self
-        defaultItem.isEnabled = displayName != AppConstants.defaultImageName
+        defaultItem.isEnabled = displayName != AppConstants.defaultImageName || playback != nil
         defaultItem.image = SFSymbolUtils.icon("arrow.counterclockwise")
         submenu.addItem(defaultItem)
+        submenu.appendSets(from: delegate as? AppDelegate, replacing: self)
 
         submenu.addRegisteredImageItems(
             names: names, target: self, action: #selector(selectRegisteredImage(_:))
-        ) { [displayName] item, name in
-            item.state = name == displayName ? .on : .off
+        ) { [displayName, playback] item, name in
+            item.state = name == displayName && playback == nil ? .on : .off
         }
 
         submenu.addItem(NSMenuItem.separator())
@@ -166,6 +171,7 @@ extension ImageWindow {
         let defaultWindowItem = NSMenuItem(title: L("image.default"), action: #selector(addNewWindow), keyEquivalent: "n")
         defaultWindowItem.target = self
         newWindowSubmenu.addItem(defaultWindowItem)
+        newWindowSubmenu.appendSets(from: delegate as? AppDelegate)
 
         newWindowSubmenu.addRegisteredImageItems(names: names, target: self, action: #selector(addNewWindowWithImage(_:)))
     }
@@ -216,6 +222,7 @@ extension ImageWindow {
     ]
 
     var localizedDisplayName: String {
+        if let set = currentSet { return set.name + " · " + (displayedPicture?.title ?? "画像なし") }
         return Self.formatLocalizedDisplayName(
             displayName: displayName,
             defaultName: AppConstants.defaultImageName,

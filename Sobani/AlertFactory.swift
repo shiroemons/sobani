@@ -62,18 +62,26 @@ struct RegisteredImageDeletion {
         self.file = file
         self.images = images
         let filename = file.url.lastPathComponent
+        let affected = images.sets.collections.filter { $0.items.contains { $0.file == filename } }
+        let warning = affected.isEmpty ? "" : "\n画像セット「" + affected.map(\.name).joined(separator: "」「") + "」からも外れます。"
         // 確認画面の再描画ごとに全レイアウトを読み直さない。
         message = String(
             format: L("registered_images.delete_usage"),
             filename, windows.count(where: { $0.displayName == filename }),
             presets.countPresets(using: filename, in: images)
-        )
+        ) + warning
     }
 
     @discardableResult
     func perform(notifying delegate: ImageWindowDelegate?) -> Bool {
         let name = file.url.lastPathComponent
+        let original = images.sets.collections
+        guard images.sets.detach(file: name) else {
+            AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
+            return false
+        }
         guard images.removeRegisteredImage(named: name, matching: file) else {
+            if images.sets.collections != original { images.sets.save(original) }
             AlertFactory.showImageDeletionError(using: delegate?.presentAlert)
             return false
         }

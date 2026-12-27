@@ -94,9 +94,11 @@ import Testing
         #expect(bindings.map(\.action) == AppDelegate.KeyboardAction.allCases)
         #expect(bindings.map(\.keyCode) == [
             AppConstants.optionHKeyCode, AppConstants.optionHKeyCode,
-            AppConstants.optionGKeyCode, AppConstants.optionGKeyCode, AppConstants.optionMKeyCode
+            AppConstants.optionGKeyCode, AppConstants.optionGKeyCode, 45, 35, AppConstants.optionMKeyCode
         ])
-        #expect(bindings.map(\.modifiers) == [.option, [.option, .shift], .option, [.option, .shift], .option])
+        #expect(bindings.map(\.modifiers) == [
+            .option, [.option, .shift], .option, [.option, .shift], [.control, .option], [.control, .option], .option
+        ])
         #expect(bindings.allSatisfy { HotkeySettings.isDefault($0) })
     }
 

@@ -29,6 +29,23 @@ final class ManagementPanelViewModel {
     var activeTab: ManagementTab { selectedTab ?? .images }
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
+    var selectedSetID: UUID?
+    @Observable final class SetWindowRequest: Identifiable {
+        var windowID: Int?
+
+        init(windowID: Int?) { self.windowID = windowID }
+        func select(_ id: Int) { windowID = id }
+    }
+    var setWindowRequest: SetWindowRequest? {
+        didSet {
+            if setWindowRequest == nil { highlightSetWindow(nil) }
+        }
+    }
+    private(set) weak var highlightedSetWindow: ImageWindow?
+    var setSearch = ""
+    var primaryPicture: UUID?
+    var selectedPictures: Set<UUID> = []
+    var setSection = 0
     private(set) var windows: [WindowInfo] = []
     private(set) var globalGhostAlpha = AppConstants.ghostModeAlphaDefault
     private(set) var registeredImageNames: [String] = []
@@ -49,6 +66,7 @@ final class ManagementPanelViewModel {
         case images
         case layouts
         case registeredImages
+        case sets
         case logs
         case defaultImage
 
@@ -59,6 +77,7 @@ final class ManagementPanelViewModel {
             case .images: return L("management.images")
             case .layouts: return L("management.layout")
             case .registeredImages: return L("management.registered_images")
+            case .sets: return "画像セット"
             case .logs: return L("management.logs")
             case .defaultImage: return L("image.default")
             }
@@ -69,6 +88,7 @@ final class ManagementPanelViewModel {
             case .images: return "photo.on.rectangle"
             case .layouts: return "rectangle.3.group"
             case .registeredImages: return "photo.stack"
+            case .sets: return "photo.stack.fill"
             case .logs: return "doc.text.magnifyingglass"
             case .defaultImage: return "photo"
             }
@@ -104,6 +124,7 @@ final class ManagementPanelViewModel {
             refreshRegisteredImageNames()
             if selectedTab == .layouts { presetBrowser.reload(presetManager.loadPresets()) }
         } else {
+            setWindowRequest = nil
             activeFileDialog?.cancel(nil)
             activeFileDialog = nil
             presetBrowser.releasePreviews()
@@ -149,7 +170,8 @@ final class ManagementPanelViewModel {
                 height: imageFrame.height,
                 imageName: imageWindow.displayName,
                 isFlippedHorizontally: imageWindow.imageView.isFlippedHorizontally,
-                rotationAngle: imageWindow.imageView.rotationAngle
+                rotationAngle: imageWindow.imageView.rotationAngle,
+                playback: imageWindow.playback
             )
         }
         if !newWindows.elementsEqual(windows, by: { $0.matchesForDisplay($1) }) {
@@ -289,6 +311,17 @@ extension ManagementPanelViewModel {
 
     func findImageWindow(by windowId: Int) -> ImageWindow? {
         appDelegate?.imageWindow(forWindowId: windowId)
+    }
+
+    func windows(using setID: UUID) -> [WindowInfo] {
+        windows.filter { $0.playback?.setID == setID }
+    }
+
+    // シートの終了アニメーション中に別の窓を選んでも、青枠を残さない。
+    func highlightSetWindow(_ window: ImageWindow?) {
+        highlightedSetWindow?.hideHighlightBorder()
+        highlightedSetWindow = window
+        window?.showHighlightBorder()
     }
 
     // MARK: - Dialogs

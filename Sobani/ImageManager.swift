@@ -34,6 +34,7 @@ final class ImageManager {
     private var pendingChanges: Set<String>?
 
     private let appSupportURL: URL?
+    lazy var sets = ImageSetLibrary(directory: appSupportURL)
     private let imagesDirectoryURL: URL?
 
     /// テストDI用。プロダクションコードでは `shared` を使用すること。
@@ -303,16 +304,26 @@ extension ImageManager {
     func registerPNGData(_ pngData: Data, name: String, original: NSImage? = nil) -> String? {
         guard let imagesDir = imagesDirectoryURL else { return nil }
         guard let fileName = Self.pngFileName(for: name) else { return nil }
-        let source = Self.validatedSource(CGImageSourceCreateWithData(pngData as CFData, nil), type: .png) {
-            pngData.suffix(Self.pngEnd.count) == Self.pngEnd
+        return registerData(pngData, fileName: fileName, type: .png, directory: imagesDir, original: original)
+    }
+
+    func registerArchivedImage(_ data: Data, name: String) -> String? {
+        guard let directory = imagesDirectoryURL, let fileName = PathSanitizer.safeName(from: name),
+              Self.isSupportedExtension(String(PathSanitizer.splitExtension(fileName).ext.dropFirst())) else { return nil }
+        return registerData(data, fileName: fileName, type: .image, directory: directory, original: nil)
+    }
+
+    private func registerData(_ data: Data, fileName: String, type: UTType, directory: URL, original: NSImage?) -> String? {
+        let source = Self.validatedSource(CGImageSourceCreateWithData(data as CFData, nil), type: type) {
+            data.suffix(Self.pngEnd.count) == Self.pngEnd
         }
         guard source != nil else {
-            logger.error("Rejected invalid or oversized PNG data")
+            logger.error("Rejected invalid or oversized image data")
             return nil
         }
-        guard let destURL = uniqueDestinationURL(for: fileName, in: imagesDir) else { return nil }
+        guard let destURL = uniqueDestinationURL(for: fileName, in: directory) else { return nil }
         do {
-            try writeRegisteredImage(pngData, to: destURL)
+            try writeRegisteredImage(data, to: destURL)
             if let original, let file = ImageFile(url: destURL) {
                 remember(original, for: file)
             }

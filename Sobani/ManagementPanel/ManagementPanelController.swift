@@ -28,6 +28,15 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         viewModel.setPanelVisible(false)
     }
 
+    func showSet(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
+        viewModel.selectedSetID = id
+        viewModel.selectedPictures = Set([picture].compactMap { $0 })
+        viewModel.selectedTab = .sets
+        viewModel.setSection = 0
+        viewModel.setWindowRequest = windowID.map { .init(windowID: $0) }
+        show()
+    }
+
     func toggle() {
         if panel?.isVisible == true {
             close()
