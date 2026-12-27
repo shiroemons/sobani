@@ -29,6 +29,9 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
     }
 
     func showSet(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
+        if !viewModel.setSearch.isEmpty, !viewModel.filteredSets.contains(where: { $0.id == id }) {
+            viewModel.setSearch = ""
+        }
         viewModel.selectedSetID = id
         viewModel.selectedPictures = Set([picture].compactMap { $0 })
         viewModel.selectedTab = .sets

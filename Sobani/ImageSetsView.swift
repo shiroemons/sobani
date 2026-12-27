@@ -21,7 +21,6 @@ extension Binding {
 
 struct ImageSetsView: View {
     @Bindable var model: ManagementPanelViewModel
-    private var search: String { model.setSearch }
     private var library: ImageSetLibrary { model.imageManager.sets }
 
     var body: some View {
@@ -61,7 +60,8 @@ struct ImageSetsView: View {
     }
 
     private var sidebar: some View {
-        VStack(spacing: 8) {
+        let matches = model.filteredSets
+        return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 Text("マイセット").font(.headline).fixedSize()
                 Spacer(minLength: 0)
@@ -74,7 +74,7 @@ struct ImageSetsView: View {
             .padding(.horizontal, 10)
             TextField("セット名で検索", text: $model.setSearch).padding(.horizontal, 10)
             List(selection: selection) {
-                ForEach(library.collections.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { set in
+                ForEach(matches) { set in
                     HStack(spacing: 10) {
                         SetThumbnail(item: set.active.first, images: model.imageManager)
                             .frame(width: 38, height: 42)
@@ -90,6 +90,16 @@ struct ImageSetsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .overlay(alignment: .top) {
+                if matches.isEmpty, !model.setSearch.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("セットが見つかりません").font(.callout).multilineTextAlignment(.center)
+                        Button("検索をクリア", action: clearSearch).controlSize(.small)
+                    }
+                    .padding(.top, 20)
+                }
+            }
         }
         .padding(.top, 14)
         .modifier(PanelSurface())
@@ -102,8 +112,10 @@ struct ImageSetsView: View {
         model.setSection = 0
     }
 
+    func clearSearch() { model.setSearch = "" }
+
     func create() {
-        model.setSearch = ""
+        clearSearch()
         let set = ImageSet(name: library.uniqueName("新しいセット"))
         if library.put(set) { select(set.id) }
     }
@@ -114,7 +126,7 @@ struct ImageSetsView: View {
         guard let url = await model.runDialog(panel).first else { return }
         do {
             let set = try library.loadArchive(from: url, images: model.imageManager)
-            model.setSearch = ""
+            clearSearch()
             select(set.id)
         } catch {
             library.error = "画像セットを読み込めませんでした。\n" + error.localizedDescription

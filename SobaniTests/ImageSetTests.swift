@@ -492,6 +492,46 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func clearingAnEmptySetSearchKeepsTheCurrentEdit() async throws {
+        let set = try makeCats()
+        try #require(images.sets.put(ImageSet(name: "旅の花")))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedSetID = set.id
+        model.selectedPictures = [set.items[1].id]
+        model.setSection = 1
+        let list = ImageSetsView(model: model)
+        let host = ManagementPanelTestHost(list, size: CGSize(width: 860, height: 600))
+        defer { host.panel.close() }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == 2 })
+        model.setSearch = "の花"
+        try await host.waitForLayout { table.numberOfRows == 1 }
+        model.setSearch = "きつね"
+        try await host.waitForLayout { table.numberOfRows == 0 }
+        list.clearSearch()
+        try await host.waitForLayout { table.numberOfRows == 2 }
+        #expect(model.selectedSetID == set.id)
+        #expect(model.selectedPictures == [set.items[1].id])
+        #expect(model.setSection == 1)
+    }
+
+    @Test func openingAnImageFromAWindowClearsOnlyAConflictingSetSearch() throws {
+        let set = try makeCats()
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items[0].id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller })
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        model.setSearch = "ね"
+        controller.showSet(set.id, picture: set.items[1].id)
+        #expect(model.setSearch == "ね")
+        model.setSearch = "きつね"
+        controller.showSet(set.id, picture: set.items[2].id)
+        #expect(model.setSearch.isEmpty)
+        #expect(model.filteredSets.map(\.id) == [set.id])
+        #expect(model.selectedPictures == [set.items[2].id])
+    }
+
     @Test func imageSetContextMenuOpensSettingsForTheClickedWindow() async throws {
         let set = try makeCats()
         session.addSetWindow(set)
