@@ -119,7 +119,7 @@ struct SetPictureEditor: View {
                     }
                 }.padding(3)
             }
-            .frame(height: 112)
+            .frame(height: 100)
             .onChange(of: current?.id, initial: true) { _, id in
                 if let id { reader.scrollTo(id) }
             }
@@ -180,8 +180,11 @@ struct SetInspector: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(item.file).font(.headline).lineLimit(1).truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("編集中").font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Text(item.file).font(.headline).lineLimit(1).truncationMode(.middle).help(item.file)
+                    }
                     TextField("表示名", text: $item.name)
                     TextField("メモ", text: $item.note, axis: .vertical).lineLimit(1...3)
                     Toggle("切り替えに含める", isOn: $item.enabled)
@@ -420,7 +423,7 @@ struct PictureFields: View {
 
     var body: some View {
         let frame = adjustment.frame(for: size, in: canvas)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             Text("位置とサイズ").font(.headline)
             HStack {
                 SetNumberField(title: "X", value: factor($adjustment.offset.x, canvas.width), range: -canvas.width...canvas.width)

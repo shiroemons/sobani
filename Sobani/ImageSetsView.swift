@@ -34,7 +34,7 @@ struct ImageSetsView: View {
                     ContentUnavailableView {
                         Label("画像セットを作成", systemImage: "photo.stack")
                     } description: {
-                        Text("お気に入りの画像をまとめて、1枚ずつ表示できます。\n画像を追加したら、テンプレートで朝・昼・夜の予定を作れます。")
+                        Text("お気に入りの画像を1枚ずつ表示します。\n日替わりや朝・昼・夜の予定を作れます。")
                     } actions: {
                         Button("新しいセット", action: create).buttonStyle(.borderedProminent)
                         Button("ファイルから読み込む", action: setDialogAction(load))
@@ -151,8 +151,9 @@ struct ImageSetDetail: View {
                 ContentUnavailableView {
                     Label("ここに画像をドロップ", systemImage: "square.and.arrow.down")
                 } description: {
-                    Text("最初は毎日0時に順番に切り替わります。\n3枚まとめて追加すると、朝・昼・夜のテンプレートをすぐに使えます。")
+                    Text("最初は毎日0時に順番に切り替わります。\n3枚あれば「朝・昼・夜」も設定できます。")
                 } actions: { addButtons }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack {
                     Picker("編集内容", selection: $model.setSection) {
@@ -202,7 +203,7 @@ struct ImageSetDetail: View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 TextField("セット名", text: draft.name)
-                    .textFieldStyle(.plain).font(.title2.bold()).help("クリックして名前を変更")
+                    .textFieldStyle(.roundedBorder).font(.title2.bold()).help("クリックして名前を変更")
                 Text(editor.scopeLabel)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
             }
