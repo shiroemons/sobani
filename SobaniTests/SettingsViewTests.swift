@@ -313,6 +313,46 @@ import Testing
 }
 
 extension SettingsViewTests {
+    @Test func imageContextMenuOpensSettingsInTheSameManagementPanel() async throws {
+        configurePreferences()
+        session.hotkeyManager = editor.manager
+        let window = session.makeImageWindow(
+            image: NSImage(size: CGSize(width: 32, height: 32)),
+            displayName: "sample.png",
+            windowId: 1
+        )
+        defer { window.dismiss() }
+        let menu = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(menu)
+        let item = try #require(menu.item(withMenuTag: .settingsContext))
+        let index = menu.index(of: item)
+        let other = try #require(menu.item(withMenuTag: .otherSubmenu))
+        let close = try #require(menu.item(withMenuTag: .close))
+        #expect(menu.index(of: other) < index && index < menu.index(of: close))
+        #expect(menu.item(at: index + 1)?.isSeparatorItem == true)
+        #expect(item.title == L("menu.settings"))
+        #expect(item.keyEquivalent == "," && item.keyEquivalentModifierMask == .command)
+        item.title = "旧言語"
+        window.menuNeedsUpdate(menu)
+        #expect(item.title == L("menu.settings"))
+
+        menu.performActionForItem(at: index)
+        let editor = try #require(NSApp.windows.compactMap {
+            $0.contentViewController as? NSHostingController<ManagementPanelView>
+        }.first { $0.rootView.viewModel.appDelegate === session })
+        let panel = try #require(editor.view.window as? NSPanel)
+        defer { panel.performClose(nil) }
+        let host = ManagementPanelTestHost(panel: panel, view: editor.view)
+        let model = editor.rootView.viewModel
+        try await host.waitForLayout { panel.isVisible && model.selectedTab == .settings }
+        _ = try await toggle("management.snap_enabled", in: host)
+        model.selectedTab = .logs
+        try await host.waitForLayout { panel.title == L("management.logs") }
+        menu.performActionForItem(at: index)
+        try await host.waitForLayout { panel.isVisible && panel.title == L("management.settings") }
+        #expect(!session.settingsPanel.isVisible)
+    }
+
     @Test func statusMenuOpensOneSettingsWindowAndFollowsLanguage() async throws {
         configurePreferences()
         session.hotkeyManager = editor.manager

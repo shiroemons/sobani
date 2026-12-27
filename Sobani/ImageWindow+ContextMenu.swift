@@ -52,6 +52,17 @@ extension ImageWindow {
         menu.addItem(otherItem)
         menu.addItem(NSMenuItem.separator())
 
+        let settings = menu.addItem(
+            withTitle: L("menu.settings"),
+            action: #selector(showSettingsTab),
+            keyEquivalent: ","
+        )
+        settings.keyEquivalentModifierMask = .command
+        settings.tag = MenuItemTag.settingsContext.rawValue
+        settings.target = self
+        settings.image = SFSymbolUtils.icon("gearshape")
+        menu.addItem(.separator())
+
         let closeItem = NSMenuItem(title: L("menu.close_image"), action: #selector(closeThisWindow), keyEquivalent: "w")
         closeItem.tag = MenuItemTag.close.rawValue
         closeItem.target = self
@@ -84,6 +95,10 @@ extension ImageWindow {
 
     @objc func applyGhostModeFromMenu(_ sender: NSMenuItem) {
         setGhostMode(sender.state == .off)
+    }
+
+    @objc private func showSettingsTab() {
+        delegate?.showSettingsTab()
     }
 
     @objc private func contextMenuOpacitySliderChanged(_ sender: NSSlider) {
@@ -216,6 +231,7 @@ extension ImageWindow {
         .adjustPanelContext: "adjust.open",
         .addNewWindowSubmenu: "image.add_display",
         .otherSubmenu: "menu.other",
+        .settingsContext: "menu.settings",
         .close: "menu.close_image",
         .quit: "menu.quit",
         .quitWithoutSaving: "menu.quit_without_saving"

@@ -28,6 +28,11 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         viewModel.setPanelVisible(false)
     }
 
+    func showSettings() {
+        viewModel.selectedTab = .settings
+        show()
+    }
+
     func showSet(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
         if !viewModel.setSearch.isEmpty, !viewModel.filteredSets.contains(where: { $0.id == id }) {
             viewModel.setSearch = ""

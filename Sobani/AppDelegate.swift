@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var windowGeometryObservers: [NSObjectProtocol] = []
     private(set) var onboardingController: OnboardingWindowController?
     weak var lastHighlightedWindow: ImageWindow?
-    private var managementPanelController: ManagementPanelController?
+    private lazy var managementPanelController = ManagementPanelController(appDelegate: self)
     private(set) lazy var settingsPanel = SettingsWindowModel(appDelegate: self).makePanel()
 
     init(
@@ -472,17 +472,15 @@ extension AppDelegate {
     }
 
     @objc func showManagementPanel() {
-        if managementPanelController == nil {
-            managementPanelController = ManagementPanelController(appDelegate: self)
-        }
-        managementPanelController?.toggle()
+        managementPanelController.toggle()
+    }
+
+    func showSettingsTab() {
+        managementPanelController.showSettings()
     }
 
     func showSetEditor(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
-        if managementPanelController == nil {
-            managementPanelController = ManagementPanelController(appDelegate: self)
-        }
-        managementPanelController?.showSet(id, picture: picture, settingsFor: windowID)
+        managementPanelController.showSet(id, picture: picture, settingsFor: windowID)
     }
 }
 
