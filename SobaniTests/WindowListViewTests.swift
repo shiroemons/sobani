@@ -66,6 +66,28 @@ extension ManagementPanelHostingTests {
     }
 }
 
+extension ManagementPanelControllerTests {
+    @Test func initialFrameFitsTheAvailableSpaceIncludingTheToolbar() {
+        let toolbarHeight: CGFloat = 52
+        func frameSize(width: CGFloat, height: CGFloat) -> CGSize {
+            ManagementPanelController.initialFrameSize(
+                available: CGSize(width: width, height: height),
+                toolbarHeight: toolbarHeight
+            )
+        }
+
+        let large = frameSize(width: 1600, height: 1000)
+        #expect(large.width == AppConstants.managementPanelWidth)
+        #expect(large.height - toolbarHeight == AppConstants.managementPanelHeight)
+        #expect(frameSize(width: 1080, height: 660) == CGSize(width: 1048, height: 628))
+
+        let smallest = frameSize(width: 1024, height: 630)
+        let minimum = AppConstants.managementPanelMinimumContentSize
+        #expect(smallest.width == minimum.width)
+        #expect(smallest.height - toolbarHeight == minimum.height)
+    }
+}
+
 extension WindowSessionTests {
     @Test func imageSetPanelFitsTheVisibleScreenAndKeepsTheChosenSizeOnReopen() async throws {
         let set = try makeCats()
@@ -77,14 +99,13 @@ extension WindowSessionTests {
         let host = ManagementPanelTestHost(panel: panel, view: view)
         try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
 
-        ManagementPanelController.sizeForFirstDisplay(panel, available: CGSize(width: 1600, height: 1000))
-        #expect(panel.contentLayoutRect.width == AppConstants.managementPanelWidth)
-        #expect(panel.contentLayoutRect.height == AppConstants.managementPanelHeight)
-        let available = CGSize(width: 1080, height: 660)
-        ManagementPanelController.sizeForFirstDisplay(panel, available: available)
+        let available = panel.visibleScreenFrame.size
+        let compact = panel.minSize
+        #expect(panel.frame.width <= max(available.width, compact.width))
+        #expect(panel.frame.height <= max(available.height, compact.height))
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: compact), display: true)
         view.layoutSubtreeIfNeeded()
-        #expect(panel.frame.width <= available.width)
-        #expect(panel.frame.height <= available.height)
+        #expect(panel.frame.size == compact)
         let canvas = try #require(view.descendants(of: PictureDragView.self).first)
         #expect(panel.contentLayoutRect.contains(canvas.convert(canvas.bounds, to: nil)))
 
@@ -99,7 +120,6 @@ extension WindowSessionTests {
         }
         #expect(panel.contentLayoutRect.contains(inspector.convert(inspector.bounds, to: nil)))
 
-        let compact = panel.frame.size
         controller.close()
         controller.show()
         try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
