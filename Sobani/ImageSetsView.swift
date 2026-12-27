@@ -493,9 +493,17 @@ struct SetImageChooser: View {
     let model: ManagementPanelViewModel
     let existing: Set<String>
     let add: ([String]) -> Void
-    @State private var selection: Set<String> = []
-    @State private var query = ""
+    @State private var selection: Set<String>
+    @State private var query: String
     @Environment(\.dismiss) private var dismiss
+
+    init(model: ManagementPanelViewModel, existing: Set<String>, add: @escaping ([String]) -> Void) {
+        self.model = model
+        self.existing = existing
+        self.add = add
+        _selection = State(initialValue: [])
+        _query = State(initialValue: "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

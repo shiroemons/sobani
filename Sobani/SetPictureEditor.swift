@@ -3,8 +3,15 @@ import SwiftUI
 struct SetPictureEditor: View {
     @Binding var set: ImageSet
     @Bindable var model: ManagementPanelViewModel
-    @State private var aligning = false
-    @State private var removing = false
+    @State private var aligning: Bool
+    @State private var removing: Bool
+
+    init(set: Binding<ImageSet>, model: ManagementPanelViewModel) {
+        _set = set
+        self.model = model
+        _aligning = State(initialValue: false)
+        _removing = State(initialValue: false)
+    }
 
     private var selected: [SetPicture] {
         let selected = set.items.filter { model.selectedPictures.contains($0.id) }
@@ -392,8 +399,15 @@ struct SetNumberField: View {
     let title: String
     @Binding var value: CGFloat
     let range: ClosedRange<CGFloat>
-    @State private var input = ""
+    @State private var input: String
     @FocusState private var focused: Bool
+
+    init(title: String, value: Binding<CGFloat>, range: ClosedRange<CGFloat>) {
+        self.title = title
+        _value = value
+        self.range = range
+        _input = State(initialValue: "")
+    }
 
     var body: some View {
         HStack(spacing: 4) {

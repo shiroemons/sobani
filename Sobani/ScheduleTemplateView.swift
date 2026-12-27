@@ -5,9 +5,22 @@ struct ScheduleTemplateButton: View {
     let items: [SetPicture]
     let preferred: UUID?
     let images: ImageManager
-    var playback: SetPlayback?
+    let playback: SetPlayback?
     let apply: (ImageSchedule) -> Void
-    @State private var presenting = false
+    @State private var presenting: Bool
+
+    init(
+        schedule: ImageSchedule, items: [SetPicture], preferred: UUID?,
+        images: ImageManager, playback: SetPlayback? = nil, apply: @escaping (ImageSchedule) -> Void
+    ) {
+        self.schedule = schedule
+        self.items = items
+        self.preferred = preferred
+        self.images = images
+        self.playback = playback
+        self.apply = apply
+        _presenting = State(initialValue: false)
+    }
 
     var body: some View {
         Button("テンプレートから設定…", systemImage: "wand.and.stars", action: $presenting.present)

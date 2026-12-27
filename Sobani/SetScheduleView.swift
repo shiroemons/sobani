@@ -106,7 +106,18 @@ struct ExceptionRow: View {
     let items: [SetPicture]
     let images: ImageManager
     @Binding var schedule: ImageSchedule
-    @State private var expanded = true
+    @State private var expanded: Bool
+
+    init(
+        rule: Binding<ScheduleException>, items: [SetPicture],
+        images: ImageManager, schedule: Binding<ImageSchedule>
+    ) {
+        _rule = rule
+        self.items = items
+        self.images = images
+        _schedule = schedule
+        _expanded = State(initialValue: true)
+    }
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
@@ -173,8 +184,19 @@ struct SelectionPicker: View {
     @Binding var value: PictureSelection
     let items: [SetPicture]
     let images: ImageManager
-    var showsOrder = true
-    @State private var choosing = false
+    let showsOrder: Bool
+    @State private var choosing: Bool
+
+    init(
+        value: Binding<PictureSelection>, items: [SetPicture],
+        images: ImageManager, showsOrder: Bool = true
+    ) {
+        _value = value
+        self.items = items
+        self.images = images
+        self.showsOrder = showsOrder
+        _choosing = State(initialValue: false)
+    }
 
     private var candidates: [SetPicture] { items.filter { $0.enabled && value.includes($0.id) } }
 
@@ -344,7 +366,14 @@ struct SetWindowControls: View {
     let window: ImageWindow
     let set: ImageSet
     let options: SetPlayback
-    @State private var editing = false
+    @State private var editing: Bool
+
+    init(window: ImageWindow, set: ImageSet, options: SetPlayback) {
+        self.window = window
+        self.set = set
+        self.options = options
+        _editing = State(initialValue: false)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
