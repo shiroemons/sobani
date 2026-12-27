@@ -478,11 +478,11 @@ extension AppDelegate {
         managementPanelController?.toggle()
     }
 
-    func showSetEditor(_ id: UUID, picture: UUID?) {
+    func showSetEditor(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
         if managementPanelController == nil {
             managementPanelController = ManagementPanelController(appDelegate: self)
         }
-        managementPanelController?.showSet(id, picture: picture)
+        managementPanelController?.showSet(id, picture: picture, settingsFor: windowID)
     }
 }
 

@@ -61,6 +61,11 @@ extension ImageWindow {
         (delegate as? AppDelegate)?.showSetEditor(playback.setID, picture: displayedPicture?.id)
     }
 
+    @objc func editSetWindow() {
+        guard let playback else { return }
+        (delegate as? AppDelegate)?.showSetEditor(playback.setID, picture: displayedPicture?.id, settingsFor: windowId)
+    }
+
     @objc func toggleSetPause() {
         guard var options = playback else { return }
         options.paused = options.paused == nil ? displayedPicture?.id : nil
@@ -177,12 +182,14 @@ extension NSMenu {
             ("前の画像", #selector(ImageWindow.previousPicture), "backward.end"),
             ("次の画像", #selector(ImageWindow.nextPicture), "forward.end"),
             (pause, #selector(ImageWindow.toggleSetPause), playback.paused == nil ? "pause" : "play"),
+            ("このウィンドウの個別設定…", #selector(ImageWindow.editSetWindow), "macwindow"),
             ("この画像だけ調整…", #selector(ImageWindow.editSet), "slider.horizontal.3")
         ] {
             let item = addItem(withTitle: label, action: action, keyEquivalent: "")
             item.target = window
             item.image = SFSymbolUtils.icon(icon)
-            item.isEnabled = window.displayedPicture != nil || action == #selector(ImageWindow.editSet)
+            let editing = action == #selector(ImageWindow.editSet) || action == #selector(ImageWindow.editSetWindow)
+            item.isEnabled = window.displayedPicture != nil || editing
         }
     }
 }

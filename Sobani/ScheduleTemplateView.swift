@@ -5,6 +5,7 @@ struct ScheduleTemplateButton: View {
     let items: [SetPicture]
     let preferred: UUID?
     let images: ImageManager
+    var playback: SetPlayback?
     let apply: (ImageSchedule) -> Void
     @State private var presenting = false
 
@@ -16,7 +17,7 @@ struct ScheduleTemplateButton: View {
 
     func editor() -> ScheduleTemplateView {
         ScheduleTemplateView(
-            schedule: schedule, draft: ScheduleTemplateDraft(items: items, preferred: preferred),
+            schedule: schedule, draft: ScheduleTemplateDraft(items: items, preferred: preferred, playback: playback),
             images: images, apply: apply
         )
     }
@@ -38,7 +39,12 @@ struct ScheduleTemplateView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("切り替えのテンプレート").font(.title2.bold())
+            HStack {
+                Text("切り替えのテンプレート").font(.title2.bold())
+                Spacer()
+                Label(draft.playback == nil ? "セット共通" : "このウィンドウだけ", systemImage: draft.playback == nil ? "photo.stack" : "macwindow")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             HStack(spacing: 8) {
                 ForEach(ScheduleTemplateDraft.Kind.allCases, id: \.self) { kind in
                     choice(kind)

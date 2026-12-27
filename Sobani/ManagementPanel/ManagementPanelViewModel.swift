@@ -30,6 +30,18 @@ final class ManagementPanelViewModel {
     var selectedWindowIds: Set<Int> = []
     var selectedRegisteredImageName: String?
     var selectedSetID: UUID?
+    @Observable final class SetWindowRequest: Identifiable {
+        var windowID: Int?
+
+        init(windowID: Int?) { self.windowID = windowID }
+        func select(_ id: Int) { windowID = id }
+    }
+    var setWindowRequest: SetWindowRequest? {
+        didSet {
+            if setWindowRequest == nil { highlightSetWindow(nil) }
+        }
+    }
+    private(set) weak var highlightedSetWindow: ImageWindow?
     var setSearch = ""
     var primaryPicture: UUID?
     var selectedPictures: Set<UUID> = []
@@ -112,6 +124,7 @@ final class ManagementPanelViewModel {
             refreshRegisteredImageNames()
             if selectedTab == .layouts { presetBrowser.reload(presetManager.loadPresets()) }
         } else {
+            setWindowRequest = nil
             activeFileDialog?.cancel(nil)
             activeFileDialog = nil
             presetBrowser.releasePreviews()
@@ -298,6 +311,17 @@ extension ManagementPanelViewModel {
 
     func findImageWindow(by windowId: Int) -> ImageWindow? {
         appDelegate?.imageWindow(forWindowId: windowId)
+    }
+
+    func windows(using setID: UUID) -> [WindowInfo] {
+        windows.filter { $0.playback?.setID == setID }
+    }
+
+    // シートの終了アニメーション中に別の窓を選んでも、青枠を残さない。
+    func highlightSetWindow(_ window: ImageWindow?) {
+        highlightedSetWindow?.hideHighlightBorder()
+        highlightedSetWindow = window
+        window?.showHighlightBorder()
     }
 
     // MARK: - Dialogs

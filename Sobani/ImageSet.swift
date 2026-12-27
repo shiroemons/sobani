@@ -94,6 +94,8 @@ struct SetPlayback: Codable, Equatable, Sendable {
     var independentSeed: UInt64?
     var customSchedule: ImageSchedule?
     var transition: SetTransition?
+
+    var sharedSettings: Self { Self(setID: setID, paused: paused) }
 }
 
 struct SetForecast {

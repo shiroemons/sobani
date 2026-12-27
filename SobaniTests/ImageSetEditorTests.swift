@@ -486,6 +486,114 @@ extension WindowSessionTests {
         #expect(images.sets[set.id] == set)
     }
 
+    @Test func imageSetWindowPickerTracksOnlyWindowsUsingTheEditedSet() async throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let editor = ImageSetEditor(model: model, set: set)
+        #expect(editor.scopeLabel == "このセットに自動保存")
+        let empty = ManagementPanelTestHost(SetWindowPicker(model: model, set: set, request: .init(windowID: nil)))
+        empty.panel.close()
+        session.addSetWindow(set)
+        let right = try #require(session.zOrderedWindows.first)
+        editor.openWindowSettings()
+        #expect(model.setWindowRequest?.windowID == right.windowId)
+        let single = ManagementPanelTestHost(editor.windowPicker(try #require(model.setWindowRequest)))
+        single.panel.close()
+        model.setWindowRequest = nil
+        session.addSetWindow(set)
+        let left = try #require(session.zOrderedWindows.first)
+        var other = set
+        other.id = UUID()
+        try #require(images.sets.put(other))
+        session.addSetWindow(other)
+        model.triggerRefresh()
+        #expect(editor.windows.map(\.id) == [left.windowId, right.windowId])
+        #expect(editor.scopeLabel.contains("2つのウィンドウ"))
+        model.setSection = 1
+        #expect(editor.scopeLabel.contains("2 / 2 ウィンドウが連動"))
+        left.configureSet(.init(setID: set.id, customSchedule: ImageSchedule(mode: .times)))
+        model.triggerRefresh()
+        #expect(editor.scopeLabel.contains("1 / 2 ウィンドウが連動"))
+        model.setSection = 2
+        #expect(editor.scopeLabel.contains("プレビュー"))
+        editor.openWindowSettings()
+        let request = try #require(model.setWindowRequest)
+        #expect(request.windowID == nil)
+        let picker = editor.windowPicker(request)
+        let host = ManagementPanelTestHost(picker)
+        defer { host.panel.close() }
+        let row = picker.row(window: left, info: try #require(editor.windows.first))
+        let otherRow = picker.row(window: right, info: try #require(editor.windows.last))
+        otherRow.highlight(true)
+        row.highlight(true)
+        otherRow.highlight(false)
+        #expect(left.window.contentView?.layer?.borderWidth == 3)
+        #expect(right.window.contentView?.layer?.borderWidth == 0)
+        row.highlight(false)
+        #expect(left.window.contentView?.layer?.borderWidth == 0)
+        row.select()
+        #expect(request.windowID == left.windowId)
+        try await host.waitForLayout { model.highlightedSetWindow === left }
+        model.setPanelVisible(false)
+        #expect(model.setWindowRequest == nil)
+        #expect(left.window.contentView?.layer?.borderWidth == 0)
+    }
+
+    @Test func imageSetWindowSettingsRespectManualSelectionPauseAndChangingSets() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        window.nextPicture()
+        let common = try #require(window.playback)
+        let controls = SetWindowControls(window: window, set: set, options: common)
+        #expect(controls.forecast(at: Date())?.current.picture == window.displayedPicture)
+        #expect(controls.forecast(at: Date())?.current.reason.title == "手動で表示中")
+        let options = SetPlayback(setID: set.id, independentSeed: 2, customSchedule: ImageSchedule(mode: .times))
+        let custom = WindowScheduleSheet(window: window, set: set, options: options)
+        let host = ManagementPanelTestHost(custom, size: CGSize(width: 680, height: 650))
+        defer { host.panel.close() }
+        window.toggleSetPause()
+        let paused = try #require(window.playback?.paused)
+        try host.confirmSetDialog()
+        try await host.waitForLayout { window.playback?.customSchedule == options.customSchedule }
+        let applied = try #require(window.playback)
+        #expect(applied.paused == paused)
+        let reset = applied.sharedSettings
+        #expect(reset == SetPlayback(setID: set.id, paused: paused))
+        let shared = WindowScheduleSheet(window: window, set: set, options: reset)
+        let resetHost = ManagementPanelTestHost(shared)
+        defer { resetHost.panel.close() }
+        try resetHost.confirmSetDialog()
+        try await resetHost.waitForLayout { window.playback == reset }
+        #expect(window.displayedPicture?.id == paused)
+        #expect(window.selectRegisteredImage(named: set.items[0].file))
+        try host.confirmSetDialog()
+        #expect(window.playback == nil)
+    }
+
+    @Test func imageSetTemplateForOneWindowStaysInTheSheetUntilConfirmed() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        var draft = SetPlayback(setID: set.id, independentSeed: 1, customSchedule: set.schedule)
+        let button = ScheduleTemplateButton(
+            schedule: set.schedule, items: set.items, preferred: nil,
+            images: images, playback: draft, apply: { draft.customSchedule = $0 }
+        )
+        let template = ManagementPanelTestHost(button.editor(), size: CGSize(width: 604, height: 410))
+        defer { template.panel.close() }
+        try template.confirmSetDialog()
+        try await template.waitForLayout { draft.customSchedule?.mode == .times }
+        #expect(window.playback?.customSchedule == nil)
+        let panel = ManagementPanelTestHost(WindowScheduleSheet(window: window, set: set, options: draft))
+        defer { panel.panel.close() }
+        try panel.confirmSetDialog()
+        try await panel.waitForLayout { window.playback == draft }
+        #expect(images.sets[set.id] == set)
+    }
+
     @Test func imageSetCalendarPlaysOneDayWithoutChangingTheWindow() async throws {
         var cats = try makeCats()
         session.addSetWindow(cats)

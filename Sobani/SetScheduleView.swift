@@ -20,7 +20,7 @@ struct SetScheduleView: View {
                             HStack {
                                 Text("間隔")
                                 TextField("分", value: $schedule.interval, format: .number)
-                                    .frame(width: 62).multilineTextAlignment(.trailing)
+                                    .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 62).multilineTextAlignment(.trailing)
                                 Text("分")
                                 if schedule.interval.isMultiple(of: 60) { Text("（\(schedule.interval / 60)時間）") }
                             }
@@ -225,14 +225,16 @@ struct SelectionPicker: View {
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!item.enabled)
             }
-            Button("完了", action: setAction(false, $choosing.update)).keyboardShortcut(.defaultAction)
+            Button("完了", action: finish).keyboardShortcut(.defaultAction)
         }.padding(14).frame(width: 318, height: 360)
     }
 
     func choose(_ id: UUID) {
         value.toggle(id)
-        if value.order == .fixed { choosing = false }
+        if value.order == .fixed { finish() }
     }
+
+    private func finish() { choosing = false }
 }
 
 struct SetTransitionEditor: View {
@@ -251,6 +253,91 @@ struct SetTransitionEditor: View {
     }
 }
 
+struct SetWindowPicker: View {
+    let model: ManagementPanelViewModel
+    let set: ImageSet
+    let request: ManagementPanelViewModel.SetWindowRequest
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let windows = model.windows(using: set.id)
+        if let target = windows.first(where: { $0.id == request.windowID }),
+           let window = model.findImageWindow(by: target.id), let options = window.playback, options.setID == set.id {
+            WindowScheduleSheet(window: window, set: set, options: options)
+                .id(target.id)
+                .onAppear(perform: setAction(window, model.highlightSetWindow))
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("個別設定するウィンドウを選択").font(.title2.bold())
+                if windows.isEmpty {
+                    Text("このセットを使用中のウィンドウはありません。")
+                } else {
+                    Text("ポインターを合わせると、対象のウィンドウを青い枠で示します。")
+                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(spacing: 6) {
+                            ForEach(windows) { info in
+                                if let window = model.findImageWindow(by: info.id) {
+                                    row(window: window, info: info)
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: min(360, CGFloat(windows.count) * 70))
+                }
+                HStack {
+                    Spacer()
+                    Button("閉じる", action: dismiss.callAsFunction).keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(22).frame(width: 474)
+        }
+    }
+
+    func row(window: ImageWindow, info: ManagementPanelViewModel.WindowInfo) -> SetWindowRow {
+        SetWindowRow(model: model, window: window, info: info, select: setAction(info.id, request.select))
+    }
+}
+
+struct SetWindowRow: View {
+    let model: ManagementPanelViewModel
+    let window: ImageWindow
+    let info: ManagementPanelViewModel.WindowInfo
+    let select: () -> Void
+    private var hovered: Bool { model.highlightedSetWindow === window }
+
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: 12) {
+                if let image = info.thumbnail {
+                    Image(nsImage: image).resizable().scaledToFit()
+                        .frame(width: 44, height: 44).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ID \(info.id) · \(info.displayName)").fontWeight(.medium).lineLimit(1)
+                    Text(info.isHidden ? "非表示" : info.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Text(info.playback?.customSchedule == nil ? "共通の予定" : "個別の予定").font(.callout)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .padding(10)
+            .background(hovered ? Color.accentColor.opacity(0.14) : .secondary.opacity(0.07), in: .rect(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover(perform: highlight)
+    }
+
+    func highlight(_ active: Bool) {
+        if active {
+            model.highlightSetWindow(window)
+        } else if hovered {
+            model.highlightSetWindow(nil)
+        }
+    }
+}
+
 struct SetWindowControls: View {
     let window: ImageWindow
     let set: ImageSet
@@ -259,7 +346,16 @@ struct SetWindowControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(set.name, systemImage: "photo.stack.fill").font(.headline)
+            HStack {
+                Label(set.name, systemImage: "photo.stack.fill").font(.headline).lineLimit(1)
+                Spacer()
+                Text(options.customSchedule == nil ? "共通の予定" : "個別の予定").foregroundStyle(.secondary)
+            }
+            TimelineView(.everyMinute) { tick in
+                if let forecast = forecast(at: tick.date) {
+                    SetForecastView(forecast: forecast, images: window.imageManager, currentLabel: "このウィンドウ")
+                }
+            }
             HStack {
                 Button("前", systemImage: "backward.end", action: window.previousPicture).labelStyle(.iconOnly)
                 Button(options.paused == nil ? "一時停止" : "再開", action: window.toggleSetPause)
@@ -268,11 +364,22 @@ struct SetWindowControls: View {
                 Button("個別設定…", action: $editing.present)
             }
             Button("この画像だけ調整…", action: window.editSet)
+            Text("画像の調整は同じセットを使うすべてのウィンドウに反映されます。")
+                .font(.caption).foregroundStyle(.secondary)
         }
-        .sheet(isPresented: $editing, content: editor)
+        .sheet(isPresented: $editing, onDismiss: window.hideHighlightBorder, content: editor)
     }
 
-    func editor() -> WindowScheduleSheet { WindowScheduleSheet(window: window, set: set, options: options) }
+    func editor() -> some View {
+        WindowScheduleSheet(window: window, set: set, options: options)
+            .onAppear(perform: window.showHighlightBorder)
+            .onDisappear(perform: window.hideHighlightBorder)
+    }
+
+    func forecast(at date: Date) -> SetForecast? {
+        let manual = window.manualSlot == nil ? nil : window.displayedPicture
+        return SetForecast(set: set, at: date, playback: options, manualPicture: manual)
+    }
 }
 
 struct WindowScheduleSheet: View {
@@ -288,26 +395,54 @@ struct WindowScheduleSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("このウィンドウの設定").font(.title2.bold())
-            Toggle("画像を別々に選ぶ（同じ画像になる場合があります）", isOn: $options.independentSeed.hasOverride(default: UInt64.random(in: 1...UInt64.max)))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold())
+            Text("変更はこのウィンドウだけに反映されます。「\(set.name)」の共通設定は変わりません。")
+                .foregroundStyle(.secondary).lineLimit(2)
+            Divider()
+            Toggle("画像を別々に選ぶ", isOn: $options.independentSeed.hasOverride(default: UInt64.random(in: 1...UInt64.max)))
+            Text("順番とシャッフルで別々に選びます。同じ画像になることもあります。「固定」の場合は指定した画像を表示します。")
+                .font(.callout).foregroundStyle(.secondary)
             Toggle("切り替え演出を変更する", isOn: $options.transition.hasOverride(default: set.transition))
             if let transition = Binding($options.transition) { SetTransitionEditor(transition: transition) }
-            Toggle("このウィンドウだけ予定を変更する", isOn: $options.customSchedule.hasOverride(default: set.schedule))
+            HStack {
+                Toggle("このウィンドウだけ予定を変更する", isOn: $options.customSchedule.hasOverride(default: set.schedule))
+                Spacer()
+                if let plan = Binding($options.customSchedule) {
+                    ScheduleTemplateButton(
+                        schedule: plan.wrappedValue, items: set.items, preferred: window.displayedPicture?.id,
+                        images: window.imageManager, playback: options, apply: plan.update
+                    )
+                }
+            }
+            Text(options.customSchedule == nil ? "セットの予定に連動します。" : "共通の予定をコピーして編集します。以降、セットの予定の変更は反映されません。")
+                .font(.callout).foregroundStyle(.secondary)
             if let plan = Binding($options.customSchedule) {
                 SetScheduleView(schedule: plan, items: set.items, images: window.imageManager)
-            } else {
-                Text("「\(set.name)」のスケジュールと連動しています。").foregroundStyle(.secondary)
+            }
+            Divider()
+            TimelineView(.everyMinute) { tick in
+                if let forecast = SetForecast(set: set, at: tick.date, playback: options) {
+                    SetForecastView(forecast: forecast, images: window.imageManager, currentLabel: "適用後")
+                }
             }
             HStack {
+                Button("共通設定に戻す", action: setAction(options.sharedSettings, $options.update))
+                    .disabled(options == options.sharedSettings)
                 Spacer()
-                Button("キャンセル", action: dismiss.callAsFunction)
-                Button("適用") {
-                    window.configureSet(options)
-                    dismiss()
-                }.keyboardShortcut(.defaultAction)
+                Button("キャンセル", action: dismiss.callAsFunction).keyboardShortcut(.cancelAction)
+                Button("このウィンドウに適用", action: confirm).keyboardShortcut(.defaultAction)
             }
         }
         .padding(22).frame(width: 680, height: options.customSchedule == nil ? nil : 650)
+    }
+
+    func confirm() {
+        defer { dismiss() }
+        guard let current = window.playback, current.setID == set.id else { return }
+        // 編集中のホットキー操作による一時停止を、開いた時点の状態に巻き戻さない。
+        var updated = options
+        updated.paused = current.paused
+        if updated != current { window.configureSet(updated) }
     }
 }

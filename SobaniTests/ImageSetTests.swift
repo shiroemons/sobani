@@ -115,6 +115,20 @@ import Testing
         }
     }
 
+    @Test func independentTemplatePreviewMatchesTheWindowAndLeavesTheCommonPlanIntact() throws {
+        let set = try cats()
+        let start = try date(4)
+        var options = SetPlayback(setID: set.id, independentSeed: 1)
+        var draft = ScheduleTemplateDraft(items: set.items, preferred: nil, now: start, playback: options)
+        for kind in [ScheduleTemplateDraft.Kind.daily, .shuffle] {
+            draft.kind = kind
+            options.customSchedule = draft.applying(to: set.schedule)
+            let actual = try (4...6).compactMap { try set.selection(at: date($0), playback: options) }
+            #expect(draft.firstPictures == actual)
+            #expect(set.selection(at: start) == white)
+        }
+    }
+
     @Test func anniversaryTemplateAddsOneDayWithoutReplacingOtherRules() throws {
         var set = try cats()
         let day = ScheduleDay(date: try date(4))
@@ -451,6 +465,34 @@ extension WindowSessionTests {
         defer { editor.view.window?.performClose(nil) }
         #expect(editor.rootView.viewModel.selectedTab == .sets)
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
+    }
+
+    @Test func imageSetContextMenuOpensSettingsForTheClickedWindow() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let target = try #require(session.zOrderedWindows.first)
+        session.addSetWindow(set)
+        let menu = try #require(target.imageView.menu)
+        target.menuNeedsUpdate(menu)
+        let entry = try #require(menu.item(withTitle: "このウィンドウの個別設定…"))
+        #expect(entry.isEnabled)
+        menu.performActionForItem(at: menu.index(of: entry))
+        let editor = try #require(NSApp.windows.compactMap {
+            $0.contentViewController as? NSHostingController<ManagementPanelView>
+        }.first { $0.rootView.viewModel.appDelegate === session })
+        let panel = try #require(editor.view.window as? NSPanel)
+        let model = editor.rootView.viewModel
+        defer {
+            model.setWindowRequest = nil
+            panel.performClose(nil)
+        }
+        #expect(model.setWindowRequest?.windowID == target.windowId)
+        #expect(model.selectedSetID == set.id)
+        let host = ManagementPanelTestHost(panel: panel, view: editor.view)
+        try await host.waitForLayout { panel.attachedSheet != nil && target.window.contentView?.layer?.borderWidth == 3 }
+        model.setWindowRequest = nil
+        #expect(target.window.contentView?.layer?.borderWidth == 0)
+        try await host.waitForLayout { panel.attachedSheet == nil }
     }
 
     @Test func imageSetPauseAndLayoutSurviveDiskRestore() throws {

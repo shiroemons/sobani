@@ -72,14 +72,16 @@ struct ScheduleTemplateDraft {
     var minute = 0
     var anniversary: ScheduleException
     let pictures: [SetPicture]
+    let playback: SetPlayback?
     private let anchor: ScheduleDay
     private let daily = PictureSelection()
 
-    init(items: [SetPicture], preferred: UUID?, now: Date = Date()) {
+    init(items: [SetPicture], preferred: UUID?, now: Date = Date(), playback: SetPlayback? = nil) {
         let active = items.filter(\.enabled)
         let day = ScheduleDay(date: now)
         anchor = day
         pictures = active
+        self.playback = playback
         slots = DailySlot.dayParts
         if !active.isEmpty {
             for index in slots.indices {
@@ -107,7 +109,7 @@ struct ScheduleTemplateDraft {
 
     var firstPictures: [SetPicture] {
         (0..<min(3, pictures.count)).compactMap { index in
-            PictureSlot(selection: dailySelection, ordinal: index, rule: nil).picture(in: pictures, seed: 0)
+            PictureSlot(selection: dailySelection, ordinal: index, rule: nil).picture(in: pictures, seed: playback?.independentSeed ?? 0)
         }
     }
 

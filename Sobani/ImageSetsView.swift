@@ -177,6 +177,7 @@ struct ImageSetDetail: View {
         .overlay { if targeted { RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: 3) } }
         .dropDestination(for: URL.self, action: editor.drop, isTargeted: $targeted.update)
         .sheet(isPresented: $choosing, content: editor.chooser)
+        .sheet(item: $model.setWindowRequest, content: editor.windowPicker)
         .confirmationDialog("「\(set.name)」を削除しますか？", isPresented: $deleting) {
             Button("セットを削除", role: .destructive, action: editor.delete)
         } message: {
@@ -199,8 +200,12 @@ struct ImageSetDetail: View {
 
     private var header: some View {
         HStack {
-            TextField("セット名", text: draft.name)
-                .textFieldStyle(.plain).font(.title2.bold()).help("クリックして名前を変更")
+            VStack(alignment: .leading, spacing: 3) {
+                TextField("セット名", text: draft.name)
+                    .textFieldStyle(.plain).font(.title2.bold()).help("クリックして名前を変更")
+                Text(editor.scopeLabel)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
+            }
             ToolbarIconButton(systemImage: "arrow.uturn.backward", help: "取り消す", action: editor.undo)
                 .disabled(!editor.canUndo)
             ToolbarIconButton(systemImage: "slider.horizontal.3", help: "表示枠と切り替え演出", action: $options.present)
@@ -212,6 +217,10 @@ struct ImageSetDetail: View {
                 Button("セットを削除…", role: .destructive, action: $deleting.present)
             } label: { Label("セットの操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
             .menuStyle(.borderlessButton).fixedSize()
+            if !editor.windows.isEmpty {
+                Button("個別設定…", systemImage: "macwindow", action: editor.openWindowSettings)
+                    .help("切り替え方をウィンドウごとに設定")
+            }
             Button("ウィンドウに追加", action: editor.show)
             .buttonStyle(.borderedProminent).disabled(set.active.isEmpty)
         }
@@ -339,6 +348,27 @@ final class ImageSetEditor {
         set.schedule = schedule
         flush()
         model.setSection = 1
+    }
+
+    var windows: [ManagementPanelViewModel.WindowInfo] { model.windows(using: set.id) }
+
+    var scopeLabel: String {
+        let targets = windows
+        guard !targets.isEmpty else { return "このセットに自動保存" }
+        if model.setSection == 0 { return "画像の調整を\(targets.count)つのウィンドウに反映 · 自動保存" }
+        let custom = targets.count { $0.playback?.customSchedule != nil }
+        let usage = "\(targets.count - custom) / \(targets.count) ウィンドウが連動"
+        return model.setSection == 1 ? "共通の予定 · \(usage) · 自動保存" : "共通の予定をプレビュー · \(usage)"
+    }
+
+    func openWindowSettings() {
+        flush()
+        let targets = windows
+        model.setWindowRequest = .init(windowID: targets.count == 1 ? targets.first?.id : nil)
+    }
+
+    func windowPicker(_ request: ManagementPanelViewModel.SetWindowRequest) -> SetWindowPicker {
+        SetWindowPicker(model: model, set: set, request: request)
     }
 
     func canvasSettings() -> SetCanvasSettings { SetCanvasSettings(set: Bindable(self).set) }
