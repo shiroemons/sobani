@@ -326,6 +326,28 @@ extension WindowSessionTests {
         #expect(model.setSection == 0)
     }
 
+    @Test(arguments: [false, true])
+    func imageSetHeaderAlignsNameAndActionsWithOrWithoutWindows(inUse: Bool) throws {
+        let set = inUse ? try makeCats() : ImageSet(name: "新しいセット")
+        if inUse { session.addSetWindow(set) }
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(
+            ImageSetDetail(model: model, set: set),
+            size: CGSize(width: 670, height: 760)
+        )
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let name = try #require(host.view.descendants(of: NSTextField.self).first { $0.stringValue == set.name })
+        let menu = try #require(host.view.descendants(of: NSPopUpButton.self).first)
+        let fieldFrame = name.convert(name.bounds, to: host.view)
+        let menuFrame = menu.convert(menu.bounds, to: host.view)
+        #expect(fieldFrame.maxX < menuFrame.minX)
+        #expect(abs(fieldFrame.midY - menuFrame.midY) <= 1)
+    }
+
     @Test func imageSetCreationSelectionUndoAndFileDialogs() async throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)

@@ -62,15 +62,16 @@ struct ImageSetsView: View {
 
     private var sidebar: some View {
         VStack(spacing: 8) {
-            HStack {
-                Text("マイセット").font(.headline)
-                Spacer()
+            HStack(spacing: 4) {
+                Text("マイセット").font(.headline).fixedSize()
+                Spacer(minLength: 0)
                 ToolbarIconButton(systemImage: "square.and.arrow.down", help: "読み込む", action: setDialogAction(load))
                 ToolbarIconButton(systemImage: "plus", help: "新しいセット", action: create)
             }
+            .controlSize(.small)
             .modifier(PanelGlassGroup())
             .foregroundStyle(Color(nsColor: .labelColor))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             TextField("セット名で検索", text: $model.setSearch).padding(.horizontal, 10)
             List(selection: selection) {
                 ForEach(library.collections.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { set in
@@ -167,7 +168,7 @@ struct ImageSetDetail: View {
                         Text("スケジュール").tag(1)
                         Text("カレンダー").tag(2)
                     }
-                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
+                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410, alignment: .leading)
                     Spacer()
                     ScheduleTemplateButton(
                         schedule: set.schedule, items: set.items, preferred: pictures.current?.id,
@@ -206,13 +207,19 @@ struct ImageSetDetail: View {
     }
 
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
                 TextField("セット名", text: draft.name)
                     .textFieldStyle(.roundedBorder).font(.title2.bold()).help("クリックして名前を変更")
-                Text(editor.scopeLabel)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
+                headerActions
             }
+            Text(editor.scopeLabel)
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
+        }
+    }
+
+    private var headerActions: some View {
+        HStack {
             HStack {
                 ToolbarIconButton(systemImage: "arrow.uturn.backward", help: "取り消す", action: editor.undo)
                     .disabled(!editor.canUndo)
@@ -233,8 +240,9 @@ struct ImageSetDetail: View {
                     .help("切り替え方をウィンドウごとに設定")
             }
             Button("ウィンドウに追加", action: editor.show)
-            .buttonStyle(.borderedProminent).disabled(set.active.isEmpty)
+                .buttonStyle(.borderedProminent).disabled(set.active.isEmpty)
         }
+        .fixedSize()
     }
 
     private var addButtons: some View {
