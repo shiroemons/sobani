@@ -145,7 +145,7 @@
         "name": "キーボードショートカットは？",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + M で管理パネルを表示できます。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。"
+          "text": "Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + Shift + G で現在の画面のみゴーストモードを切り替え、Option + M で管理パネルを表示できます。画像セットは Control + Option + N で次の画像へ進み、Control + Option + P で一時停止・再開します。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。"
         }
       },
       {
@@ -233,7 +233,7 @@
         "name": "「開発元が未確認」と表示されて起動できない",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "ご安心ください。これはmacOSのGatekeeper機能による警告で、Mac App Store以外から入手したすべてのアプリに表示される一般的なものです。Sobani.appを右クリック（またはControlキーを押しながらクリック）し、「開く」を選択してください。確認ダイアログが表示されるので「開く」をクリックします。この操作は初回のみ必要です。Homebrewでインストールした場合はこの問題は発生しません。Sobaniはオープンソースソフトウェアで、ソースコードは誰でもGitHubで確認できます。世界中の開発者が内容を検証可能な透明性の高いアプリです。"
+          "text": "配布しているSobaniはAppleの公証を受けているため、通常この警告は表示されません。表示された場合は、ダウンロードしたファイルが壊れているか、公式以外から入手した可能性があります。いったんSobani.appを削除し、GitHub ReleasesまたはHomebrewから入れ直してください。初回起動時に「インターネットからダウンロードされたアプリケーションです」と確認された場合は、「開く」をクリックすると起動できます。"
         }
       },
       {
@@ -310,6 +310,14 @@
       },
       {
         "@type": "Question",
+        "name": "時間帯や記念日に合わせて画像を自動で切り替えられますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "はい。「画像セット」を使うと、複数の画像を1つのウィンドウに1枚ずつ自動で表示できます。1. 管理パネルの「画像セット」タブで「新しいセット」を押し、画像をまとめてドロップします。2. 「テンプレートから設定…」で「朝・昼・夜」「日替わり」「シャッフル」「記念日」のいずれかを選びます。3. 「ウィンドウに追加」を押すと、デスクトップに表示されます。切り替わる予定は「カレンダー」で確認できます。画像の右クリックメニューから、好きな画像で一時停止することもできます。"
+        }
+      },
+      {
+        "@type": "Question",
         "name": "仕事中にすばやく非表示にしたい",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -369,7 +377,7 @@
         "name": "画像を季節やイベントごとに簡単に入れ替えるコツは？",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "いくつかの方法があります。右クリック「画像を差し替え（配置を維持）」から位置・サイズを維持したまま画像を変更できます。Optionキーを押しながらドラッグ＆ドロップでも同様に位置を維持して差し替えられます。季節やイベントごとのウィンドウ配置をレイアウトプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。"
+          "text": "いくつかの方法があります。右クリック「画像を差し替え（配置を維持）」から位置・サイズを維持したまま画像を変更できます。Optionキーを押しながらドラッグ＆ドロップでも同様に位置を維持して差し替えられます。季節やイベントごとのウィンドウ配置をレイアウトプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。画像セットに期間や記念日を指定しておくと、その日が来たときに自動で切り替わります。"
         }
       },
       {
@@ -650,7 +658,7 @@
               <span data-i18n="faq.q41">画像を季節やイベントごとに簡単に入れ替えるコツは？</span>
               <svg class="faq-chevron w-5 h-5 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </summary>
-            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a41">いくつかの方法で簡単に入れ替えられます。<br><br><strong>方法1: 右クリック「画像を差し替え（配置を維持）」</strong><br>位置・サイズ・回転・不透明度を維持したまま画像だけを変更できます。<br><br><strong>方法2: Option + ドラッグ＆ドロップ</strong><br>Optionキーを押しながら新しい画像をドロップしても、同じく位置を維持して差し替えられます。<br><br><strong>方法3: レイアウトプリセットで保存</strong><br>季節やイベントごとのウィンドウ配置をプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。<br><br>季節の写真やイベントのビジュアルで、デスクトップの模様替えをお楽しみください。</div>
+            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a41">いくつかの方法で簡単に入れ替えられます。<br><br><strong>方法1: 右クリック「画像を差し替え（配置を維持）」</strong><br>位置・サイズ・回転・不透明度を維持したまま画像だけを変更できます。<br><br><strong>方法2: Option + ドラッグ＆ドロップ</strong><br>Optionキーを押しながら新しい画像をドロップしても、同じく位置を維持して差し替えられます。<br><br><strong>方法3: レイアウトプリセットで保存</strong><br>季節やイベントごとのウィンドウ配置をプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。<br><br><strong>方法4: 画像セットで自動化</strong><br>期間や記念日を指定しておくと、その日が来たときに画像が自動で切り替わります。<br><br>季節の写真やイベントのビジュアルで、デスクトップの模様替えをお楽しみください。</div>
           </details>
 
           <details class="glass-card overflow-hidden group">
@@ -683,6 +691,14 @@
               <svg class="faq-chevron w-5 h-5 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </summary>
             <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a31">メニューバーのSobaniアイコンをクリックし、「クイック設定」>「デフォルト画像を変更...」を選択してください。ファイル選択ダイアログが開くので、好きな画像を選ぶだけです。<br><br>デフォルト画像をリセットしたい場合は、「クイック設定」メニューから「デフォルト画像をリセット」を選択するとSobaniのマスコットに戻ります。</div>
+          </details>
+
+          <details class="glass-card overflow-hidden group">
+            <summary class="flex items-center justify-between px-6 py-4 text-left font-medium text-slate-900 dark:text-slate-100">
+              <span data-i18n="faq.q58">時間帯や記念日に合わせて画像を自動で切り替えられますか？</span>
+              <svg class="faq-chevron w-5 h-5 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a58">はい。「画像セット」を使うと、複数の画像を1つのウィンドウに1枚ずつ自動で表示できます。<br><br>1. 管理パネルの「画像セット」タブで「新しいセット」を押し、画像をまとめてドロップします。<br>2. 「テンプレートから設定…」で「朝・昼・夜」「日替わり」「シャッフル」「記念日」のいずれかを選びます。<br>3. 「ウィンドウに追加」を押すと、デスクトップに表示されます。<br><br>切り替わる予定は「カレンダー」で確認できます。画像の右クリックメニューから、好きな画像で一時停止することもできます。</div>
           </details>
         </div>
       </div>
@@ -760,7 +776,7 @@
               <span data-i18n="faq.q8">キーボードショートカットは？</span>
               <svg class="faq-chevron w-5 h-5 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </summary>
-            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="faq.a8">Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + M で管理パネルを表示できます。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。</div>
+            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="faq.a8">Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + Shift + G で現在の画面のみゴーストモードを切り替え、Option + M で管理パネルを表示できます。画像セットは Control + Option + N で次の画像へ進み、Control + Option + P で一時停止・再開します。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。</div>
           </details>
 
           <details class="glass-card overflow-hidden group">
@@ -997,7 +1013,7 @@
               <span data-i18n="faq.q24">「開発元が未確認」と表示されて起動できない</span>
               <svg class="faq-chevron w-5 h-5 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </summary>
-            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a24">ご安心ください。これはmacOSのGatekeeper機能による警告で、Mac App Store以外から入手したすべてのアプリに表示される一般的なものです。Sobani自体に問題はありません。<br><br>Sobani.appを右クリック（またはControlキーを押しながらクリック）し、「開く」を選択してください。確認ダイアログが表示されるので「開く」をクリックします。この操作は初回のみ必要です。<br><br>Homebrewでインストールした場合はこの問題は発生しません。<br><br>Sobaniはオープンソースソフトウェアで、ソースコードは誰でも<a href="https://github.com/shiroemons/sobani" target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">GitHub</a>で確認できます。世界中の開発者が内容を検証可能な透明性の高いアプリです。</div>
+            <div class="px-6 pb-5 text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n-html="faq.a24">配布しているSobaniはAppleの公証を受けているため、通常この警告は表示されません。表示された場合は、ダウンロードしたファイルが壊れているか、公式以外から入手した可能性があります。<br><br>いったんSobani.appを削除し、<a href="https://github.com/shiroemons/sobani/releases/latest" target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">GitHub Releases</a>またはHomebrewから入れ直してください。<br><br>初回起動時に「インターネットからダウンロードされたアプリケーションです」と確認された場合は、「開く」をクリックすると起動できます。</div>
           </details>
 
           <details class="glass-card overflow-hidden group">
@@ -1097,7 +1113,7 @@
           q7: "画像の追加・変更方法は？",
           a7: "メニューバーのSobaniアイコンをクリックし、「画像を追加表示」から画像を選択します。表示中の画像を右クリックし「画像を差し替え（配置を維持）」>「画像を変更...」で別の画像に変更できます。また、画像ファイルをSobaniのウィンドウに直接ドラッグ＆ドロップして追加することもできます。",
           q8: "キーボードショートカットは？",
-          a8: "Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + M で管理パネルを表示できます。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。",
+          a8: "Option + H で全ウィンドウの表示/非表示を切り替え、Option + Shift + H で現在の画面の画像のみ表示/非表示を切り替え、Option + G でゴーストモード（クリック透過）を一括切り替え、Option + Shift + G で現在の画面のみゴーストモードを切り替え、Option + M で管理パネルを表示できます。画像セットは Control + Option + N で次の画像へ進み、Control + Option + P で一時停止・再開します。Option + ドラッグで全ウィンドウを同時に移動、Option + スクロールで全ウィンドウを同時にリサイズできます。",
           q9: "非表示にしたウィンドウを再表示するには？",
           a9: "Option + H で非表示にした後、別のアプリにフォーカスが移った場合は、再度 Option + H を押しても表示されないことがあります。その場合は、メニューバーのSobaniアイコンをクリックし、「すべて表示」を選択してください。メニューバーからの操作は、どのアプリがフォーカスされていても確実に動作します。<br><br>個別に非表示にしたウィンドウは、ステータスバーメニューの「非表示のウィンドウ」から個別に再表示できます。Option + H でまとめて再表示することもできます。",
           q10: "データはどこに保存されますか？",
@@ -1133,7 +1149,7 @@
           q23: "アプリ終了後にウィンドウの配置は保存されますか？",
           a23: "はい。ウィンドウの位置、サイズ、表示画像、回転角度、不透明度、左右反転、表示順序がすべて自動的に保存されます。次回起動時に前回の状態がそのまま復元されます。",
           q24: "「開発元が未確認」と表示されて起動できない",
-          a24: "ご安心ください。これはmacOSのGatekeeper機能による警告で、Mac App Store以外から入手したすべてのアプリに表示される一般的なものです。Sobani自体に問題はありません。<br><br>Sobani.appを右クリック（またはControlキーを押しながらクリック）し、「開く」を選択してください。確認ダイアログが表示されるので「開く」をクリックします。この操作は初回のみ必要です。<br><br>Homebrewでインストールした場合はこの問題は発生しません。<br><br>Sobaniはオープンソースソフトウェアで、ソースコードは誰でも<a href=\"https://github.com/shiroemons/sobani\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"text-amber-600 dark:text-amber-400 underline\">GitHub</a>で確認できます。世界中の開発者が内容を検証可能な透明性の高いアプリです。",
+          a24: '配布しているSobaniはAppleの公証を受けているため、通常この警告は表示されません。表示された場合は、ダウンロードしたファイルが壊れているか、公式以外から入手した可能性があります。<br><br>いったんSobani.appを削除し、<a href="https://github.com/shiroemons/sobani/releases/latest" target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">GitHub Releases</a>またはHomebrewから入れ直してください。<br><br>初回起動時に「インターネットからダウンロードされたアプリケーションです」と確認された場合は、「開く」をクリックすると起動できます。',
           q25: "透過PNGとは？JPEG写真でも使えますか？",
           a25: 'スマートフォンで撮った写真（JPEG/HEIC）や普通のPNG画像もそのまま使えます。特別な加工は必要ありません。<br><br>「透過PNG」とは、背景が透明な画像のことです。透過PNGを使うと、背景なしで画像だけがデスクトップに表示されます。<br><br>透過PNGは必須ではありません。お手元のJPEG写真でも十分にお楽しみいただけます。<br><br>わかりやすく言えば、写真の被写体だけを残して背景を消した画像のことです。デジタルの切り抜きと考えてください。Sobaniには背景を自動で除去する機能も搭載されています。詳しくは「背景除去機能とは何ですか？」をご覧ください。',
           q26: "バッテリーやメモリへの影響は？",
@@ -1146,6 +1162,8 @@
           a30: 'Sobaniのすべてのデータは <code class="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded text-sm">~/Library/Application Support/Sobani/</code> フォルダにまとまっています。<br><br><strong>バックアップ</strong><br>このフォルダをまるごとコピーするだけでOKです。USBメモリ、クラウドストレージ、Time Machineなどお好みの方法でバックアップできます。<br><br><strong>復元</strong><br>バックアップしたフォルダを同じ場所に戻してからSobaniを起動すれば、画像・配置・設定がすべて復元されます。<br><br>Sobaniを終了した状態でバックアップ・復元を行ってください。',
           q31: "デフォルト画像を変更するには？",
           a31: 'メニューバーのSobaniアイコンをクリックし、「クイック設定」>「デフォルト画像を変更...」を選択してください。ファイル選択ダイアログが開くので、好きな画像を選ぶだけです。<br><br>デフォルト画像をリセットしたい場合は、「クイック設定」メニューから「デフォルト画像をリセット」を選択するとSobaniのマスコットに戻ります。',
+          q58: '時間帯や記念日に合わせて画像を自動で切り替えられますか？',
+          a58: 'はい。「画像セット」を使うと、複数の画像を1つのウィンドウに1枚ずつ自動で表示できます。<br><br>1. 管理パネルの「画像セット」タブで「新しいセット」を押し、画像をまとめてドロップします。<br>2. 「テンプレートから設定…」で「朝・昼・夜」「日替わり」「シャッフル」「記念日」のいずれかを選びます。<br>3. 「ウィンドウに追加」を押すと、デスクトップに表示されます。<br><br>切り替わる予定は「カレンダー」で確認できます。画像の右クリックメニューから、好きな画像で一時停止することもできます。',
           q32: "仕事中にすばやく非表示にしたい",
           a32: 'ビデオ会議や画面共有の前に、<strong>Option + H</strong> ですべてのウィンドウを一瞬で非表示にできます。特定のウィンドウだけを非表示にしたい場合は、フローティングメニューや右クリックメニューから個別に非表示にすることもできます。再表示の方法など詳しくは「キーボードショートカットは？」「非表示にしたウィンドウを再表示するには？」をご覧ください。<br><br>Web会議、画面共有、オンライン授業、配信中の画面共有など、さまざまな場面で活用できます。',
           q33: "一眼レフやミラーレスの高解像度写真も使えますか？",
@@ -1167,7 +1185,7 @@
           q57: "仕事用と趣味用でレイアウトを使い分けられますか？",
           a57: "はい。レイアウトプリセット機能で、用途別のウィンドウ配置を保存・ワンクリックで切り替えられます。例えば「仕事用（参考資料配置）」と「趣味用（お気に入りの画像配置）」を別々のプリセットとして保存し、シーンに合わせて瞬時に切り替えできます。",
           q41: "画像を季節やイベントごとに簡単に入れ替えるコツは？",
-          a41: 'いくつかの方法で簡単に入れ替えられます。<br><br><strong>方法1: 右クリック「画像を差し替え（配置を維持）」</strong><br>位置・サイズ・回転・不透明度を維持したまま画像だけを変更できます。<br><br><strong>方法2: Option + ドラッグ＆ドロップ</strong><br>Optionキーを押しながら新しい画像をドロップしても、同じく位置を維持して差し替えられます。<br><br><strong>方法3: レイアウトプリセットで保存</strong><br>季節やイベントごとのウィンドウ配置をプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。<br><br>季節の写真やイベントのビジュアルで、デスクトップの模様替えをお楽しみください。',
+          a41: 'いくつかの方法で簡単に入れ替えられます。<br><br><strong>方法1: 右クリック「画像を差し替え（配置を維持）」</strong><br>位置・サイズ・回転・不透明度を維持したまま画像だけを変更できます。<br><br><strong>方法2: Option + ドラッグ＆ドロップ</strong><br>Optionキーを押しながら新しい画像をドロップしても、同じく位置を維持して差し替えられます。<br><br><strong>方法3: レイアウトプリセットで保存</strong><br>季節やイベントごとのウィンドウ配置をプリセットとして保存しておけば、メニューバーの「レイアウト」からワンクリックで切り替えられます。<br><br><strong>方法4: 画像セットで自動化</strong><br>期間や記念日を指定しておくと、その日が来たときに画像が自動で切り替わります。<br><br>季節の写真やイベントのビジュアルで、デスクトップの模様替えをお楽しみください。',
           q42: "レイアウトプリセットとは何ですか？",
           a42: '現在のウィンドウ配置（画像・位置・サイズ・回転角度・不透明度）を名前を付けて保存し、いつでもワンクリックで復元できる機能です。メニューバーの「レイアウト」メニューから操作します。「現在のレイアウトを保存...」で保存し、プリセット名をクリックで読み込みます。仕事中・配信中・リラックスなど、シーンごとにレイアウトを保存しておくと便利です。',
           q43: "レイアウトプリセットはどこに保存されますか？",
@@ -1242,7 +1260,7 @@
           q7: "How do I add or change images?",
           a7: "Click the Sobani icon in the menu bar and select an image from \"Add Image.\" You can also right-click a displayed image and select \"Replace Image (Keep Layout)\" > \"Change Image...\" to change to a different image. You can also add images by dragging and dropping image files directly onto Sobani windows.",
           q8: "What keyboard shortcuts are available?",
-          a8: "Option + H toggles all windows visible/hidden, Option + Shift + H toggles only the current screen's images, Option + G toggles ghost mode (click-through), and Option + M opens the management panel. Option + drag moves all windows simultaneously, and Option + scroll resizes them together.",
+          a8: "Option + H toggles all windows visible/hidden, Option + Shift + H toggles only the current screen's images, Option + G toggles ghost mode (click-through), Option + Shift + G toggles ghost mode on the current screen only, and Option + M opens the management panel. For image sets, Control + Option + N shows the next image and Control + Option + P pauses or resumes. Option + drag moves all windows simultaneously, and Option + scroll resizes them together.",
           q9: "How do I show hidden windows again?",
           a9: "After hiding with Option + H, if another app has focus, pressing Option + H again may not work. In that case, click the Sobani icon in the menu bar and select \"Show All.\" Menu bar operations work reliably regardless of which app is focused.<br><br>Individually hidden windows can be restored from \"Hidden Windows\" in the status bar menu. You can also use Option + H to show all at once.",
           q10: "Where is my data stored?",
@@ -1278,7 +1296,7 @@
           q23: "Are window positions saved after quitting?",
           a23: "Yes. Window position, size, displayed image, rotation angle, opacity, flip state, and display order are all automatically saved. Everything is restored exactly as it was when you next launch the app.",
           q24: "I get an \"unidentified developer\" warning and can't open Sobani",
-          a24: "Don't worry — this is a standard macOS Gatekeeper warning that appears for all apps downloaded outside the Mac App Store. There is nothing wrong with Sobani itself.<br><br>Right-click (or Control-click) on Sobani.app and select \"Open.\" A confirmation dialog will appear — click \"Open.\" This is only required the first time.<br><br>If you installed via Homebrew, this issue does not occur.<br><br>Sobani is open source software, and anyone can review the source code on <a href=\"https://github.com/shiroemons/sobani\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"text-amber-600 dark:text-amber-400 underline\">GitHub</a>. It\'s a transparent application that developers worldwide can verify.",
+          a24: 'Official releases of Sobani are notarized by Apple, so you should not normally see this warning. If you do, the download may be damaged or may not have come from an official source.<br><br>Delete Sobani.app and reinstall it from <a href="https://github.com/shiroemons/sobani/releases/latest" target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 underline">GitHub Releases</a> or Homebrew.<br><br>If macOS says the app was downloaded from the Internet on first launch, click “Open” to continue.',
           q25: "What is a transparent PNG? Can I use JPEG photos?",
           a25: 'You can use photos taken with your smartphone (JPEG/HEIC) or regular PNG images as-is. No special processing is required.<br><br>A "transparent PNG" is an image with a transparent background. When you use one, only the image appears on the desktop without any background.<br><br>Transparent PNGs are not required. You can fully enjoy Sobani with regular JPEG photos.<br><br>In simple terms, it\'s an image where only the subject remains and the background has been removed — think of it as a digital cutout. Sobani also has a built-in background removal feature (macOS 14 and later). See "What is the background removal feature?" for details.',
           q26: "Does Sobani affect battery life or memory?",
@@ -1291,6 +1309,8 @@
           a30: 'All of Sobani\'s data is stored in a single folder: <code class="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded text-sm">~/Library/Application Support/Sobani/</code>.<br><br><strong>Backup</strong><br>Simply copy this entire folder. Use USB drives, cloud storage, Time Machine, or any method you prefer.<br><br><strong>Restore</strong><br>Copy the backed-up folder back to the same location, then launch Sobani. All images, layouts, and settings will be restored.<br><br>Make sure Sobani is not running when you back up or restore.',
           q31: "How do I change the default image?",
           a31: 'Click the Sobani icon in the menu bar, open "Quick Settings" and select "Change Default Image...". A file picker dialog will open — just choose any image you like.<br><br>To reset the default image, select "Reset Default Image" from the "Quick Settings" menu to bring back the Sobani mascot.',
+          q58: 'Can images switch automatically by time of day or on special days?',
+          a58: 'Yes. An image set shows several images one at a time in a single window and switches them automatically.<br><br>1. In the management panel, open the “画像セット” (Image Sets) tab, click “新しいセット” (New Set), and drop in your images.<br>2. Click “テンプレートから設定…” (Set Up from Template) and choose morning/noon/night, daily, shuffle, or anniversary.<br>3. Click “ウィンドウに追加” (Add to Window) to show the set on your desktop.<br><br>Check upcoming images in the calendar, or right-click the image to pause on one you like. The Image Sets screens are currently in Japanese only.',
           q32: "How do I quickly hide windows during work?",
           a32: 'Before video calls or screen sharing, use <strong>Option + H</strong> to instantly hide all windows. To hide specific windows only, you can hide them individually from the floating menu or right-click menu. For details on how to show them again, see "Keyboard shortcuts?" and "How to show hidden windows?"<br><br>Great for video calls, screen sharing, online classes, and streaming.',
           q33: "Can I use high-resolution DSLR/mirrorless photos?",
@@ -1312,7 +1332,7 @@
           q57: "Can I switch layouts between work and hobby?",
           a57: 'Yes. Use the Layout Presets feature to save and switch between different window arrangements with one click. For example, save a "Work" preset with reference materials and a "Hobby" preset with your favorite images, then switch instantly between them.',
           q41: "Tips for easily swapping images by season or event?",
-          a41: 'There are several easy ways to swap images.<br><br><strong>Method 1: Right-click "Replace Image (Keep Layout)"</strong><br>Changes the image while preserving position, size, rotation, and opacity.<br><br><strong>Method 2: Option + Drag & Drop</strong><br>Hold Option while dropping a new image to replace in-place, keeping the same layout.<br><br><strong>Method 3: Save as Layout Preset</strong><br>Save window arrangements for each season or event as presets, then switch between them with one click from the "Layout" menu in the menu bar.<br><br>Have fun redecorating your desktop with seasonal photos and event visuals!',
+          a41: 'There are several easy ways to swap images.<br><br><strong>Method 1: Right-click "Replace Image (Keep Layout)"</strong><br>Changes the image while preserving position, size, rotation, and opacity.<br><br><strong>Method 2: Option + Drag & Drop</strong><br>Hold Option while dropping a new image to replace in-place, keeping the same layout.<br><br><strong>Method 3: Save as Layout Preset</strong><br>Save window arrangements for each season or event as presets, then switch between them with one click from the "Layout" menu in the menu bar.<br><br><strong>Method 4: Automate with an Image Set</strong><br>Set a period or anniversary, and the image switches automatically when the day comes.<br><br>Have fun redecorating your desktop with seasonal photos and event visuals!',
           q42: "What are Layout Presets?",
           a42: 'Layout Presets let you save your current window arrangement (images, positions, sizes, rotation, opacity) with a name and restore it with one click. Access it from the "Layout" menu in the menu bar. Use "Save Current Layout..." to save, and click a preset name to load it. It\'s convenient to save layouts for different scenes like work, streaming, or relaxation.',
           q43: "Where are Layout Presets saved?",

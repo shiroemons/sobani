@@ -251,8 +251,14 @@
         <div class="glass-card p-6" data-animate data-animate-delay="200">
           <div class="text-3xl mb-4" aria-hidden="true">&#x1F5C2;&#xFE0F;</div>
           <h3 class="text-lg font-semibold mb-2" data-i18n="features.card10Title">管理パネル</h3>
-          <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="features.card10Desc">すべてのウィンドウをひとつのパネルで管理。ミニマップで配置確認、位置・サイズの数値編集、レイアウトプリセット管理、画像ライブラリ管理、各種設定が一画面に。</p>
+          <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="features.card10Desc">すべてのウィンドウをひとつのパネルで管理。ミニマップで配置確認、位置・サイズの数値編集、レイアウトプリセット管理、登録画像・画像セット・デフォルト画像の管理、各種設定が一画面に。</p>
           <a href="features.html#cat-management" class="text-sm text-amber-600 dark:text-amber-400 hover:underline mt-2 inline-block" data-i18n="features.card10Link">詳細を見る →</a>
+        </div>
+        <div class="glass-card p-6 sm:col-span-2 lg:col-span-3" data-animate data-animate-delay="0">
+          <div class="text-3xl mb-4" aria-hidden="true">&#x1F5D3;&#xFE0F;</div>
+          <h3 class="text-lg font-semibold mb-2" data-i18n="features.card11Title">画像セットで自動切り替え</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="features.card11Desc">複数の画像を1組にして、朝・昼・夜、日替わり、シャッフルで1枚ずつ自動表示。誕生日などの記念日だけ特別な画像を飾ることもできます。予定はカレンダーで確認できます。</p>
+          <a href="features.html#cat-sets" class="text-sm text-amber-600 dark:text-amber-400 hover:underline mt-2 inline-block" data-i18n="features.card11Link">詳細を見る →</a>
         </div>
       </div>
       <p class="mt-8 text-center text-sm text-slate-500 dark:text-slate-400" data-i18n="features.autoSaveNote">位置・サイズ・画像・回転・不透明度・重ね順・非表示状態は自動保存。アップデートもアプリ内から確認できます。</p>
@@ -278,7 +284,7 @@
           </div>
           <p class="mt-4 text-sm text-slate-500 dark:text-slate-500" data-i18n-html="howto.step1Alt">または <a href="https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg" class="text-amber-600 dark:text-amber-400 hover:underline">Sobani-universal.dmg を直接ダウンロード</a>することもできます。</p>
           <div class="mt-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3">
-            <p class="text-sm text-amber-800 dark:text-amber-300" data-i18n-html="howto.step1GatekeeperNote">⚠️ 初回起動時に「開発元が未確認」と表示された場合は、Sobani.appを右クリック →「開く」を選択してください。</p>
+            <p class="text-sm text-amber-800 dark:text-amber-300" data-i18n-html="howto.step1GatekeeperNote">&#x1F4A1; Appleの公証を受けたアプリです。初回起動時に「インターネットからダウンロードされたアプリケーションです」と確認されたら、「開く」をクリックしてください。</p>
           </div>
         </div>
 
@@ -427,7 +433,7 @@
             <ol class="space-y-2 text-sm text-slate-600 dark:text-slate-400">
               <li class="flex items-start gap-2"><span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-xs">1</span><span data-i18n="download.manualStep1">ダウンロードした DMG ファイルを開く</span></li>
               <li class="flex items-start gap-2"><span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-xs">2</span><span data-i18n="download.manualStep2">Sobani.app をアプリケーションフォルダにドラッグ＆ドロップする</span></li>
-              <li class="flex items-start gap-2"><span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-xs">3</span><span data-i18n="download.manualStep3">Sobani.app を起動する（初回は右クリック →「開く」）</span></li>
+              <li class="flex items-start gap-2"><span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-xs">3</span><span data-i18n="download.manualStep3">Sobani.app を起動する（確認画面が出たら「開く」をクリック）</span></li>
             </ol>
           </div>
           <!-- または Homebrew -->
@@ -528,8 +534,11 @@
           card9Title: "\u30B4\u30FC\u30B9\u30C8\u30E2\u30FC\u30C9",
           card9Desc: "Option+G \u3067\u30A6\u30A3\u30F3\u30C9\u30A6\u3092\u30AF\u30EA\u30C3\u30AF\u900F\u904E\u306B\u3002\u534A\u900F\u660E\u306E\u30B4\u30FC\u30B9\u30C8\u8868\u793A\u3067\u4F5C\u696D\u306E\u90AA\u9B54\u306B\u306A\u3089\u305A\u3001\u304a\u6c17\u306b\u5165\u308a\u3092\u305d\u3070\u306b\u7f6e\u3051\u307e\u3059\u3002\u4E0D\u900F\u660E\u5EA6\u306E\u30AB\u30B9\u30BF\u30DE\u30A4\u30BA\u3082\u53EF\u80FD\u3002",
           card10Title: "管理パネル",
-          card10Desc: 'すべてのウィンドウをひとつのパネルで管理。ミニマップで配置確認、位置・サイズの数値編集、レイアウトプリセット管理、画像ライブラリ管理、各種設定が一画面に。',
+          card10Desc: 'すべてのウィンドウをひとつのパネルで管理。ミニマップで配置確認、位置・サイズの数値編集、レイアウトプリセット管理、登録画像・画像セット・デフォルト画像の管理、各種設定が一画面に。',
           card10Link: "詳細を見る →",
+          card11Title: "画像セットで自動切り替え",
+          card11Desc: "複数の画像を1組にして、朝・昼・夜、日替わり、シャッフルで1枚ずつ自動表示。誕生日などの記念日だけ特別な画像を飾ることもできます。予定はカレンダーで確認できます。",
+          card11Link: "詳細を見る →",
           autoSaveNote: "\u4f4d\u7f6e\u30fb\u30b5\u30a4\u30ba\u30fb\u753b\u50cf\u30fb\u56de\u8ee2\u30fb\u4e0d\u900f\u660e\u5ea6\u30fb\u91cd\u306d\u9806\u30fb\u975E\u8868\u793A\u72B6\u614B\u306f\u81ea\u52d5\u4fdd\u5b58\u3002\u30a2\u30c3\u30d7\u30c7\u30fc\u30c8\u3082\u30a2\u30d7\u30ea\u5185\u304b\u3089\u78ba\u8a8d\u3067\u304d\u307e\u3059\u3002"
         },
         usecases: {
@@ -554,7 +563,7 @@
           step1Title: "\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u8d77\u52d5",
           step1Desc: "Homebrew でインストールして Sobani を開きます。メニューバーに人型アイコンが現れ、初回は画像の選択画面が開きます。",
           step1Alt: '\u307e\u305f\u306f <a href="https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg" class="text-amber-600 dark:text-amber-400 hover:underline">Sobani-universal.dmg \u3092\u76f4\u63a5\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9</a>\u3059\u308b\u3053\u3068\u3082\u3067\u304d\u307e\u3059\u3002',
-          step1GatekeeperNote: "\u26A0\uFE0F \u521D\u56DE\u8D77\u52D5\u6642\u306B\u300C\u958B\u767A\u5143\u304C\u672A\u78BA\u8A8D\u300D\u3068\u8868\u793A\u3055\u308C\u305F\u5834\u5408\u306F\u3001Sobani.app\u3092\u53F3\u30AF\u30EA\u30C3\u30AF \u2192\u300C\u958B\u304F\u300D\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+          step1GatekeeperNote: '&#x1F4A1; Appleの公証を受けたアプリです。初回起動時に「インターネットからダウンロードされたアプリケーションです」と確認されたら、「開く」をクリックしてください。',
           step2Title: "最初に飾る画像を選ぶ",
           step2Image: "screenshots/sobani-first-launch.png",
           step2Alt: "マスコットと自分の画像から選ぶ初回起動画面",
@@ -611,7 +620,7 @@
           manualTitle: "\u624b\u52d5\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u624b\u9806",
           manualStep1: "\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9\u3057\u305f DMG \u30d5\u30a1\u30a4\u30eb\u3092\u958b\u304f",
           manualStep2: "Sobani.app \u3092\u30a2\u30d7\u30ea\u30b1\u30fc\u30b7\u30e7\u30f3\u30d5\u30a9\u30eb\u30c0\u306b\u30c9\u30e9\u30c3\u30b0\uff06\u30c9\u30ed\u30c3\u30d7\u3059\u308b",
-          manualStep3: "Sobani.app \u3092\u8d77\u52d5\u3059\u308b\uff08\u521d\u56de\u306f\u53f3\u30af\u30ea\u30c3\u30af \u2192\u300c\u958b\u304f\u300d\uff09",
+          manualStep3: 'Sobani.app を起動する（確認画面が出たら「開く」をクリック）',
           homebrewLabel: "\u307e\u305f\u306f Homebrew \u3067\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb",
           githubButton: "GitHub Releases \u304b\u3089\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9",
           copyCommand: "\u30b3\u30de\u30f3\u30c9\u3092\u30b3\u30d4\u30fc",
@@ -675,8 +684,11 @@
           card9Title: "Ghost Mode",
           card9Desc: "Press Option+G to make windows click-through. Semi-transparent ghost display keeps your favorites visible without interfering with your work. Customize opacity to your liking.",
           card10Title: "Management Panel",
-          card10Desc: 'Manage all windows from a single panel. Check layout with the minimap, edit position and size numerically, manage layout presets, image library, and all settings in one place.',
+          card10Desc: 'Manage all windows from a single panel. Check layout with the minimap, edit position and size numerically, and manage layout presets, registered images, image sets, the default image, and all settings in one place.',
           card10Link: "Learn more →",
+          card11Title: "Automatic Image Sets",
+          card11Desc: "Group images and show them one at a time: morning, noon, and night, daily, or shuffled. Set special images for birthdays and other occasions, and check what is coming up in a calendar. These screens are currently in Japanese only.",
+          card11Link: "Learn more →",
           autoSaveNote: "Position, size, image, rotation, opacity, layer order, and visibility state are all auto-saved. You can also check for updates from within the app."
         },
         usecases: {
@@ -701,7 +713,7 @@
           step1Title: "Install and Launch",
           step1Desc: "Install Sobani with Homebrew and open the app. Look for the person icon in the menu bar. The first time you open Sobani, you can choose an image.",
           step1Alt: 'Or you can <a href="https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg" class="text-amber-600 dark:text-amber-400 hover:underline">download Sobani-universal.dmg directly</a>.',
-          step1GatekeeperNote: '\u26A0\uFE0F If you see "unidentified developer" on first launch, right-click Sobani.app \u2192 select "Open".',
+          step1GatekeeperNote: '&#x1F4A1; Sobani is notarized by Apple. If macOS says it was downloaded from the Internet on first launch, click “Open”.',
           step2Title: "Choose Your First Image",
           step2Image: "screenshots/sobani-first-launch-en.png",
           step2Alt: "First launch screen with options to use the Sobani mascot or choose your own image",
@@ -758,7 +770,7 @@
           manualTitle: "Manual Installation Steps",
           manualStep1: "Open the downloaded DMG file",
           manualStep2: "Drag Sobani.app into your Applications folder",
-          manualStep3: 'Launch Sobani.app (first time: right-click \u2192 "Open")',
+          manualStep3: 'Launch Sobani.app (if macOS asks for confirmation, click “Open”)',
           homebrewLabel: "Or install via Homebrew",
           githubButton: "Download from GitHub Releases",
           copyCommand: "Copy command",
