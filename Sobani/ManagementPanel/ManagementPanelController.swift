@@ -87,12 +87,12 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
     }
 
     static func sizeForFirstDisplay(_ panel: NSPanel, available: CGSize) {
-        // タイトルバーの高さは OS やツールバーにより異なるため、実際に使える編集領域から求める。
-        panel.contentView?.layoutSubtreeIfNeeded()
+        // 初回は minSize が未確定。幅 1 pt の仮の領域でレイアウトを強制すると、画像一覧の配置が循環する。
+        let minimum = AppConstants.managementPanelMinimumContentSize
         let toolbar = panel.frame.height - panel.contentLayoutRect.height
         let size = CGSize(
-            width: max(panel.minSize.width, min(AppConstants.managementPanelWidth, available.width - 32)),
-            height: max(panel.minSize.height, min(AppConstants.managementPanelHeight + toolbar, available.height - 32))
+            width: max(minimum.width, min(AppConstants.managementPanelWidth, available.width - 32)),
+            height: max(minimum.height + toolbar, min(AppConstants.managementPanelHeight + toolbar, available.height - 32))
         )
         panel.setFrame(CGRect(origin: panel.frame.origin, size: size), display: false)
     }

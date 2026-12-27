@@ -94,6 +94,28 @@ extension WindowSessionTests {
         #expect(panel.frame.size == compact)
     }
 
+    @Test func openingTheLastPictureRevealsItsEntireThumbnail() async throws {
+        var set = try makeCats()
+        let file = try #require(set.items.last?.file)
+        set.items = (1...12).map { SetPicture(file: file, name: "季節の写真 \($0)") }
+        try #require(images.sets.put(set))
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.last?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let view = try #require(panel.contentView)
+        let host = ManagementPanelTestHost(panel: panel, view: view)
+        func lastThumbnailIsVisible() -> Bool {
+            view.descendants(of: NSScrollView.self).contains { scroll in
+                guard let document = scroll.documentView, document.bounds.width > scroll.contentSize.width else { return false }
+                return scroll.documentVisibleRect.minX > 0 && document.bounds.maxX - scroll.documentVisibleRect.maxX <= 4
+            }
+        }
+        try await host.waitForLayout(until: lastThumbnailIsVisible)
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        try await host.waitForLayout(until: lastThumbnailIsVisible)
+    }
+
     @Test func customScheduleFitsThePanelFromBothWindowSettingsButtons() async throws {
         let set = try makeCats()
         session.addSetWindow(set)

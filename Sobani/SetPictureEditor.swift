@@ -115,22 +115,32 @@ struct SetPictureEditor: View {
         { values, _ in move(values.first, to: item) }
     }
 
+    private struct ThumbnailTarget: Equatable {
+        let id: UUID?
+        let width: CGFloat
+    }
+
     private var filmstrip: some View {
-        ScrollViewReader { reader in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 8) {
-                    ForEach(set.items) { item in
-                        thumbnail(item).id(item.id)
-                            .onDrag(dragProvider(for: item))
-                            .dropDestination(for: String.self, action: drop(on: item))
-                    }
-                }.padding(3)
-            }
-            .frame(height: 100)
-            .onChange(of: current?.id, initial: true) { _, id in
-                if let id { reader.scrollTo(id) }
+        GeometryReader { geometry in
+            let target = ThumbnailTarget(id: current?.id, width: geometry.size.width)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(set.items) { item in
+                            thumbnail(item).id(item.id)
+                                .onDrag(dragProvider(for: item))
+                                .dropDestination(for: String.self, action: drop(on: item))
+                        }
+                    }.padding(3)
+                }
+                .task(id: target) {
+                    // サイドバーの幅を確定するレイアウト中にスクロールすると、選択画像が枠外に残る。
+                    await Task.yield()
+                    if !Task.isCancelled, let id = target.id { reader.scrollTo(id) }
+                }
             }
         }
+        .frame(height: 100)
     }
 
     func pick(_ item: SetPicture) { select(item, extending: NSEvent.modifierFlags.contains(.command)) }
