@@ -156,6 +156,11 @@ struct ScheduleException: Codable, Equatable, Identifiable, Sendable {
     var end = 1440
     var selection = PictureSelection(order: .fixed)
 
+    var displayTitle: String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? kind.rawValue : name
+    }
+
     var allDay: Bool {
         get { start == 0 && end == 1440 }
         set {
@@ -338,6 +343,39 @@ struct ImageSchedule: Codable, Equatable, Sendable {
         let step = mode == .interval ? max(1, interval) : 1440
         let ordinal = Int(floor(Double(days * 1440 + now - minute) / Double(step)))
         return PictureSlot(selection: selection, ordinal: ordinal, rule: nil)
+    }
+
+    struct Explanation {
+        let title: String
+        var priority: String?
+        var exceptionID: UUID?
+    }
+
+    func explanation(at date: Date) -> Explanation {
+        let rules = matches(at: date).compactMap { match in exceptions.first { $0.id == match.rule } }
+        if let first = rules.first {
+            let others = rules.dropFirst().map(\.displayTitle).joined(separator: "、")
+            let priority = others.isEmpty ? nil : "「\(first.displayTitle)」を「\(others)」より優先"
+            return Explanation(title: first.displayTitle, priority: priority, exceptionID: first.id)
+        }
+        if mode == .times {
+            let id = slot(at: date).rule
+            if let slot = times.first(where: { $0.id == id }), !slot.title.isEmpty {
+                return Explanation(title: slot.title)
+            }
+        }
+        return Explanation(title: mode.rawValue)
+    }
+
+    /// 深夜に始まらない記念日も、実際にその予定が優先される時刻を探して予告する。
+    func tomorrowSpecial(after date: Date) -> ScheduleException? {
+        guard exceptions.contains(where: { $0.enabled && $0.kind != .weekly }),
+              let tomorrow = ScheduleDay.calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
+        for time in boundaries(on: tomorrow, onlyExceptions: true) {
+            let winner = matches(at: time).first?.rule
+            if let rule = exceptions.first(where: { $0.id == winner && $0.kind != .weekly }) { return rule }
+        }
+        return nil
     }
 
     static func minute(of date: Date) -> Int {

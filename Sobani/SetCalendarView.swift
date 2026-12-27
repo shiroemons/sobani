@@ -43,7 +43,16 @@ struct SetCalendarView: View {
                     Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
                         .frame(maxWidth: .infinity, maxHeight: 185)
                         .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
-                    Text(item.title).font(.headline).lineLimit(1)
+                    let reason = set.schedule.explanation(at: date)
+                    HStack {
+                        Text(item.title).font(.headline).lineLimit(1)
+                        Spacer()
+                        Text(reason.title).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                    if let priority = reason.priority {
+                        Label(priority, systemImage: "arrow.up.circle")
+                            .font(.callout).lineLimit(2).help(priority)
+                    }
                 }
                 HStack {
                     ToolbarIconButton(systemImage: "backward.end", help: "前の予定", action: cursor.previous)
@@ -125,7 +134,7 @@ struct SetCalendarView: View {
     }
 
     private func row(_ time: Date) -> some View {
-        let matches = set.schedule.matches(at: time)
+        let reason = set.schedule.explanation(at: time)
         let item = set.selection(at: time)
         return Button(action: setAction(time, cursor.select)) {
             HStack {
@@ -133,14 +142,11 @@ struct SetCalendarView: View {
                 SetThumbnail(item: item, images: images).frame(width: 30, height: 30)
                 VStack(alignment: .leading) {
                     Text(item?.title ?? "画像なし").lineLimit(1)
-                    if let rule = set.schedule.exceptions.first(where: { $0.id == matches.first?.rule }) {
-                        Text(rule.title.isEmpty ? rule.kind.rawValue : rule.title)
-                            .font(.caption).lineLimit(1).foregroundStyle(.secondary)
-                    }
+                    Text(reason.title).font(.caption).lineLimit(1).foregroundStyle(.secondary)
                 }
-                if matches.count > 1 {
+                if let priority = reason.priority {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        .accessibilityLabel("予定が重複").help("複数の特別な予定が重なっています。優先順に表示します。")
+                        .accessibilityLabel(priority).help(priority)
                 }
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)

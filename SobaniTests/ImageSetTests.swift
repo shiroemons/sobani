@@ -199,6 +199,81 @@ import Testing
         #expect(try set.schedule.nextChange(after: day.date) == date(5))
     }
 
+    @Test func forecastNamesTheCurrentSlotAndTheNextWinningException() throws {
+        var set = try cats()
+        set.schedule.mode = .times
+        let tomorrow = ScheduleDay(date: try date(5))
+        let holiday = ScheduleException(title: "冬休み", kind: .weekly, weekdays: [3])
+        let birthday = ScheduleException(
+            title: "誕生日", kind: .annual, startDay: tomorrow, endDay: tomorrow, selection: .init(order: .fixed, ids: [white.id])
+        )
+        set.schedule.exceptions = [holiday, birthday]
+        let morning = try date(4, 8)
+        let plan = try #require(SetForecast(set: set, at: morning))
+        #expect(plan.current.picture == white)
+        #expect(plan.current.reason.title == "朝")
+        #expect(plan.next?.reason.title == "昼")
+        #expect(plan.next?.picture == black)
+        #expect(plan.next?.date == (try date(4, 12)))
+        #expect(plan.next?.timeLabel(relativeTo: morning) == (try date(4, 12).formatted(date: .omitted, time: .shortened)))
+        #expect(plan.tomorrow == birthday)
+        let evening = try date(4, 19)
+        let later = try #require(SetForecast(set: set, at: evening))
+        #expect(later.next?.date == tomorrow.date)
+        #expect(later.next?.timeLabel(relativeTo: evening).hasPrefix("明日") == true)
+        #expect(later.next?.reason.priority == "「誕生日」を「冬休み」より優先")
+        #expect(later.tomorrow == nil)
+        let special = try #require(SetForecast(set: set, at: tomorrow.date))
+        #expect(special.current.picture == later.next?.picture)
+        #expect(special.current.reason.title == "誕生日")
+        #expect(special.tomorrow == nil)
+    }
+
+    @Test func forecastUsesEveningExceptionsAndOnlyAnnouncesTheWinner() throws {
+        var set = try cats()
+        let christmas = ScheduleDay(date: try date(24, month: 12))
+        let before = try date(23, 10, month: 12)
+        let eve = ScheduleException(
+            title: "イブ", kind: .annual, startDay: christmas, endDay: christmas, start: 1080, end: 420
+        )
+        set.schedule.exceptions = [eve]
+        #expect(set.schedule.tomorrowSpecial(after: before) == eve)
+        let override = ScheduleException(kind: .period, startDay: christmas, endDay: christmas)
+        set.schedule.exceptions.append(override)
+        #expect(set.schedule.tomorrowSpecial(after: before)?.displayTitle == "日付・期間")
+        set.schedule.exceptions[1].enabled = false
+        let midnight = try #require(SetForecast(set: set, at: date(24, 23, month: 12)))
+        #expect(midnight.current.reason.title == "イブ")
+        #expect(midnight.tomorrow == nil)
+        #expect(try midnight.next?.date == date(25, 7, month: 12))
+    }
+
+    @Test func forecastFollowsOverridesAndManualPlaybackWithoutChangingTheSet() throws {
+        let set = try cats()
+        let today = try date(4)
+        var weekly = set.schedule
+        weekly.mode = .interval
+        weekly.interval = 10080
+        let playback = SetPlayback(setID: set.id, independentSeed: 1, customSchedule: weekly)
+        let preview = try #require(SetForecast(set: set, at: today, playback: playback))
+        #expect(preview.current.picture == black)
+        let next = try #require(preview.next)
+        #expect(try next.date == date(11))
+        #expect(next.timeLabel(relativeTo: today) == next.date.formatted(date: .abbreviated, time: .shortened))
+        #expect(next.picture == calico)
+        let manual = try #require(SetForecast(set: set, at: today, playback: playback, manualPicture: white))
+        #expect(manual.current.picture == white)
+        #expect(manual.current.reason.title == "手動で表示中")
+        #expect(manual.next?.picture == calico)
+        let paused = SetPlayback(setID: set.id, paused: calico.id)
+        let frozen = try #require(SetForecast(set: set, at: today, playback: paused))
+        #expect(frozen.current.picture == calico)
+        #expect(frozen.current.reason.title == "一時停止中")
+        #expect(frozen.next == nil)
+        #expect(set.selection(at: today) == white)
+        #expect(SetForecast(set: ImageSet(name: "空"), at: today) == nil)
+    }
+
     @Test func windowOverridesDoNotChangeTheSharedSchedule() throws {
         let set = try cats()
         var interval = set.schedule

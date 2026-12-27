@@ -42,9 +42,11 @@ struct SetScheduleView: View {
                     }
                 }
             } header: {
-                Text("曜日・特別日")
-            } footer: {
-                Text("日付・期間 → 毎年 → 曜日 → 普段の順に優先します。同じ種類では上の予定が優先です。ドラッグで変更できます。")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("曜日・特別日")
+                    Text("日付・期間 → 毎年 → 曜日 → 普段の順で優先します。同じ種類では上の予定が優先です。")
+                        .font(.callout).fontWeight(.regular).foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)

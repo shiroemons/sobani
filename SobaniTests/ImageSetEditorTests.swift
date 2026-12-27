@@ -518,4 +518,27 @@ extension WindowSessionTests {
         #expect(cursor.date < day)
         #expect(window.displayedPicture == original)
     }
+
+    @Test func imageSetForecastShowsSpecialDaysWithoutSwitchingTheEditorSelection() async throws {
+        var set = try makeCats()
+        let today = set.schedule.anchor.date
+        let date = ScheduleDay.clockTime(600, on: today)
+        let tomorrow = ScheduleDay(date: try #require(ScheduleDay.calendar.date(byAdding: .day, value: 1, to: today)))
+        set.schedule.mode = .times
+        set.schedule.exceptions = [ScheduleException(title: "誕生日", kind: .annual, startDay: tomorrow, endDay: tomorrow)]
+        let forecast = try #require(SetForecast(set: set, at: date))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedPictures = [set.items[2].id]
+        let panel = ManagementPanelTestHost(ImageSetDetail(model: model, set: set))
+        let footer = ManagementPanelTestHost(SetForecastView(forecast: forecast, images: images), size: CGSize(width: 420, height: 60))
+        defer {
+            panel.panel.close()
+            footer.panel.close()
+        }
+        try await panel.waitForLayout { !panel.view.descendants(of: RotationDialView.self).isEmpty }
+        #expect(forecast.tomorrow?.displayTitle == "誕生日")
+        #expect(forecast.current.picture.id == set.items[0].id)
+        #expect(forecast.next?.picture.id == set.items[1].id)
+        #expect(model.selectedPictures == [set.items[2].id])
+    }
 }

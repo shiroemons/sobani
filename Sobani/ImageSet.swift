@@ -95,3 +95,48 @@ struct SetPlayback: Codable, Equatable, Sendable {
     var customSchedule: ImageSchedule?
     var transition: SetTransition?
 }
+
+struct SetForecast {
+    struct Entry {
+        let date: Date
+        let picture: SetPicture
+        let reason: ImageSchedule.Explanation
+
+        func timeLabel(relativeTo now: Date) -> String {
+            let clock = date.formatted(date: .omitted, time: .shortened)
+            switch ScheduleDay(date: date).number - ScheduleDay(date: now).number {
+            case 0: return clock
+            case 1: return "明日 \(clock)"
+            default: return date.formatted(date: .abbreviated, time: .shortened)
+            }
+        }
+    }
+
+    let current: Entry
+    let next: Entry?
+    let tomorrow: ScheduleException?
+
+    init?(set: ImageSet, at date: Date, playback: SetPlayback? = nil, manualPicture: SetPicture? = nil) {
+        let plan = playback?.customSchedule ?? set.schedule
+        guard let picture = manualPicture ?? set.selection(at: date, playback: playback) else { return nil }
+        if playback?.paused != nil {
+            current = Entry(date: date, picture: picture, reason: .init(title: "一時停止中"))
+            next = nil
+            tomorrow = nil
+            return
+        }
+        let reason = manualPicture == nil ? plan.explanation(at: date) : .init(title: "手動で表示中")
+        current = Entry(date: date, picture: picture, reason: reason)
+        next = plan.nextChange(after: date).flatMap { time in
+            set.selection(at: time, playback: playback).map { item in
+                Entry(date: time, picture: item, reason: plan.explanation(at: time))
+            }
+        }
+        if let special = plan.tomorrowSpecial(after: date),
+           special.id != current.reason.exceptionID, special.id != next?.reason.exceptionID {
+            tomorrow = special
+        } else {
+            tomorrow = nil
+        }
+    }
+}

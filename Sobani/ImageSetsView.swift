@@ -168,9 +168,9 @@ struct ImageSetDetail: View {
                     )
                 }
                 content
+                Divider()
+                footer
             }
-            Divider()
-            footer
         }
         .padding(16)
         .contentShape(Rectangle())
@@ -225,24 +225,59 @@ struct ImageSetDetail: View {
     }
 
     private var footer: some View {
-        HStack {
-            if !set.items.isEmpty { addButtons }
-            Spacer()
+        HStack(spacing: 12) {
+            addButtons
+            Spacer(minLength: 0)
             TimelineView(.everyMinute) { tick in
-                if let current = set.selection(at: tick.date) {
-                    HStack {
-                        Label(current.title, systemImage: "clock").lineLimit(1)
-                        if let next = set.schedule.nextChange(after: tick.date) {
-                            Text("次回 \(next.formatted(date: .abbreviated, time: .shortened))")
-                        }
-                    }.font(.caption).foregroundStyle(.secondary)
-                } else if !set.items.isEmpty {
-                    Text("表示する画像を1枚以上有効にしてください").foregroundStyle(.orange)
+                if let forecast = SetForecast(set: set, at: tick.date) {
+                    SetForecastView(forecast: forecast, images: model.imageManager)
+                } else {
+                    Label("表示する画像を1枚以上有効にしてください", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
                 }
             }
         }
     }
 
+}
+
+struct SetForecastView: View {
+    let forecast: SetForecast
+    let images: ImageManager
+    var currentLabel = "今の予定"
+
+    var body: some View {
+        HStack(spacing: 10) {
+            entry(forecast.current, label: currentLabel)
+            if let next = forecast.next {
+                Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                entry(next, label: "次回 \(next.timeLabel(relativeTo: forecast.current.date))")
+            }
+            if let rule = forecast.tomorrow {
+                Divider().frame(height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("明日の特別日", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
+                    Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
+                }
+                .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
+            }
+        }
+        .font(.callout)
+    }
+
+    private func entry(_ item: SetForecast.Entry, label: String) -> some View {
+        let heading = "\(label) · \(item.reason.title)"
+        return HStack(spacing: 6) {
+            SetThumbnail(item: item.picture, images: images).frame(width: 34, height: 34)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(heading).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(item.picture.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .help([heading, item.picture.title, item.reason.priority].compactMap { $0 }.joined(separator: "\n"))
+    }
 }
 
 struct SetCanvasSettings: View {
