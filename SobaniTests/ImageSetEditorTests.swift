@@ -671,11 +671,12 @@ extension WindowSessionTests {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.selectedPictures = [set.items[2].id]
         let panel = ManagementPanelTestHost(ImageSetDetail(model: model, set: set))
-        let footer = ManagementPanelTestHost(SetForecastView(forecast: forecast, images: images), size: CGSize(width: 420, height: 60))
-        defer {
-            panel.panel.close()
-            footer.panel.close()
-        }
+        defer { panel.panel.close() }
+        let host = NSHostingController(rootView: SetForecastView(forecast: forecast, images: images).adaptive)
+        let wide = host.sizeThatFits(in: CGSize(width: 520, height: 200))
+        let narrow = host.sizeThatFits(in: CGSize(width: 188, height: 200))
+        #expect(narrow.width <= 188)
+        #expect(narrow.height > wide.height)
         try await panel.waitForLayout { !panel.view.descendants(of: RotationDialView.self).isEmpty }
         #expect(forecast.tomorrow?.displayTitle == "誕生日")
         #expect(forecast.current.picture.id == set.items[0].id)

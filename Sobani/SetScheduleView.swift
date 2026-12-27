@@ -355,22 +355,36 @@ struct SetWindowControls: View {
             }
             TimelineView(.everyMinute) { tick in
                 if let forecast = forecast(at: tick.date) {
-                    SetForecastView(forecast: forecast, images: window.imageManager, currentLabel: "このウィンドウ")
+                    SetForecastView(forecast: forecast, images: window.imageManager, currentLabel: "このウィンドウ").adaptive
                 }
             }
-            HStack {
-                Button("前", systemImage: "backward.end", action: window.previousPicture).labelStyle(.iconOnly)
-                Button(options.paused == nil ? "一時停止" : "再開", action: window.toggleSetPause)
-                Button("次", systemImage: "forward.end", action: window.nextPicture).labelStyle(.iconOnly)
-                Spacer()
-                Button("個別設定…", action: $editing.present)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    playbackButtons
+                    Spacer()
+                    settingsButton
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    playbackButtons.controlSize(.small)
+                    settingsButton
+                }
             }
             Button("この画像だけ調整…", action: window.editSet)
             Text("画像の調整は同じセットを使うすべてのウィンドウに反映されます。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .sheet(isPresented: $editing, onDismiss: window.hideHighlightBorder, content: editor)
     }
+
+    private var playbackButtons: some View {
+        HStack(spacing: 6) {
+            Button("前の画像", systemImage: "backward.end", action: window.previousPicture).labelStyle(.iconOnly).help("前の画像")
+            Button(options.paused == nil ? "一時停止" : "再開", action: window.toggleSetPause)
+            Button("次の画像", systemImage: "forward.end", action: window.nextPicture).labelStyle(.iconOnly).help("次の画像")
+        }
+    }
+
+    private var settingsButton: some View { Button("個別設定…", action: $editing.present) }
 
     func editor() -> some View {
         WindowScheduleSheet(window: window, set: set, options: options)

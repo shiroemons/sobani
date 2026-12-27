@@ -31,6 +31,8 @@ struct SetCalendarView: View {
                         .labelsHidden().pickerStyle(.segmented).frame(width: 78)
                     Button("現在日時", action: cursor.now)
                 }
+                .modifier(PanelGlassGroup())
+                .foregroundStyle(Color(nsColor: .labelColor))
                 if weekly { week } else { month }
                 Text("各日の画像は、右側で選んだ時刻の予定です。").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
@@ -60,6 +62,8 @@ struct SetCalendarView: View {
                         .disabled(cursor.events.isEmpty)
                     ToolbarIconButton(systemImage: "forward.end", help: "次の予定", action: cursor.next)
                 }
+                .modifier(PanelGlassGroup())
+                .foregroundStyle(Color(nsColor: .labelColor))
                 Divider()
                 Text("この日の予定").font(.headline)
                 ScrollView {

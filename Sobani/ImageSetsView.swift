@@ -64,6 +64,8 @@ struct ImageSetsView: View {
                 ToolbarIconButton(systemImage: "square.and.arrow.down", help: "読み込む", action: setDialogAction(load))
                 ToolbarIconButton(systemImage: "plus", help: "新しいセット", action: create)
             }
+            .modifier(PanelGlassGroup())
+            .foregroundStyle(Color(nsColor: .labelColor))
             .padding(.horizontal, 12)
             TextField("セット名で検索", text: $model.setSearch).padding(.horizontal, 10)
             List(selection: Binding(get: { model.selectedSetID }, set: select)) {
@@ -207,10 +209,14 @@ struct ImageSetDetail: View {
                 Text(editor.scopeLabel)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
             }
-            ToolbarIconButton(systemImage: "arrow.uturn.backward", help: "取り消す", action: editor.undo)
-                .disabled(!editor.canUndo)
-            ToolbarIconButton(systemImage: "slider.horizontal.3", help: "表示枠と切り替え演出", action: $options.present)
-                .popover(isPresented: $options, content: editor.canvasSettings)
+            HStack {
+                ToolbarIconButton(systemImage: "arrow.uturn.backward", help: "取り消す", action: editor.undo)
+                    .disabled(!editor.canUndo)
+                ToolbarIconButton(systemImage: "slider.horizontal.3", help: "表示枠と切り替え演出", action: $options.present)
+                    .popover(isPresented: $options, content: editor.canvasSettings)
+            }
+            .modifier(PanelGlassGroup())
+            .foregroundStyle(Color(nsColor: .labelColor))
             Menu {
                 Button("複製", action: editor.duplicate)
                 Button("画像を含めて書き出す…", action: setDialogAction(editor.export))
@@ -265,14 +271,36 @@ struct SetForecastView: View {
             }
             if let rule = forecast.tomorrow {
                 Divider().frame(height: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("明日の特別日", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
-                    Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
-                }
-                .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
+                specialDay(rule)
             }
         }
         .font(.callout)
+    }
+
+    var adaptive: some View {
+        ViewThatFits(in: .horizontal) {
+            self
+            stacked
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            entry(forecast.current, label: currentLabel)
+            if let next = forecast.next {
+                entry(next, label: "次回 \(next.timeLabel(relativeTo: forecast.current.date))")
+            }
+            if let rule = forecast.tomorrow { specialDay(rule) }
+        }
+        .font(.callout)
+    }
+
+    private func specialDay(_ rule: ScheduleException) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("明日の特別日", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
+            Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
+        }
+        .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
     }
 
     private func entry(_ item: SetForecast.Entry, label: String) -> some View {
