@@ -32,6 +32,21 @@ import Testing
         #expect(set.schedule.nextChange(after: monday) == (try date(5, 7)))
     }
 
+    @Test func anchorDateOnlyAppearsWhenItCanAffectTheSchedule() {
+        var plan = ImageSchedule()
+        #expect(plan.usesAnchorDate)
+        plan.selection.order = .fixed
+        #expect(!plan.usesAnchorDate)
+        plan.mode = .interval
+        plan.interval = 100
+        #expect(plan.usesAnchorDate)
+        plan.mode = .times
+        plan.times = [DailySlot(minute: 420, selection: .init(order: .fixed))]
+        #expect(!plan.usesAnchorDate)
+        plan.times.append(DailySlot(minute: 1080, selection: .init(order: .shuffle)))
+        #expect(plan.usesAnchorDate)
+    }
+
     @Test func nonDivisorIntervalsContinueThroughMidnight() throws {
         var set = try cats()
         set.schedule.mode = .interval

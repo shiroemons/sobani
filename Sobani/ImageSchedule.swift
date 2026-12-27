@@ -282,6 +282,13 @@ struct ImageSchedule: Codable, Equatable, Sendable {
     var times = DailySlot.dayParts
     var exceptions: [ScheduleException] = []
 
+    var usesAnchorDate: Bool {
+        // 一定間隔は日をまたぐと切り替え時刻も基準日で変わる。
+        if mode == .interval { return true }
+        if mode == .times, !times.isEmpty { return times.contains { $0.selection.order != .fixed } }
+        return selection.order != .fixed
+    }
+
     mutating func moveException(_ id: UUID, by delta: Int) {
         guard let index = exceptions.firstIndex(where: { $0.id == id }),
               exceptions.indices.contains(index + delta) else { return }

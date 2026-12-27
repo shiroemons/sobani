@@ -11,7 +11,9 @@ struct SetScheduleView: View {
                 Picker("切り替え方", selection: $schedule.mode) {
                     ForEach(ImageSchedule.Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }.pickerStyle(.segmented)
-                DatePicker("順番の基準日", selection: $schedule.anchor.date, displayedComponents: .date)
+                if schedule.usesAnchorDate {
+                    DatePicker(schedule.mode == .interval ? "間隔の基準日" : "順番の基準日", selection: $schedule.anchor.date, displayedComponents: .date)
+                }
                 if schedule.mode == .times {
                     timeRows
                 } else {
