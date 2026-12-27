@@ -42,20 +42,17 @@ struct SetCalendarView: View {
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 DatePicker("プレビュー日時", selection: cursor.previewDate).labelsHidden()
-                if let item = set.selection(at: date),
-                   let image = SetImageRenderer.render(item, canvas: set.canvas, images: images, limit: 480) {
-                    Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
-                        .frame(maxWidth: .infinity, maxHeight: 185)
-                        .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
+                if let item = set.selection(at: date) {
+                    preview(item)
                     let reason = set.schedule.explanation(at: date)
                     HStack {
                         Text(item.title).font(.headline).lineLimit(1).truncationMode(.middle).help(item.title)
                         Spacer()
-                        Text(reason.title).font(.callout).lineLimit(1).foregroundStyle(.secondary).help(reason.title)
+                        Text(reason.title).font(.callout).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(reason.title)
                     }
                     if let priority = reason.priority {
                         Label(priority, systemImage: "arrow.up.circle")
-                            .font(.callout).lineLimit(2).help(priority)
+                            .font(.callout).lineLimit(2).truncationMode(.middle).help(priority)
                     }
                 }
                 HStack {
@@ -79,6 +76,18 @@ struct SetCalendarView: View {
         .padding(.top, 10)
         .task(id: day) { await cursor.load(set.schedule) }
         .task(id: playing) { if playing { await cursor.play() } }
+    }
+
+    @ViewBuilder
+    private func preview(_ item: SetPicture) -> some View {
+        if let image = SetImageRenderer.render(item, canvas: set.canvas, images: images, limit: 480) {
+            Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
+                .frame(maxWidth: .infinity, maxHeight: 185)
+                .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
+        } else {
+            Label("予定の画像を読み込めません", systemImage: "exclamationmark.triangle")
+                .font(.callout).help(item.thumbnailHelp)
+        }
     }
 
     private var week: some View {
@@ -159,7 +168,7 @@ struct SetCalendarView: View {
                 SetThumbnail(item: item, images: images).frame(width: 30, height: 30)
                 VStack(alignment: .leading) {
                     Text(title).lineLimit(1).truncationMode(.middle).help(title)
-                    Text(reason.title).font(.caption).lineLimit(1).foregroundStyle(.secondary).help(reason.title)
+                    Text(reason.title).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(reason.title)
                 }
                 if let priority = reason.priority {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)

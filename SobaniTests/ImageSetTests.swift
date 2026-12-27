@@ -492,6 +492,25 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func missingPictureKeepsItsScheduleAndAllowsSelectingAReadablePicture() async throws {
+        var set = try makeCats()
+        set.items[0].file = "未登録.png"
+        set.schedule.selection = PictureSelection(order: .fixed, ids: [set.items[0].id])
+        try #require(images.sets.put(set))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedPictures = [set.items[0].id]
+        let host = ManagementPanelTestHost(ImageSetDetail(model: model, set: set), size: CGSize(width: 630, height: 560))
+        defer { host.panel.close() }
+        #expect(host.view.descendants(of: PictureDragView.self).isEmpty)
+        model.setSection = 2
+        try await host.waitForLayout { !host.view.descendants(of: NSDatePicker.self).isEmpty }
+        #expect(set.selection(at: Date()) == set.items[0])
+        model.setSection = 0
+        model.selectedPictures = [set.items[1].id]
+        try await host.waitForLayout { !host.view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(images.sets[set.id] == set)
+    }
+
     @Test func batchAlignmentSkipsMissingFilesAndRequiresAReadableReference() async throws {
         var pictures = try makeCats().items
         pictures[0].file = "見つからない画像.png"

@@ -179,11 +179,14 @@ struct SetInspector: View {
             VStack {
                 if let image {
                     PictureCanvas(image: image, canvas: canvas, adjustment: $item.adjustment)
+                    Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅で拡大・縮小")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView("画像を読み込めません", systemImage: "photo")
+                    ContentUnavailableView(
+                        "画像を読み込めません", systemImage: "photo",
+                        description: Text("登録済み画像管理で元の画像を確認してください。")
+                    )
                 }
-                Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅で拡大・縮小")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
@@ -205,6 +208,7 @@ struct SetInspector: View {
                         Button("背景を除去", action: tools.removeBackground).disabled(tools.removal != nil)
                         if tools.removal != nil { ProgressView().controlSize(.small) }
                     }
+                    .disabled(image == nil)
                     Button("この画像の調整をリセット", action: setAction(PictureAdjustment(), $item.adjustment.update))
                 }.padding(4)
             }.frame(width: 232)
