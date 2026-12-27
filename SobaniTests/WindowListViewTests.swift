@@ -87,6 +87,18 @@ extension WindowSessionTests {
         #expect(panel.frame.height <= available.height)
         let canvas = try #require(view.descendants(of: PictureDragView.self).first)
         #expect(panel.contentLayoutRect.contains(canvas.convert(canvas.bounds, to: nil)))
+
+        let scale = try #require(view.descendants(of: NSTextField.self).first { $0.placeholderString == "倍率" })
+        let inspector = try #require(scale.enclosingScrollView)
+        let document = try #require(inspector.documentView)
+        try await host.waitForLayout { inspector.contentSize.height < document.bounds.height && !scale.bounds.isEmpty }
+        let center = scale.convert(scale.bounds, to: document).midY
+        document.scroll(NSPoint(x: 0, y: center - inspector.contentSize.height / 2))
+        try await host.waitForLayout {
+            inspector.documentVisibleRect.minY > 0 && inspector.documentVisibleRect.contains(scale.convert(scale.bounds, to: document))
+        }
+        #expect(panel.contentLayoutRect.contains(inspector.convert(inspector.bounds, to: nil)))
+
         let compact = panel.frame.size
         controller.close()
         controller.show()

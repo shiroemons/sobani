@@ -24,8 +24,19 @@ struct ImageSetsView: View {
     private var library: ImageSetLibrary { model.imageManager.sets }
 
     var body: some View {
+        GeometryReader { proxy in
+            splitView(height: proxy.size.height)
+        }
+        .onAppear {
+            if library[model.selectedSetID] == nil { select(library.collections.first?.id) }
+        }
+        .alert("画像セット", isPresented: showingError, actions: EmptyView.init, message: errorMessage)
+    }
+
+    private func splitView(height: CGFloat) -> some View {
         HSplitView {
-            sidebar.frame(minWidth: 174, idealWidth: 204, maxWidth: 232)
+            // 縮小時にスライダーの配置計算が循環しないよう、左右の高さを同じ親の計測値にそろえる。
+            sidebar.frame(minWidth: 174, idealWidth: 204, maxWidth: 232).frame(height: height)
             Group {
                 if let set = library[model.selectedSetID] {
                     ImageSetDetail(model: model, set: set).id(set.id)
@@ -40,13 +51,10 @@ struct ImageSetsView: View {
                     }
                 }
             }
-            .frame(minWidth: 630, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 630, maxWidth: .infinity)
             .modifier(PanelSurface())
+            .frame(height: height)
         }
-        .onAppear {
-            if library[model.selectedSetID] == nil { select(library.collections.first?.id) }
-        }
-        .alert("画像セット", isPresented: showingError, actions: EmptyView.init, message: errorMessage)
     }
 
     func errorMessage() -> Text { Text(verbatim: library.error ?? "") }
