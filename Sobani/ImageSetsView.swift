@@ -56,6 +56,10 @@ struct ImageSetsView: View {
         Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })
     }
 
+    var selection: Binding<UUID?> {
+        Binding(get: { model.selectedSetID }, set: { select($0) })
+    }
+
     private var sidebar: some View {
         VStack(spacing: 8) {
             HStack {
@@ -68,7 +72,7 @@ struct ImageSetsView: View {
             .foregroundStyle(Color(nsColor: .labelColor))
             .padding(.horizontal, 12)
             TextField("セット名で検索", text: $model.setSearch).padding(.horizontal, 10)
-            List(selection: Binding(get: { model.selectedSetID }, set: select)) {
+            List(selection: selection) {
                 ForEach(library.collections.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { set in
                     HStack(spacing: 10) {
                         SetThumbnail(item: set.active.first, images: model.imageManager)
@@ -89,7 +93,7 @@ struct ImageSetsView: View {
         .modifier(PanelSurface())
     }
 
-    func select(_ id: UUID?) {
+    private func select(_ id: UUID?) {
         guard id != model.selectedSetID else { return }
         model.selectedSetID = id
         model.selectedPictures = []

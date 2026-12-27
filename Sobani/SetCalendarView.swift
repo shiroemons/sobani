@@ -39,7 +39,7 @@ struct SetCalendarView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
-                DatePicker("プレビュー日時", selection: Binding(get: { date }, set: cursor.select)).labelsHidden()
+                DatePicker("プレビュー日時", selection: cursor.previewDate).labelsHidden()
                 if let item = set.selection(at: date),
                    let image = SetImageRenderer.render(item, canvas: set.canvas, images: images, limit: 480) {
                     Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
@@ -167,6 +167,10 @@ final class SetCalendarCursor {
     private var calendar: Calendar { ScheduleDay.calendar }
     private var day: Date { calendar.startOfDay(for: date) }
     private var schedule = ImageSchedule()
+
+    var previewDate: Binding<Date> {
+        Binding(get: { self.date }, set: { self.select($0) })
+    }
 
     func load(_ plan: ImageSchedule) async {
         schedule = plan

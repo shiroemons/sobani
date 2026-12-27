@@ -309,6 +309,23 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetSidebarResetsTheEditorOnlyWhenSelectionChanges() throws {
+        let cats = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let selection = ImageSetsView(model: model).selection
+        selection.wrappedValue = cats.id
+        model.selectedPictures = [cats.items[0].id]
+        model.setSection = 2
+        selection.wrappedValue = cats.id
+        #expect(selection.wrappedValue == cats.id)
+        #expect(model.selectedPictures == [cats.items[0].id])
+        #expect(model.setSection == 2)
+        selection.wrappedValue = nil
+        #expect(model.selectedSetID == nil)
+        #expect(model.selectedPictures.isEmpty)
+        #expect(model.setSection == 0)
+    }
+
     @Test func imageSetCreationSelectionUndoAndFileDialogs() async throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)
@@ -638,7 +655,11 @@ extension WindowSessionTests {
         cursor.select(day)
         cursor.move(1)
         #expect(cursor.date > day)
-        cursor.select(day)
+        cursor.toggle()
+        #expect(cursor.playing)
+        cursor.previewDate.wrappedValue = day
+        #expect(cursor.previewDate.wrappedValue == day)
+        #expect(!cursor.playing)
         cursor.weekly = true
         cursor.move(-1)
         #expect(ScheduleDay(date: cursor.date).number == cats.schedule.anchor.number - 7)
