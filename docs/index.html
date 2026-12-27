@@ -87,7 +87,7 @@
     "license": "https://opensource.org/licenses/MIT",
     "downloadUrl": "https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg",
     "image": "https://xn--xckxf.jp/sobani/images/og-image.png",
-    "screenshot": "https://xn--xckxf.jp/sobani/screenshots/sobani-desktop.png",
+    "screenshot": "https://xn--xckxf.jp/sobani/screenshots/sobani-first-launch.png",
     "inLanguage": "ja"
   }
   </script>
@@ -272,7 +272,7 @@
         <div>
           <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-sm mb-4">1</div>
           <h3 class="text-2xl font-bold mb-4" data-i18n="howto.step1Title">インストールして起動</h3>
-          <p class="text-slate-600 dark:text-slate-400 mb-6 leading-relaxed" data-i18n="howto.step1Desc">Homebrewでワンコマンド。起動するとメニューバーにアイコンが現れ、デスクトップに画像が表示されます。</p>
+          <p class="text-slate-600 dark:text-slate-400 mb-6 leading-relaxed" data-i18n="howto.step1Desc">Homebrew でインストールして Sobani を開きます。メニューバーに人型アイコンが現れ、初回は画像の選択画面が開きます。</p>
           <div class="inline-flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 font-mono text-sm text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             <code>brew install --cask shiroemons/tap/sobani</code>
           </div>
@@ -282,11 +282,12 @@
           </div>
         </div>
 
-        <!-- Step 2: お気に入りの画像に差し替える -->
+        <!-- Step 2: 最初に飾る画像を選ぶ -->
         <div>
           <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold text-sm mb-4">2</div>
-          <h3 class="text-2xl font-bold mb-4" data-i18n="howto.step2Title">お気に入りの画像に差し替える</h3>
-          <p class="text-slate-600 dark:text-slate-400 mb-4 leading-relaxed" data-i18n-html="howto.step2Desc">メニューバーから「デフォルト画像を変更...」を選んで、好きな画像を設定するだけ。<br>右クリック →「表示画像の変更」で、画像の追加登録や切り替えもできます。</p>
+          <h3 class="text-2xl font-bold mb-4" data-i18n="howto.step2Title">最初に飾る画像を選ぶ</h3>
+          <p class="text-slate-600 dark:text-slate-400 mb-4 leading-relaxed" data-i18n-html="howto.step2Desc">すぐに試すなら「マスコットで始める」をクリック。自分の画像を使うなら「自分の画像を選ぶ…」をクリックするか、画像を1枚ドロップし、プレビューを確認して「この画像で始める」をクリックします。<br>あとからメニューバーの人型アイコン →「クイック設定」でデフォルト画像を変更できます。</p>
+          <img src="screenshots/sobani-first-launch.png" alt="マスコットと自分の画像から選ぶ初回起動画面" data-i18n-attr="src:howto.step2Image,alt:howto.step2Alt" width="520" height="492" loading="lazy" class="mx-auto my-6 w-full max-w-md rounded-2xl shadow-lg">
           <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3">
             <p class="text-sm text-amber-800 dark:text-amber-300" data-i18n-html="howto.step2Hint0">&#x1F4A1; ヒント: スマホで撮った写真（JPEG）もそのまま使えます。特別な加工は必要ありません。</p>
           </div>
@@ -551,11 +552,13 @@
           sectionTitle: "\u4f7f\u3044\u65b9",
           sectionSubtitle: "\u304b\u3093\u305f\u30933\u30b9\u30c6\u30c3\u30d7\u3067\u3001\u3059\u3050\u306b\u98fe\u308c\u307e\u3059",
           step1Title: "\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u8d77\u52d5",
-          step1Desc: "Homebrew\u3067\u30ef\u30f3\u30b3\u30de\u30f3\u30c9\u3002\u8d77\u52d5\u3059\u308b\u3068\u30e1\u30cb\u30e5\u30fc\u30d0\u30fc\u306b\u30a2\u30a4\u30b3\u30f3\u304c\u73fe\u308c\u3001\u30c7\u30b9\u30af\u30c8\u30c3\u30d7\u306b\u753b\u50cf\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002",
+          step1Desc: "Homebrew でインストールして Sobani を開きます。メニューバーに人型アイコンが現れ、初回は画像の選択画面が開きます。",
           step1Alt: '\u307e\u305f\u306f <a href="https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg" class="text-amber-600 dark:text-amber-400 hover:underline">Sobani-universal.dmg \u3092\u76f4\u63a5\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9</a>\u3059\u308b\u3053\u3068\u3082\u3067\u304d\u307e\u3059\u3002',
           step1GatekeeperNote: "\u26A0\uFE0F \u521D\u56DE\u8D77\u52D5\u6642\u306B\u300C\u958B\u767A\u5143\u304C\u672A\u78BA\u8A8D\u300D\u3068\u8868\u793A\u3055\u308C\u305F\u5834\u5408\u306F\u3001Sobani.app\u3092\u53F3\u30AF\u30EA\u30C3\u30AF \u2192\u300C\u958B\u304F\u300D\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
-          step2Title: "\u304a\u6c17\u306b\u5165\u308a\u306e\u753b\u50cf\u306b\u5dee\u3057\u66ff\u3048\u308b",
-          step2Desc: '\u30e1\u30cb\u30e5\u30fc\u30d0\u30fc\u304b\u3089\u300c\u30c7\u30d5\u30a9\u30eb\u30c8\u753b\u50cf\u3092\u5909\u66f4...\u300d\u3092\u9078\u3093\u3067\u3001\u597d\u304d\u306a\u753b\u50cf\u3092\u8a2d\u5b9a\u3059\u308b\u3060\u3051\u3002<br>\u53f3\u30af\u30ea\u30c3\u30af \u2192\u300c\u8868\u793a\u753b\u50cf\u306e\u5909\u66f4\u300d\u3067\u3001\u753b\u50cf\u306e\u8ffd\u52a0\u767b\u9332\u3084\u5207\u308a\u66ff\u3048\u3082\u3067\u304d\u307e\u3059\u3002',
+          step2Title: "最初に飾る画像を選ぶ",
+          step2Image: "screenshots/sobani-first-launch.png",
+          step2Alt: "マスコットと自分の画像から選ぶ初回起動画面",
+          step2Desc: "すぐに試すなら「マスコットで始める」をクリック。自分の画像を使うなら「自分の画像を選ぶ…」をクリックするか、画像を1枚ドロップし、プレビューを確認して「この画像で始める」をクリックします。<br>あとからメニューバーの人型アイコン →「クイック設定」でデフォルト画像を変更できます。",
           step2Hint0: "&#x1F4A1; ヒント: スマホで撮った写真（JPEG）もそのまま使えます。特別な加工は必要ありません。",
           step2Hint1: "&#x1F4A1; \u30d2\u30f3\u30c8: \u900f\u904e\u51e6\u7406\u3055\u308c\u305fPNG\u753b\u50cf\u3092\u4f7f\u3046\u3068\u3001\u80cc\u666f\u306a\u3057\u3067\u753b\u50cf\u3060\u3051\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002",
           step2Hint2: "&#x1F4A1; \u30d2\u30f3\u30c8: \u30a2\u30cb\u30e1\u30fc\u30b7\u30e7\u30f3GIF\u3084\u30a2\u30cb\u30e1\u30fc\u30b7\u30e7\u30f3PNG\uff08APNG\uff09\u3082\u8868\u793a\u3067\u304d\u307e\u3059\u3002\u52d5\u304f\u753b\u50cf\u3092\u305d\u3070\u306b\u98fe\u308a\u307e\u3057\u3087\u3046\u3002",
@@ -696,11 +699,13 @@
           sectionTitle: "How to Use",
           sectionSubtitle: "Get started in 3 easy steps",
           step1Title: "Install and Launch",
-          step1Desc: "One command with Homebrew. On launch, an icon appears in the menu bar and a character image is displayed on the desktop.",
+          step1Desc: "Install Sobani with Homebrew and open the app. Look for the person icon in the menu bar. The first time you open Sobani, you can choose an image.",
           step1Alt: 'Or you can <a href="https://github.com/shiroemons/sobani/releases/latest/download/Sobani-universal.dmg" class="text-amber-600 dark:text-amber-400 hover:underline">download Sobani-universal.dmg directly</a>.',
           step1GatekeeperNote: '\u26A0\uFE0F If you see "unidentified developer" on first launch, right-click Sobani.app \u2192 select "Open".',
-          step2Title: "Swap in Your Favorite Image",
-          step2Desc: 'Select "Change Default Image..." from the menu bar and choose any image you like.<br>Right-click \u2192 "Change Display Image" to register additional images or switch between them.',
+          step2Title: "Choose Your First Image",
+          step2Image: "screenshots/sobani-first-launch-en.png",
+          step2Alt: "First launch screen with options to use the Sobani mascot or choose your own image",
+          step2Desc: 'Click “Start with the mascot” to try Sobani right away. To use your own picture, click “Choose an image…” or drop one image onto the window. Check the preview, then click “Use this image”.<br>To change your default later, click the person icon in the menu bar and open Quick Settings.',
           step2Hint0: "&#x1F4A1; Tip: Smartphone photos (JPEG) work as-is. No special processing needed.",
           step2Hint1: "&#x1F4A1; Tip: Use a PNG with a transparent background to display the image without any background.",
           step2Hint2: "&#x1F4A1; Tip: Animated GIFs and animated PNGs (APNG) are also supported. Display your animated favorites right beside you.",

@@ -251,8 +251,9 @@ classDiagram
 | `MenuStateUtils.swift` | メニュー状態管理のユーティリティ |
 | `NSMenu+RegisteredImages.swift` | NSMenu拡張 — 登録画像メニュー項目の構築 |
 | `NSPanel+FloatingConfig.swift` | NSPanel拡張 — フローティングパネルの共通設定 |
-| `OnboardingManager.swift` | オンボーディング表示状態の管理（シングルトン） |
-| `OnboardingWindowController.swift` | 初回起動時のオンボーディングガイド（3ステップ） |
+| `FirstLaunchController.swift` | 初回起動時の画像選択とプレビュー、画像の横に表示する操作案内 |
+| `OnboardingManager.swift` | 初回起動の判定と案内の完了状態の保存 |
+| `OnboardingWindowController.swift` | 操作案内とメニューバーから開ける使い方ガイド（4ステップ） |
 | `PathSanitizer.swift` | パストラバーサル防止ユーティリティ（`safeURL(name:in:)`, `safeName(from:)`） |
 | `PositionLogger.swift` | 画面位置の診断ログ記録（シングルトン）。JSONL 形式で `position_log.jsonl` に追記。エクスポート・トリミング機能 |
 | `ScreenRestorationManager.swift` | 復元待ちキューの管理（シングルトンではなく `AppDelegate` が所有）。`PendingRestoration` 構造体も同ファイルに定義 |

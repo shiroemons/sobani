@@ -27,7 +27,7 @@ Sobani のデータ永続化とファイル管理の仕組みを解説します�
 |---|---|---|
 | `images/` | `ImageManager` | ユーザーが登録した画像を保持する |
 | `image_sets.json` | `ImageSetLibrary` | 登録画像のファイル名、セット内の識別子、表示枠、調整値、予定、シャッフルのシードを保存する |
-| `default.png` | `ImageManager` | カスタムデフォルト画像。存在しない場合は内蔵の `character` アセットを使用 |
+| `default.png` | `ImageManager` | カスタムデフォルト画像。存在しない場合は内蔵の `default_image` アセットを使用 |
 | `window_states.json` | `WindowStateManager` | 終了時にウィンドウの位置・サイズ・状態を保存し、次回起動時に復元する |
 | `pending_restorations.json` | `ScreenRestorationManager` | モニター切断・スリープ後の復元待ちキュー。復元完了後は削除される |
 | `position_log.jsonl` | `PositionLogger` | 画面位置の診断ログ。JSONL形式でイベントごとに1行。有効時のみ生成される |
@@ -146,7 +146,7 @@ sequenceDiagram
 flowchart LR
     subgraph 入力
         URL["ファイル選択<br/>(URL)"]
-        BI["内蔵画像<br/>(character)"]
+        BI["内蔵画像<br/>(default_image)"]
     end
 
     subgraph ImageManager
@@ -186,7 +186,7 @@ flowchart LR
 | `registerImage(from:)` | 拡張子チェック後に `images/` へコピー。ファイル名が重複する場合は `_1`, `_2` のサフィックスを付与して登録名を返す |
 | `loadRegisteredImage(named:)` | パストラバーサル対策を行いつつ `images/` から画像を読み込む |
 | `removeRegisteredImage(named:)` | パストラバーサル対策後に `images/` からファイルを削除する |
-| `defaultImage()` | `default.png` が存在すればそれを返し、なければ内蔵の `character` アセットを返す |
+| `defaultImage()` | `default.png` が存在すればそれを返し、なければ内蔵の `default_image` アセットを返す |
 | `registeredImageNames()` | 登録済み画像名をソート済みリストで返す。メニューへの画像名表示に使用 |
 | `setCustomDefault(from:)` | 指定 URL のファイルを `default.png` としてコピーする |
 | `resetCustomDefault()` | `default.png` を削除して内蔵画像に戻す |
