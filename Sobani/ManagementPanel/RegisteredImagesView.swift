@@ -143,6 +143,7 @@ struct RegisteredImagesView: View {
                 .font(.body)
                 .lineLimit(2)
                 .truncationMode(.middle)
+                .help(name)
 
             Divider()
 
@@ -280,6 +281,7 @@ private struct ImageListRow: View {
                 .font(.body)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(name)
 
             Spacer()
 

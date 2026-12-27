@@ -36,10 +36,10 @@ struct WindowManagementView: View {
 
             HSplitView {
                 WindowListView(viewModel: viewModel)
-                    .splitPanelFrame()
+                    .splitPanelFrame(minWidth: 320)
 
                 WindowDetailView(viewModel: viewModel)
-                    .splitPanelFrame()
+                    .splitPanelFrame(minWidth: 320)
             }
         }
     }

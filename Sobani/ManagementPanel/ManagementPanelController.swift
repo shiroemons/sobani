@@ -29,6 +29,9 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
     }
 
     func showSet(_ id: UUID, picture: UUID?, settingsFor windowID: Int? = nil) {
+        if !viewModel.setSearch.isEmpty, !viewModel.filteredSets.contains(where: { $0.id == id }) {
+            viewModel.setSearch = ""
+        }
         viewModel.selectedSetID = id
         viewModel.selectedPictures = Set([picture].compactMap { $0 })
         viewModel.selectedTab = .sets
@@ -75,11 +78,26 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         panel.level = SobaniWindowLevel.management
         panel.configureForFloating()
         panel.isMovableByWindowBackground = true
+        let size = Self.initialFrameSize(
+            available: panel.visibleScreenFrame.size,
+            toolbarHeight: panel.frame.height - panel.contentLayoutRect.height
+        )
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: size), display: false)
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate()
         self.panel = panel
         logger.info("Management panel opened")
+    }
+
+    static func initialFrameSize(available: CGSize, toolbarHeight: CGFloat) -> CGSize {
+        // 初回は minSize が未確定。幅 1 pt の仮の領域でレイアウトを強制すると、画像一覧の配置が循環する。
+        let minimum = AppConstants.managementPanelMinimumContentSize
+        let idealHeight = AppConstants.managementPanelHeight + toolbarHeight
+        return CGSize(
+            width: max(minimum.width, min(AppConstants.managementPanelWidth, available.width - 32)),
+            height: max(minimum.height + toolbarHeight, min(idealHeight, available.height - 32))
+        )
     }
 
     // MARK: - NSWindowDelegate

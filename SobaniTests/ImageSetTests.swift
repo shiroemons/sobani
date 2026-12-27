@@ -19,6 +19,16 @@ import Testing
         return set
     }
 
+    @Test func thumbnailHelpShowsTheFullNameFileAndNoteWithoutRepeatingTheFile() {
+        var picture = white
+        #expect(picture.thumbnailHelp == "white.png")
+        picture.name = picture.file
+        picture.note = "庭の桜\n朝の散歩"
+        #expect(picture.thumbnailHelp == "white.png\n庭の桜\n朝の散歩")
+        picture.name = "季節の写真 01"
+        #expect(picture.thumbnailHelp == "季節の写真 01\nwhite.png\n庭の桜\n朝の散歩")
+    }
+
     @Test func dailyRestoresTheCalendarDayAndKeepsIndependentWindowsSeparate() throws {
         var set = try cats()
         set.schedule.minute = 420
@@ -480,6 +490,185 @@ extension WindowSessionTests {
         defer { editor.view.window?.performClose(nil) }
         #expect(editor.rootView.viewModel.selectedTab == .sets)
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
+    }
+
+    @Test func compactWeekShowsThroughSaturdayWithoutScrolling() async throws {
+        let set = try makeCats()
+        let cursor = SetCalendarCursor()
+        let saturday = try #require(ScheduleDay.calendar.date(from: DateComponents(year: 2026, month: 8, day: 15)))
+        cursor.select(saturday)
+        let calendar = SetCalendarView(set: set, images: images, cursor: cursor)
+        let host = ManagementPanelTestHost(calendar, size: CGSize(width: 598, height: 350))
+        defer { host.panel.close() }
+        cursor.weekly = true
+        try await host.waitForLayout {
+            host.view.descendants(of: NSScrollView.self).contains { scroll in
+                guard scroll.convert(scroll.bounds, to: host.view).midX < host.view.bounds.midX,
+                      let document = scroll.documentView, document.bounds.height > 0 else { return false }
+                return document.bounds.height <= scroll.contentSize.height
+            }
+        }
+        #expect(cursor.date == saturday)
+    }
+
+    @Test func picturePreviewClipsTheImageButKeepsCornerHandlesOutsideTheFrame() throws {
+        let image = try #require(NSImage(data: createTestPNGData()))
+        let size = CGSize(width: 200, height: 200)
+        func render(_ adjustment: PictureAdjustment) throws -> NSBitmapImageRep {
+            let canvas = PictureCanvas(image: image, canvas: size, adjustment: .constant(adjustment))
+            let renderer = ImageRenderer(content: canvas.preview(in: size))
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        }
+
+        let inset = Int(PictureDragView.inset)
+        let center = inset + Int(size.height) / 2
+        for change in [PictureAdjustment(offset: CGPoint(x: -0.25, y: 0)), PictureAdjustment(scale: 1.5), PictureAdjustment(angle: 30)] {
+            let bitmap = try render(change)
+            #expect(try #require(bitmap.colorAt(x: inset - 6, y: center)).alphaComponent == 0)
+            #expect(try #require(bitmap.colorAt(x: inset + 6, y: center)).alphaComponent > 0.9)
+        }
+        let fitted = try render(PictureAdjustment())
+        #expect(try #require(fitted.colorAt(x: inset - 3, y: inset - 3)).alphaComponent > 0.9)
+    }
+
+    @Test func missingPictureKeepsItsScheduleAndAllowsSelectingAReadablePicture() async throws {
+        var set = try makeCats()
+        set.items[0].file = "未登録.png"
+        set.schedule.selection = PictureSelection(order: .fixed, ids: [set.items[0].id])
+        try #require(images.sets.put(set))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedPictures = [set.items[0].id]
+        let host = ManagementPanelTestHost(ImageSetDetail(model: model, set: set), size: CGSize(width: 630, height: 560))
+        defer { host.panel.close() }
+        #expect(host.view.descendants(of: PictureDragView.self).isEmpty)
+        model.setSection = 2
+        try await host.waitForLayout { !host.view.descendants(of: NSDatePicker.self).isEmpty }
+        #expect(set.selection(at: Date()) == set.items[0])
+        model.setSection = 0
+        model.selectedPictures = [set.items[1].id]
+        try await host.waitForLayout { !host.view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(images.sets[set.id] == set)
+    }
+
+    @Test func batchAlignmentSkipsMissingFilesAndRequiresAReadableReference() async throws {
+        var pictures = try makeCats().items
+        pictures[0].file = "見つからない画像.png"
+        var changes: [UUID: PictureAdjustment]?
+        func presented(_ items: [SetPicture], reference: UUID) async throws -> ManagementPanelTestHost {
+            let preview = SetAlignmentPreview()
+            let sheet = SetAlignmentView(
+                items: items, reference: reference, canvas: CGSize(width: 400, height: 400), images: images, preview: preview
+            ) { changes = $0 }
+            let host = ManagementPanelTestHost(sheet, size: CGSize(width: 620, height: 560))
+            try await host.waitForLayout { !preview.isLoading }
+            return host
+        }
+
+        let missing = try await presented(pictures, reference: pictures[0].id)
+        defer { missing.panel.close() }
+        try missing.confirmSetDialog()
+        #expect(changes == nil)
+        let unavailable = try await presented([pictures[0]], reference: pictures[0].id)
+        defer { unavailable.panel.close() }
+        try unavailable.confirmSetDialog()
+        #expect(changes == nil)
+
+        let valid = try await presented(pictures, reference: pictures[1].id)
+        defer { valid.panel.close() }
+        try valid.confirmSetDialog()
+        try await valid.waitForLayout { changes != nil }
+        let edited = try #require(changes)
+        #expect(Set(edited.keys) == [pictures[1].id, pictures[2].id])
+    }
+
+    @Test func excludedScheduleChoicesMatchPlaybackAndReturnWhenEnabled() throws {
+        var set = try makeCats()
+        let first = set.items[0]
+        let second = set.items[1]
+        set.schedule.selection = PictureSelection(order: .fixed, ids: [first.id])
+        func picker() -> SelectionPicker {
+            SelectionPicker(value: .constant(set.schedule.selection), items: set.items, images: images)
+        }
+
+        #expect(picker().summary.title == first.title)
+        set.items[0].enabled = false
+        #expect(picker().summary.picture == second)
+        #expect(picker().summary.title == "代わりに \(second.title)")
+        #expect(set.selection(at: Date()) == second)
+        let choices = ManagementPanelTestHost(picker().choices())
+        defer { choices.panel.close() }
+        for order in [PictureSelection.Order.sequential, .shuffle] {
+            set.schedule.selection.order = order
+            #expect(picker().summary.title == "代わりに有効な2枚")
+            #expect(set.selection(at: Date()) != first)
+        }
+        set.items[0].enabled = true
+        #expect(set.schedule.selection.ids == [first.id])
+        #expect(picker().summary.title == "選択した1枚")
+        #expect(picker().summary.picture == first)
+        #expect(set.selection(at: Date()) == first)
+    }
+
+    @Test func excludingEveryPictureOffersAPathBackToTheCurrentImage() async throws {
+        var set = try makeCats()
+        for index in set.items.indices { set.items[index].enabled = false }
+        try #require(images.sets.put(set))
+        let picker = SelectionPicker(value: .constant(set.schedule.selection), items: set.items, images: images)
+        #expect(picker.summary.picture == nil)
+        #expect(picker.summary.title == "有効な画像なし")
+        #expect(set.selection(at: Date()) == nil)
+
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedPictures = [set.items[1].id]
+        model.setSection = 1
+        let detail = ImageSetDetail(model: model, set: set)
+        let host = ManagementPanelTestHost(detail, size: CGSize(width: 630, height: 560))
+        defer { host.panel.close() }
+        try await host.waitForLayout { !host.view.descendants(of: NSScrollView.self).isEmpty }
+        detail.showPictures()
+        try await host.waitForLayout { !host.view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(model.selectedPictures == [set.items[1].id])
+        #expect(images.sets[set.id] == set)
+    }
+
+    @Test func clearingAnEmptySetSearchKeepsTheCurrentEdit() async throws {
+        let set = try makeCats()
+        try #require(images.sets.put(ImageSet(name: "旅の花")))
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.selectedSetID = set.id
+        model.selectedPictures = [set.items[1].id]
+        model.setSection = 1
+        let list = ImageSetsView(model: model)
+        let host = ManagementPanelTestHost(list, size: CGSize(width: 860, height: 600))
+        defer { host.panel.close() }
+        let table = try #require(host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == 2 })
+        model.setSearch = "の花"
+        try await host.waitForLayout { table.numberOfRows == 1 }
+        model.setSearch = "きつね"
+        try await host.waitForLayout { table.numberOfRows == 0 }
+        list.clearSearch()
+        try await host.waitForLayout { table.numberOfRows == 2 }
+        #expect(model.selectedSetID == set.id)
+        #expect(model.selectedPictures == [set.items[1].id])
+        #expect(model.setSection == 1)
+    }
+
+    @Test func openingAnImageFromAWindowClearsOnlyAConflictingSetSearch() throws {
+        let set = try makeCats()
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items[0].id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller })
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        model.setSearch = "ね"
+        controller.showSet(set.id, picture: set.items[1].id)
+        #expect(model.setSearch == "ね")
+        model.setSearch = "きつね"
+        controller.showSet(set.id, picture: set.items[2].id)
+        #expect(model.setSearch.isEmpty)
+        #expect(model.filteredSets.map(\.id) == [set.id])
+        #expect(model.selectedPictures == [set.items[2].id])
     }
 
     @Test func imageSetContextMenuOpensSettingsForTheClickedWindow() async throws {

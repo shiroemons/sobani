@@ -115,22 +115,32 @@ struct SetPictureEditor: View {
         { values, _ in move(values.first, to: item) }
     }
 
+    private struct ThumbnailTarget: Equatable {
+        let id: UUID?
+        let width: CGFloat
+    }
+
     private var filmstrip: some View {
-        ScrollViewReader { reader in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 8) {
-                    ForEach(set.items) { item in
-                        thumbnail(item).id(item.id)
-                            .onDrag(dragProvider(for: item))
-                            .dropDestination(for: String.self, action: drop(on: item))
-                    }
-                }.padding(3)
-            }
-            .frame(height: 100)
-            .onChange(of: current?.id, initial: true) { _, id in
-                if let id { reader.scrollTo(id) }
+        GeometryReader { geometry in
+            let target = ThumbnailTarget(id: current?.id, width: geometry.size.width)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(set.items) { item in
+                            thumbnail(item).id(item.id)
+                                .onDrag(dragProvider(for: item))
+                                .dropDestination(for: String.self, action: drop(on: item))
+                        }
+                    }.padding(3)
+                }
+                .task(id: target) {
+                    // サイドバーの幅を確定するレイアウト中にスクロールすると、選択画像が枠外に残る。
+                    await Task.yield()
+                    if !Task.isCancelled, let id = target.id { reader.scrollTo(id) }
+                }
             }
         }
+        .frame(height: 100)
     }
 
     func pick(_ item: SetPicture) { select(item, extending: NSEvent.modifierFlags.contains(.command)) }
@@ -140,7 +150,8 @@ struct SetPictureEditor: View {
         return Button(action: setAction(item, pick)) {
             VStack(spacing: 5) {
                 SetThumbnail(item: item, images: model.imageManager).frame(width: 72, height: 58)
-                Text(item.title).font(.caption).lineLimit(1)
+                Text(item.title).font(.caption).lineLimit(1).truncationMode(.middle)
+                    .padding(.horizontal, 4)
             }
             .frame(width: 88, height: 90)
             .opacity(item.enabled ? 1 : 0.4)
@@ -150,7 +161,7 @@ struct SetPictureEditor: View {
                 if !item.enabled { Image(systemName: "eye.slash").accessibilityLabel("除外中").padding(4) }
             }
         }
-        .buttonStyle(.plain).help(item.note.isEmpty ? item.file : item.note)
+        .buttonStyle(.plain).help(item.thumbnailHelp)
     }
 }
 
@@ -178,11 +189,14 @@ struct SetInspector: View {
             VStack {
                 if let image {
                     PictureCanvas(image: image, canvas: canvas, adjustment: $item.adjustment)
+                    Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅か倍率で拡大・縮小")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView("画像を読み込めません", systemImage: "photo")
+                    ContentUnavailableView(
+                        "画像を読み込めません", systemImage: "photo",
+                        description: Text("登録済み画像管理で元の画像を確認してください。")
+                    )
                 }
-                Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅で拡大・縮小")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
@@ -192,7 +206,7 @@ struct SetInspector: View {
                         Text("編集中").font(.caption).foregroundStyle(.secondary).fixedSize()
                         Text(item.file).font(.headline).lineLimit(1).truncationMode(.middle).help(item.file)
                     }
-                    TextField("表示名", text: $item.name)
+                    TextField("表示名", text: $item.name).help(item.title)
                     TextField("メモ", text: $item.note, axis: .vertical).lineLimit(1...3)
                     Toggle("切り替えに含める", isOn: $item.enabled)
                     Divider()
@@ -204,6 +218,7 @@ struct SetInspector: View {
                         Button("背景を除去", action: tools.removeBackground).disabled(tools.removal != nil)
                         if tools.removal != nil { ProgressView().controlSize(.small) }
                     }
+                    .disabled(image == nil)
                     Button("この画像の調整をリセット", action: setAction(PictureAdjustment(), $item.adjustment.update))
                 }.padding(4)
             }.frame(width: 232)
@@ -361,32 +376,44 @@ struct PictureCanvas: View {
         GeometryReader { proxy in
             let zoom = max(0.001, min((proxy.size.width - 28) / canvas.width, (proxy.size.height - 28) / canvas.height))
             let size = CGSize(width: canvas.width * zoom, height: canvas.height * zoom)
-            let frame = adjustment.frame(for: image.size, in: canvas)
-            ZStack {
-                Rectangle().fill(.secondary.opacity(0.08))
-                Image(nsImage: image)
-                    .resizable().accessibilityHidden(true)
-                    .scaleEffect(x: adjustment.flipped ? -1 : 1)
-                    .opacity(adjustment.opacity)
-                    .frame(width: frame.width * zoom, height: frame.height * zoom)
-                    .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1).allowsHitTesting(false) }
-                    .overlay(alignment: .topLeading) { handle.offset(x: -6, y: -6) }
-                    .overlay(alignment: .bottomLeading) { handle.offset(x: -6, y: 6) }
-                    .overlay(alignment: .topTrailing) { handle.offset(x: 6, y: -6) }
-                    .overlay(alignment: .bottomTrailing) { handle.offset(x: 6, y: 6) }
-                    .rotationEffect(.degrees(adjustment.angle))
-                    .position(x: frame.midX * zoom, y: frame.midY * zoom)
-            }
-            .frame(width: size.width, height: size.height)
-            .overlay { Rectangle().stroke(.secondary, style: StrokeStyle(dash: [4])).allowsHitTesting(false) }
-            .padding(PictureDragView.inset).clipped()
-            .overlay {
-                PictureGesture(image: image.size, canvas: size, adjustment: $adjustment)
-                    .frame(width: size.width + 2 * PictureDragView.inset, height: size.height + 2 * PictureDragView.inset)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            preview(in: size)
+                .overlay {
+                    PictureGesture(image: image.size, canvas: size, adjustment: $adjustment)
+                        .frame(width: size.width + 2 * PictureDragView.inset, height: size.height + 2 * PictureDragView.inset)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityLabel("画像の位置とサイズのプレビュー")
+    }
+
+    func preview(in size: CGSize) -> some View {
+        let frame = adjustment.frame(for: image.size, in: size)
+        let picture = Image(nsImage: image)
+            .resizable().accessibilityHidden(true)
+            .scaleEffect(x: adjustment.flipped ? -1 : 1)
+            .opacity(adjustment.opacity)
+            .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1) }
+        let handles = Color.clear
+            .overlay(alignment: .topLeading) { handle.offset(x: -6, y: -6) }
+            .overlay(alignment: .bottomLeading) { handle.offset(x: -6, y: 6) }
+            .overlay(alignment: .topTrailing) { handle.offset(x: 6, y: -6) }
+            .overlay(alignment: .bottomTrailing) { handle.offset(x: 6, y: 6) }
+
+        // 実際のウィンドウと同じ範囲で画像を切り、四隅の操作用の余白にはハンドルだけを描く。
+        return Rectangle().fill(.secondary.opacity(0.08))
+            .frame(width: size.width, height: size.height)
+            .overlay { position(picture, in: frame) }
+            .clipped()
+            .overlay { Rectangle().stroke(.secondary, style: StrokeStyle(dash: [4])) }
+            .overlay { position(handles, in: frame) }
+            .padding(PictureDragView.inset).clipped()
+            .allowsHitTesting(false)
+    }
+
+    private func position(_ content: some View, in frame: CGRect) -> some View {
+        content.frame(width: frame.width, height: frame.height)
+            .rotationEffect(.degrees(adjustment.angle))
+            .position(x: frame.midX, y: frame.midY)
     }
 
     private var handle: some View {
@@ -411,8 +438,12 @@ struct SetNumberField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title).foregroundStyle(.secondary)
+            Text(title)
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 26, alignment: .trailing)
             TextField(title, text: $input)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
                 .focused($focused)
                 .onChange(of: value, initial: true) { input = FormatUtils.integerString(value) }
                 .onSubmit(submit)
@@ -449,14 +480,24 @@ struct PictureFields: View {
             }
             HStack {
                 Slider(value: $adjustment.scale, in: 0.01...4).accessibilityLabel("拡大率")
-                SetNumberField(title: "%", value: factor($adjustment.scale, 100), range: 1...4000).frame(width: 76)
+                adjustmentField("倍率", unit: "%", value: factor($adjustment.scale, 100), range: 1...4000)
             }
             HStack {
                 SetRotationDial(angle: $adjustment.angle).frame(width: 64, height: 64)
-                SetNumberField(title: "回転 °", value: $adjustment.angle, range: -360...360)
+                    .frame(maxWidth: .infinity)
+                adjustmentField("回転", unit: "°", value: $adjustment.angle, range: -360...360)
             }
             Toggle("左右反転", isOn: $adjustment.flipped)
             Slider(value: $adjustment.opacity, in: 0.01...1) { Text("不透明度") }
+        }
+    }
+
+    private func adjustmentField(
+        _ title: String, unit: String, value: Binding<CGFloat>, range: ClosedRange<CGFloat>
+    ) -> some View {
+        HStack(spacing: 4) {
+            SetNumberField(title: title, value: value, range: range)
+            Text(unit).foregroundStyle(.secondary).frame(width: 12, alignment: .leading)
         }
     }
 

@@ -21,12 +21,22 @@ extension Binding {
 
 struct ImageSetsView: View {
     @Bindable var model: ManagementPanelViewModel
-    private var search: String { model.setSearch }
     private var library: ImageSetLibrary { model.imageManager.sets }
 
     var body: some View {
+        GeometryReader { proxy in
+            splitView(height: proxy.size.height)
+        }
+        .onAppear {
+            if library[model.selectedSetID] == nil { select(library.collections.first?.id) }
+        }
+        .alert("画像セット", isPresented: showingError, actions: EmptyView.init, message: errorMessage)
+    }
+
+    private func splitView(height: CGFloat) -> some View {
         HSplitView {
-            sidebar.frame(minWidth: 174, idealWidth: 204, maxWidth: 232)
+            // 縮小時にスライダーの配置計算が循環しないよう、左右の高さを同じ親の計測値にそろえる。
+            sidebar.frame(minWidth: 174, idealWidth: 204, maxWidth: 232).frame(height: height)
             Group {
                 if let set = library[model.selectedSetID] {
                     ImageSetDetail(model: model, set: set).id(set.id)
@@ -41,13 +51,10 @@ struct ImageSetsView: View {
                     }
                 }
             }
-            .frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 630, maxWidth: .infinity)
             .modifier(PanelSurface())
+            .frame(height: height)
         }
-        .onAppear {
-            if library[model.selectedSetID] == nil { select(library.collections.first?.id) }
-        }
-        .alert("画像セット", isPresented: showingError, actions: EmptyView.init, message: errorMessage)
     }
 
     func errorMessage() -> Text { Text(verbatim: library.error ?? "") }
@@ -62,23 +69,41 @@ struct ImageSetsView: View {
 
     private var sidebar: some View {
         VStack(spacing: 8) {
-            HStack {
-                Text("マイセット").font(.headline)
-                Spacer()
+            HStack(spacing: 4) {
+                Text("マイセット").font(.headline).fixedSize()
+                Spacer(minLength: 0)
                 ToolbarIconButton(systemImage: "square.and.arrow.down", help: "読み込む", action: setDialogAction(load))
                 ToolbarIconButton(systemImage: "plus", help: "新しいセット", action: create)
             }
+            .controlSize(.small)
             .modifier(PanelGlassGroup())
             .foregroundStyle(Color(nsColor: .labelColor))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             TextField("セット名で検索", text: $model.setSearch).padding(.horizontal, 10)
+            setList
+        }
+        .padding(.top, 14)
+        .modifier(PanelSurface())
+    }
+
+    private struct SelectedRow: Equatable {
+        let id: UUID
+        let index: Int
+    }
+
+    private var setList: some View {
+        let matches = model.filteredSets
+        let index = matches.firstIndex { $0.id == model.selectedSetID }
+        let row = index.map { SelectedRow(id: matches[$0].id, index: $0) }
+        return ScrollViewReader { reader in
             List(selection: selection) {
-                ForEach(library.collections.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { set in
+                ForEach(matches) { set in
                     HStack(spacing: 10) {
                         SetThumbnail(item: set.active.first, images: model.imageManager)
                             .frame(width: 38, height: 42)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(set.name).fontWeight(.medium).lineLimit(1)
+                                .truncationMode(.middle).help(set.name)
                             Text("\(set.active.count) 枚 · \(set.schedule.mode.rawValue)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -88,9 +113,25 @@ struct ImageSetsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .overlay(alignment: .top) {
+                if matches.isEmpty, !model.setSearch.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("セットが見つかりません").font(.callout).multilineTextAlignment(.center)
+                        Button("検索をクリア", action: clearSearch).controlSize(.small)
+                    }
+                    .padding(.top, 20)
+                }
+            }
+            .task(id: row) {
+                // 検索解除や新規追加で行が移動するので、一覧が更新されてから表示する。
+                await Task.yield()
+                if !Task.isCancelled, let row { reader.scrollTo(row.id) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification, object: model.presentingWindow)) { _ in
+                if model.presentingWindow != nil, let row { reader.scrollTo(row.id) }
+            }
         }
-        .padding(.top, 14)
-        .modifier(PanelSurface())
     }
 
     private func select(_ id: UUID?) {
@@ -100,8 +141,10 @@ struct ImageSetsView: View {
         model.setSection = 0
     }
 
+    func clearSearch() { model.setSearch = "" }
+
     func create() {
-        model.setSearch = ""
+        clearSearch()
         let set = ImageSet(name: library.uniqueName("新しいセット"))
         if library.put(set) { select(set.id) }
     }
@@ -112,11 +155,17 @@ struct ImageSetsView: View {
         guard let url = await model.runDialog(panel).first else { return }
         do {
             let set = try library.loadArchive(from: url, images: model.imageManager)
-            model.setSearch = ""
+            clearSearch()
             select(set.id)
         } catch {
             library.error = "画像セットを読み込めませんでした。\n" + error.localizedDescription
         }
+    }
+}
+
+extension SetPicture {
+    var thumbnailHelp: String {
+        [title, title == file ? "" : file, note].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
@@ -167,7 +216,7 @@ struct ImageSetDetail: View {
                         Text("スケジュール").tag(1)
                         Text("カレンダー").tag(2)
                     }
-                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
+                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410, alignment: .leading)
                     Spacer()
                     ScheduleTemplateButton(
                         schedule: set.schedule, items: set.items, preferred: pictures.current?.id,
@@ -206,13 +255,19 @@ struct ImageSetDetail: View {
     }
 
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
                 TextField("セット名", text: draft.name)
-                    .textFieldStyle(.roundedBorder).font(.title2.bold()).help("クリックして名前を変更")
-                Text(editor.scopeLabel)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
+                    .textFieldStyle(.roundedBorder).font(.title2.bold()).help("\(set.name)\nクリックして名前を変更")
+                headerActions
             }
+            Text(editor.scopeLabel)
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(editor.scopeLabel)
+        }
+    }
+
+    private var headerActions: some View {
+        HStack {
             HStack {
                 ToolbarIconButton(systemImage: "arrow.uturn.backward", help: "取り消す", action: editor.undo)
                     .disabled(!editor.canUndo)
@@ -233,8 +288,9 @@ struct ImageSetDetail: View {
                     .help("切り替え方をウィンドウごとに設定")
             }
             Button("ウィンドウに追加", action: editor.show)
-            .buttonStyle(.borderedProminent).disabled(set.active.isEmpty)
+                .buttonStyle(.borderedProminent).disabled(set.active.isEmpty)
         }
+        .fixedSize()
     }
 
     private var addButtons: some View {
@@ -246,19 +302,28 @@ struct ImageSetDetail: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            addButtons
-            Spacer(minLength: 0)
+            addButtons.fixedSize()
             TimelineView(.everyMinute) { tick in
                 if let forecast = SetForecast(set: set, at: tick.date) {
                     SetForecastView(forecast: forecast, images: model.imageManager)
                 } else {
-                    Label("表示する画像を1枚以上有効にしてください", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+                        if model.setSection == 0 {
+                            Text("「切り替えに含める」をオンにしてください")
+                        } else {
+                            Text("すべての画像が除外中です")
+                            Button("画像の設定へ", action: showPictures)
+                        }
+                    }
+                    .font(.callout)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
+    func showPictures() { model.setSection = 0 }
 }
 
 struct SetForecastView: View {
@@ -301,8 +366,9 @@ struct SetForecastView: View {
 
     private func specialDay(_ rule: ScheduleException) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label("明日の特別日", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
-            Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
+            Label("明日の特別日", systemImage: "calendar.badge.clock")
+                .font(.caption).foregroundStyle(.secondary).fixedSize()
+            Text(rule.displayTitle).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
         }
         .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
     }
@@ -313,7 +379,12 @@ struct SetForecastView: View {
             SetThumbnail(item: item.picture, images: images).frame(width: 34, height: 34)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(heading).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(heading)
+                    Text(label).fixedSize()
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .accessibilityLabel(heading)
                 Text(item.picture.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             }
         }
@@ -506,14 +577,27 @@ struct SetImageChooser: View {
     }
 
     var body: some View {
+        let candidates = matches(query)
         VStack(alignment: .leading, spacing: 14) {
             Text("登録画像から追加").font(.title2.bold())
             TextField("画像名で検索", text: $query)
-            List(matches(query), id: \.self, selection: $selection) { name in
+            List(candidates, id: \.self, selection: $selection) { name in
                 HStack {
                     SetThumbnail(item: SetPicture(file: name), images: model.imageManager)
                         .frame(width: 42, height: 42)
-                    Text(name)
+                    Text(name).lineLimit(2).truncationMode(.middle).help(name)
+                }
+            }
+            .overlay {
+                if candidates.isEmpty {
+                    if query.isEmpty {
+                        ContentUnavailableView(
+                            "追加できる画像がありません", systemImage: "photo.stack",
+                            description: Text("このセットに追加済みの画像は表示されません。")
+                        )
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
                 }
             }
             HStack {

@@ -47,6 +47,17 @@ extension RegisteredImagePreviewTests {
 }
 
 extension ManagementPanelHostingTests {
+    @Test func longImageNamesDoNotPushTheRestOfTheDetailsDown() {
+        func height(for name: String) -> CGFloat {
+            let labels = DetailInfoLabels(name: name, number: "ID 1", detail: "400 × 400 pt")
+            let host = NSHostingController(rootView: labels)
+            return host.sizeThatFits(in: CGSize(width: 200, height: 1000)).height
+        }
+
+        let title = "いつものねこ"
+        #expect(height(for: String(repeating: title, count: 30)) <= height(for: title + "\n" + title))
+    }
+
     @Test func cropOverlayUsesSquareBoundsForMissingDimensions() {
         let overlay = CropOverlayPreviewView(originalImage: NSImage(size: .zero), cropRect: .full)
         let host = NSHostingController(rootView: overlay)
@@ -55,7 +66,199 @@ extension ManagementPanelHostingTests {
     }
 }
 
+extension ManagementPanelControllerTests {
+    @Test func initialFrameFitsTheAvailableSpaceIncludingTheToolbar() {
+        let toolbarHeight: CGFloat = 52
+        func frameSize(width: CGFloat, height: CGFloat) -> CGSize {
+            ManagementPanelController.initialFrameSize(
+                available: CGSize(width: width, height: height),
+                toolbarHeight: toolbarHeight
+            )
+        }
+
+        let large = frameSize(width: 1600, height: 1000)
+        #expect(large.width == AppConstants.managementPanelWidth)
+        #expect(large.height - toolbarHeight == AppConstants.managementPanelHeight)
+        #expect(frameSize(width: 1080, height: 660) == CGSize(width: 1048, height: 628))
+
+        let smallest = frameSize(width: 1024, height: 630)
+        let minimum = AppConstants.managementPanelMinimumContentSize
+        #expect(smallest.width == minimum.width)
+        #expect(smallest.height - toolbarHeight == minimum.height)
+    }
+}
+
 extension WindowSessionTests {
+    @Test func imageSetPanelFitsTheVisibleScreenAndKeepsTheChosenSizeOnReopen() async throws {
+        let set = try makeCats()
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.first?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let view = try #require(panel.contentView)
+        let host = ManagementPanelTestHost(panel: panel, view: view)
+        try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
+
+        let available = panel.visibleScreenFrame.size
+        let compact = panel.minSize
+        #expect(panel.frame.width <= max(available.width, compact.width))
+        #expect(panel.frame.height <= max(available.height, compact.height))
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: compact), display: true)
+        view.layoutSubtreeIfNeeded()
+        #expect(panel.frame.size == compact)
+        let canvas = try #require(view.descendants(of: PictureDragView.self).first)
+        #expect(panel.contentLayoutRect.contains(canvas.convert(canvas.bounds, to: nil)))
+
+        let scale = try #require(view.descendants(of: NSTextField.self).first { $0.placeholderString == "倍率" })
+        let inspector = try #require(scale.enclosingScrollView)
+        let document = try #require(inspector.documentView)
+        try await host.waitForLayout { inspector.contentSize.height < document.bounds.height && !scale.bounds.isEmpty }
+        let center = scale.convert(scale.bounds, to: document).midY
+        document.scroll(NSPoint(x: 0, y: center - inspector.contentSize.height / 2))
+        try await host.waitForLayout {
+            inspector.documentVisibleRect.minY > 0 && inspector.documentVisibleRect.contains(scale.convert(scale.bounds, to: document))
+        }
+        #expect(panel.contentLayoutRect.contains(inspector.convert(inspector.bounds, to: nil)))
+
+        controller.close()
+        controller.show()
+        try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(panel.frame.size == compact)
+    }
+
+    @Test func openingTheLastPictureRevealsItsEntireThumbnail() async throws {
+        var set = try makeCats()
+        let file = try #require(set.items.last?.file)
+        set.items = (1...12).map { SetPicture(file: file, name: "季節の写真 \($0)") }
+        try #require(images.sets.put(set))
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.last?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let view = try #require(panel.contentView)
+        let host = ManagementPanelTestHost(panel: panel, view: view)
+        func lastThumbnailIsVisible() -> Bool {
+            view.descendants(of: NSScrollView.self).contains { scroll in
+                guard let document = scroll.documentView, document.bounds.width > scroll.contentSize.width else { return false }
+                return scroll.documentVisibleRect.minX > 0 && document.bounds.maxX - scroll.documentVisibleRect.maxX <= 4
+            }
+        }
+        try await host.waitForLayout(until: lastThumbnailIsVisible)
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        try await host.waitForLayout(until: lastThumbnailIsVisible)
+    }
+
+    @Test func openingASetOutsideTheVisibleListRevealsItsRow() async throws {
+        let set = try makeCats()
+        let others = (1...22).map { ImageSet(name: "思い出 \($0)") }
+        try #require(images.sets.save(others + [set]))
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.last?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        let parent = ManagementPanelTestHost(panel: panel, view: host.view)
+        let table = try #require(host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == others.count + 1 })
+        func selectedRowIsVisible(_ row: Int) -> Bool {
+            guard table.selectedRow == row, row < table.numberOfRows else { return false }
+            let rect = table.rect(ofRow: row)
+            return rect.minY >= table.visibleRect.minY && rect.maxY <= table.visibleRect.maxY
+        }
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        model.setSearch = "ねこ"
+        try await parent.waitForLayout { table.numberOfRows == 1 && selectedRowIsVisible(0) }
+        let list = ImageSetsView(model: model)
+        list.clearSearch()
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        controller.showSet(others[0].id, picture: nil)
+        try await parent.waitForLayout { selectedRowIsVisible(0) }
+        list.create()
+        try await parent.waitForLayout { selectedRowIsVisible(others.count + 1) }
+    }
+
+    @Test func customScheduleFitsThePanelFromBothWindowSettingsButtons() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        var options = try #require(window.playback)
+        options.customSchedule = ImageSchedule(mode: .times)
+        options.transition = SetTransition(style: .slide)
+        window.configureSet(options)
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: nil)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        let controls = SetWindowControls(window: window, set: set, options: options, panel: panel)
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        let available = panel.contentLayoutRect.size
+        let details = NSHostingController(rootView: controls.editor())
+        #expect(details.sizeThatFits(in: available).height <= available.height)
+
+        let parent = ManagementPanelTestHost(panel: panel, view: host.view)
+        model.setWindowRequest = .init(windowID: window.windowId)
+        defer { model.setWindowRequest = nil }
+        try await parent.waitForLayout {
+            panel.attachedSheet?.contentView?.descendants(of: NSScrollView.self).isEmpty == false
+        }
+        let sheet = try #require(panel.attachedSheet)
+        #expect(sheet.frame.height <= available.height)
+        let form = try #require(sheet.contentView?.descendants(of: NSScrollView.self).first)
+        #expect(form.contentSize.height > 100)
+        #expect(try #require(form.documentView).bounds.height > form.contentSize.height)
+    }
+
+    @Test func managementSplitKeepsWindowControlsInsideBothPanes() throws {
+        let model = ManagementPanelViewModel(appDelegate: session)
+        session.addSetWindow(try makeCats())
+        model.setPanelVisible(true)
+        model.selectedWindowIds = [try #require(model.windows.first?.id)]
+        let host = ManagementPanelTestHost(
+            WindowManagementView(viewModel: model).environment(\.panelGlass, .active),
+            size: CGSize(width: 1000, height: 760)
+        )
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let split = try #require(host.view.descendants(of: NSSplitView.self).first)
+        func minimumWidth(of content: some View) -> CGFloat {
+            let root = content.modifier(PanelSurface()).environment(\.panelGlass, .active)
+            let controller = NSHostingController(rootView: root)
+            return controller.sizeThatFits(in: CGSize(width: 0, height: split.bounds.height)).width
+        }
+
+        let list = try #require(split.arrangedSubviews.first)
+        split.setPosition(160, ofDividerAt: 0)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(list.bounds.width >= minimumWidth(of: WindowListView(viewModel: model)))
+        let detail = try #require(split.arrangedSubviews.last)
+        split.setPosition(split.bounds.width - 160, ofDividerAt: 0)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(detail.bounds.width >= minimumWidth(of: WindowDetailView(viewModel: model)))
+    }
+
+    @Test func windowListDistinguishesTwoWindowsShowingTheSamePicture() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        session.addSetWindow(set)
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let windows = model.windows(using: set.id)
+        try #require(windows.count == 2)
+        #expect(windows[0].displayName == windows[1].displayName)
+        #expect(windows[0].listSubtitle != windows[1].listSubtitle)
+        for window in windows {
+            #expect(window.listSubtitle.hasPrefix("ID \(window.id)"))
+            #expect(window.listSubtitle.contains(window.subtitle))
+        }
+    }
+
     @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)

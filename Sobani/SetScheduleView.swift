@@ -198,9 +198,18 @@ struct SelectionPicker: View {
         _choosing = State(initialValue: false)
     }
 
-    private var candidates: [SetPicture] { items.filter { $0.enabled && value.includes($0.id) } }
+    var summary: (picture: SetPicture?, title: String) {
+        let candidates = value.candidates(from: items.filter(\.enabled))
+        guard let first = candidates.first else { return (nil, "有効な画像なし") }
+        if !value.includes(first.id) {
+            return (first, value.order == .fixed ? "代わりに \(first.title)" : "代わりに有効な\(candidates.count)枚")
+        }
+        if value.order == .fixed { return (first, first.title) }
+        return (first, value.ids.isEmpty ? "画像を選ぶ（全\(candidates.count)枚）" : "選択した\(candidates.count)枚")
+    }
 
     var body: some View {
+        let selection = summary
         HStack {
             if showsOrder {
                 Picker("選び方", selection: $value.order) {
@@ -208,46 +217,47 @@ struct SelectionPicker: View {
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
             }
             Spacer()
-            if let first = candidates.first {
+            if let first = selection.picture {
                 SetThumbnail(item: first, images: images).frame(width: 34, height: 34)
+                Button(action: $choosing.present) {
+                    HStack {
+                        Text(selection.title).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
+                    }.frame(maxWidth: 170)
+                }
+                .accessibilityLabel("画像を選ぶ、\(selection.title)")
+                .help("表示する画像を選ぶ\n\(selection.title)")
+                .popover(isPresented: $choosing, content: choices)
+            } else {
+                Text(selection.title).foregroundStyle(.secondary)
             }
-            Button(action: $choosing.present) {
-                HStack {
-                    Text(selectionTitle).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
-                }.frame(maxWidth: 170)
-            }
-            .accessibilityLabel("画像を選ぶ、\(selectionTitle)")
-            .help("表示する画像を選ぶ")
-            .popover(isPresented: $choosing, content: choices)
         }
     }
 
-    private var selectionTitle: String {
-        guard let first = candidates.first else { return "候補なし・全画像を使用" }
-        if value.order == .fixed { return first.title }
-        return value.ids.isEmpty ? "画像を選ぶ（全\(candidates.count)枚）" : "選択した\(candidates.count)枚"
-    }
-
     func choices() -> some View {
-        VStack(alignment: .leading) {
+        let first = summary.picture
+        return VStack(alignment: .leading) {
             Text(value.order == .fixed ? "表示する1枚" : "候補を選択").font(.headline)
             if value.order != .fixed {
-                Button("すべての画像を使う", action: setAction([], $value.ids.update))
-                Text("未選択のときは全画像を使います。").font(.caption).foregroundStyle(.secondary)
+                Button("有効な画像をすべて使う", action: setAction([], $value.ids.update))
+                Text("未選択のときは有効な全画像を使います。").font(.caption).foregroundStyle(.secondary)
+            }
+            if let first, !value.includes(first.id) {
+                Text("指定した画像は除外中のため、代わりに有効な画像を使っています。")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             List(items) { item in
                 Button(action: setAction(item.id, choose)) {
                     HStack {
                         SetThumbnail(item: item, images: images).frame(width: 38, height: 38)
-                        Text(item.title).lineLimit(1)
+                        Text(item.title).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        let selected = value.order == .fixed ? candidates.first?.id == item.id : value.ids.contains(item.id)
+                        let selected = value.order == .fixed ? first?.id == item.id : value.ids.contains(item.id)
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                             .accessibilityLabel(selected ? "選択中" : "未選択")
                     }.contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(!item.enabled)
+                }.buttonStyle(.plain).help(item.thumbnailHelp).disabled(!item.enabled)
             }
             Button("完了", action: finish).keyboardShortcut(.defaultAction)
         }.padding(14).frame(width: 318, height: 360)
@@ -269,10 +279,12 @@ struct SetTransitionEditor: View {
             ForEach(SetTransition.Style.allCases, id: \.self) { Text($0.rawValue) }
         }
         if transition.style != .instant {
-            Slider(value: $transition.duration, in: 0.1...5, step: 0.1) {
-                Text("時間")
+            HStack {
+                Slider(value: $transition.duration, in: 0.1...5, step: 0.1) {
+                    Text("時間").padding(.trailing, 8)
+                }
+                Text("\(transition.duration, specifier: "%.1f") 秒").monospacedDigit().fixedSize()
             }
-            Text("\(transition.duration, specifier: "%.1f") 秒").monospacedDigit()
         }
     }
 }
@@ -287,7 +299,7 @@ struct SetWindowPicker: View {
         let windows = model.windows(using: set.id)
         if let target = windows.first(where: { $0.id == request.windowID }),
            let window = model.findImageWindow(by: target.id), let options = window.playback, options.setID == set.id {
-            WindowScheduleSheet(window: window, set: set, options: options)
+            WindowScheduleSheet(window: window, set: set, options: options, panel: model.presentingWindow)
                 .id(target.id)
                 .onAppear(perform: setAction(window, model.highlightSetWindow))
         } else {
@@ -339,6 +351,7 @@ struct SetWindowRow: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ID \(info.id) · \(info.displayName)").fontWeight(.medium).lineLimit(1)
+                        .truncationMode(.middle).help(info.displayName)
                     Text(info.isHidden ? "非表示" : info.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -366,12 +379,14 @@ struct SetWindowControls: View {
     let window: ImageWindow
     let set: ImageSet
     let options: SetPlayback
+    private weak var panel: NSWindow?
     @State private var editing: Bool
 
-    init(window: ImageWindow, set: ImageSet, options: SetPlayback) {
+    init(window: ImageWindow, set: ImageSet, options: SetPlayback, panel: NSWindow? = nil) {
         self.window = window
         self.set = set
         self.options = options
+        self.panel = panel
         _editing = State(initialValue: false)
     }
 
@@ -379,8 +394,9 @@ struct SetWindowControls: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(set.name, systemImage: "photo.stack.fill").font(.headline).lineLimit(1)
+                    .truncationMode(.middle).help(set.name)
                 Spacer()
-                Text(options.customSchedule == nil ? "共通の予定" : "個別の予定").foregroundStyle(.secondary)
+                Text(options.customSchedule == nil ? "共通の予定" : "個別の予定").foregroundStyle(.secondary).fixedSize()
             }
             TimelineView(.everyMinute) { tick in
                 if let forecast = forecast(at: tick.date) {
@@ -416,7 +432,7 @@ struct SetWindowControls: View {
     private var settingsButton: some View { Button("個別設定…", action: $editing.present) }
 
     func editor() -> some View {
-        WindowScheduleSheet(window: window, set: set, options: options)
+        WindowScheduleSheet(window: window, set: set, options: options, panel: panel)
             .onAppear(perform: window.showHighlightBorder)
             .onDisappear(perform: window.hideHighlightBorder)
     }
@@ -429,20 +445,31 @@ struct SetWindowControls: View {
 struct WindowScheduleSheet: View {
     let window: ImageWindow
     let set: ImageSet
+    private static let preferredHeight: CGFloat = 650
+    private let scheduleHeight: CGFloat
     @State private var options: SetPlayback
     @Environment(\.dismiss) private var dismiss
 
-    init(window: ImageWindow, set: ImageSet, options: SetPlayback) {
+    init(window: ImageWindow, set: ImageSet, options: SetPlayback, panel: NSWindow? = nil) {
         self.window = window
         self.set = set
+        // 表示中の画像と管理パネルが別画面にある場合も、シートを開く側の高さに合わせる。
+        scheduleHeight = min(Self.preferredHeight, panel?.contentLayoutRect.height ?? .infinity)
         _options = State(initialValue: options)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold())
-            Text("変更はこのウィンドウだけに反映されます。「\(set.name)」の共通設定は変わりません。")
-                .foregroundStyle(.secondary).lineLimit(2)
+        let compact = options.customSchedule != nil && scheduleHeight < Self.preferredHeight
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+            HStack {
+                Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold()).fixedSize()
+                Spacer()
+                Label(set.name, systemImage: "photo.stack")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle).help(set.name)
+            }
+            Text("変更はこのウィンドウだけに反映されます。セットの共通設定は変わりません。")
+                .foregroundStyle(.secondary)
             Divider()
             Toggle("画像を別々に選ぶ", isOn: $options.independentSeed.hasOverride(default: UInt64.random(in: 1...UInt64.max)))
             Text("順番とシャッフルで別々に選びます。同じ画像になることもあります。「固定」の場合は指定した画像を表示します。")
@@ -478,7 +505,9 @@ struct WindowScheduleSheet: View {
                 Button("このウィンドウに適用", action: confirm).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22).frame(width: 680, height: options.customSchedule == nil ? nil : 650)
+        .padding(.horizontal, 22)
+        .padding(.vertical, compact ? 16 : 22)
+        .frame(width: 680, height: options.customSchedule == nil ? nil : scheduleHeight)
     }
 
     func confirm() {

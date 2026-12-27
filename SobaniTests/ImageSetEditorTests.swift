@@ -102,6 +102,26 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test(arguments: [4, 5, 6])
+    func imageSetCalendarFitsTheLastWeekAboveItsCaption(rows: Int) {
+        let available: CGFloat = 270
+        let height = SetCalendarView.dayCellHeight(in: available, rows: rows)
+        #expect(height >= 32)
+        #expect(24 + (height + 4) * CGFloat(rows) <= available)
+    }
+
+    @Test func imageSetCalendarKeepsTimeColumnAlignedAcrossHours() {
+        func width(at hour: Int) -> CGFloat {
+            let time = ScheduleDay.clockTime(hour * 60, on: Date(timeIntervalSinceReferenceDate: 0))
+            let label = SetCalendarView.eventTime(time).environment(\.locale, Locale(identifier: "ja_JP"))
+            return NSHostingController(rootView: label).sizeThatFits(in: CGSize(width: 180, height: 40)).width
+        }
+        let noon = width(at: 12)
+        #expect(noon > 0)
+        #expect(abs(width(at: 7) - noon) <= 1)
+        #expect(abs(width(at: 0) - noon) <= 1)
+    }
+
     @Test func imageSetEmptyCalendarStillNavigatesDays() async throws {
         let set = ImageSet(name: "空")
         let cursor = SetCalendarCursor()
@@ -175,6 +195,26 @@ extension WindowSessionTests {
         drag.resize(&change, by: CGSize(width: -50, height: 100), from: corner, size: size)
         #expect(abs(change.scale - 2) < 0.0001)
         #expect(change.offset == CGPoint(x: 0.25, y: -0.5))
+    }
+
+    @Test func imageSetPositionAndSizeFieldsShareColumns() throws {
+        let size = CGSize(width: 6000, height: 4000)
+        let editor = PictureFields(adjustment: .constant(PictureAdjustment()), canvas: size, size: size)
+        let host = ManagementPanelTestHost(editor, size: CGSize(width: 224, height: 320))
+        defer { host.panel.close() }
+        let fields = host.view.descendants(of: NSTextField.self)
+        func frame(_ title: String) throws -> CGRect {
+            let field = try #require(fields.first { $0.placeholderString == title })
+            return field.convert(field.bounds, to: host.view)
+        }
+
+        for (upperTitle, lowerTitle) in [("X", "幅"), ("Y", "高さ"), ("倍率", "回転")] {
+            let upper = try frame(upperTitle)
+            let lower = try frame(lowerTitle)
+            #expect(abs(upper.minX - lower.minX) <= 1)
+            #expect(abs(upper.maxX - lower.maxX) <= 1)
+            #expect(upper.maxY < lower.minY)
+        }
     }
 
     @Test func imageSetSizeInputPreservesAspectRatioAndCanBeUndone() throws {
@@ -326,6 +366,28 @@ extension WindowSessionTests {
         #expect(model.setSection == 0)
     }
 
+    @Test(arguments: [false, true])
+    func imageSetHeaderAlignsNameAndActionsWithOrWithoutWindows(inUse: Bool) throws {
+        let set = inUse ? try makeCats() : ImageSet(name: "新しいセット")
+        if inUse { session.addSetWindow(set) }
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let host = ManagementPanelTestHost(
+            ImageSetDetail(model: model, set: set),
+            size: CGSize(width: 670, height: 760)
+        )
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let name = try #require(host.view.descendants(of: NSTextField.self).first { $0.stringValue == set.name })
+        let menu = try #require(host.view.descendants(of: NSPopUpButton.self).first)
+        let fieldFrame = name.convert(name.bounds, to: host.view)
+        let menuFrame = menu.convert(menu.bounds, to: host.view)
+        #expect(fieldFrame.maxX < menuFrame.minX)
+        #expect(abs(fieldFrame.midY - menuFrame.midY) <= 1)
+    }
+
     @Test func imageSetCreationSelectionUndoAndFileDialogs() async throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)
@@ -436,6 +498,36 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetChooserRecoversFromNoAvailableImagesAndEmptySearchResults() async throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        let editor = ImageSetEditor(model: model, set: set)
+        let host = ManagementPanelTestHost(editor.chooser(), size: CGSize(width: 490, height: 510))
+        defer {
+            host.panel.close()
+            model.setPanelVisible(false)
+        }
+        let list = try #require(host.view.descendants(of: NSTableView.self).first)
+        #expect(list.numberOfRows == 0)
+        let image = try #require(images.registerPNGData(try createTestPNGData(), name: "茶ねこ"))
+        model.refreshRegisteredImageNames()
+        try await host.waitForLayout { list.numberOfRows == 1 }
+
+        let search = try #require(host.view.descendants(of: NSTextField.self).first { $0.isEditable })
+        host.panel.makeFirstResponder(search)
+        let text = try #require(search.currentEditor() as? NSTextView)
+        text.insertText("白ねこ", replacementRange: text.selectedRange())
+        try await host.waitForLayout { list.numberOfRows == 0 }
+        text.selectAll(nil)
+        text.insertText("茶", replacementRange: text.selectedRange())
+        try await host.waitForLayout { list.numberOfRows == 1 }
+        list.selectRowIndexes([0], byExtendingSelection: false)
+        try await host.waitForLayout { list.numberOfSelectedRows == 1 }
+        try host.confirmSetDialog()
+        try await host.waitForLayout { editor.set.items.last?.file == image }
+    }
+
     @Test func imageSetScheduleEditingAndCandidateLists() throws {
         let cats = try makeCats()
         let model = ManagementPanelViewModel(appDelegate: session)
@@ -479,6 +571,22 @@ extension WindowSessionTests {
         defer { fixed.panel.close() }
         #expect(editor.set.schedule.selection.ids == [cats.items[2].id])
         editor.flush()
+    }
+
+    @Test func imageSetWindowSheetKeepsTheSameSizeForLongSetNames() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        let options = try #require(window.playback)
+        func size(for set: ImageSet) -> CGSize {
+            let sheet = WindowScheduleSheet(window: window, set: set, options: options)
+            let host = NSHostingController(rootView: sheet)
+            return host.sizeThatFits(in: CGSize(width: 680, height: 650))
+        }
+
+        var renamed = set
+        renamed.name = String(repeating: "お気に入りのねこ", count: 24)
+        #expect(size(for: renamed) == size(for: set))
     }
 
     @Test func imageSetWindowSheetAppliesOnlyToTheChosenWindow() async throws {
@@ -679,6 +787,31 @@ extension WindowSessionTests {
         cursor.previous()
         #expect(cursor.date < day)
         #expect(window.displayedPicture == original)
+    }
+
+    @Test func imageSetForecastReservesSpaceForTomorrowEvenWithLongNames() throws {
+        var set = try makeCats()
+        let day = set.schedule.anchor.date
+        let tomorrow = ScheduleDay(date: try #require(ScheduleDay.calendar.date(byAdding: .day, value: 1, to: day)))
+        let title = String(repeating: "長い名前の写真", count: 8)
+        for index in set.items.indices { set.items[index].name = title }
+        set.schedule.minute = 720
+        set.schedule.exceptions = [
+            ScheduleException(title: title, kind: .annual, startDay: tomorrow, endDay: tomorrow, start: 1080)
+        ]
+        func measure(at minute: Int, width: CGFloat) throws -> CGSize {
+            let forecast = try #require(SetForecast(set: set, at: ScheduleDay.clockTime(minute, on: day)))
+            let host = NSHostingController(rootView: SetForecastView(forecast: forecast, images: images))
+            return host.sizeThatFits(in: CGSize(width: width, height: 200))
+        }
+
+        // 正午を過ぎたら、同じ切り替え時刻に「明日」を添える幅が必要になる。
+        let morning = try measure(at: 600, width: 0)
+        let afternoon = try measure(at: 840, width: 0)
+        #expect(afternoon.width > morning.width)
+        let compact = try measure(at: 840, width: 360)
+        #expect(compact.width <= 360)
+        #expect(compact.height == (try measure(at: 840, width: 800).height))
     }
 
     @Test func imageSetForecastShowsSpecialDaysWithoutSwitchingTheEditorSelection() async throws {

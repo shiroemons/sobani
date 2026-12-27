@@ -734,7 +734,10 @@ extension StatusBarMenuTests {
     }
 
     @Test func newWindowMenuRefreshesRegisteredImagesWhenOpened() throws {
-        let delegate = AppDelegate()
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = ImageManager(baseDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let delegate = AppDelegate(imageManager: manager)
         let parent = delegate.buildNewWindowMenuItem()
         let main = NSMenu()
         main.addItem(parent)
@@ -749,8 +752,16 @@ extension StatusBarMenuTests {
         #expect(imageItems.compactMap { $0.representedObject as? String } == ["first.png", "second.png"])
         #expect(imageItems.allSatisfy { $0.action == #selector(AppDelegate.addNewWindowWithImageFromMenu(_:)) })
 
+        let set = ImageSet(name: "新しいセット")
+        try #require(manager.sets.put(set))
         delegate.updateStatusSubmenu(submenu, imageNames: { ["third.png"] })
         #expect(submenu.items.compactMap { $0.representedObject as? String } == ["third.png"])
+        delegate.updateStatusSubmenu(submenu, imageNames: { [] })
+        #expect(submenu.items.allSatisfy { !($0.representedObject is String) })
+        let sets = submenu.items.compactMap(\.submenu).flatMap(\.items)
+        #expect(sets.compactMap { $0.representedObject as? UUID } == [set.id])
+
+        try #require(manager.sets.save([]))
         delegate.updateStatusSubmenu(submenu, imageNames: { [] })
         #expect(submenu.items.map(\.action) == fixedActions)
     }

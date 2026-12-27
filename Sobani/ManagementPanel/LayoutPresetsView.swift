@@ -219,6 +219,8 @@ struct LayoutPresetsView: View {
                     .font(.body)
                     .fontWeight(.medium)
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(preset.name)
                 HStack(spacing: 4) {
                     Text(LayoutPresetText.itemsCount(preset.states.count))
                     Text("・")
@@ -295,6 +297,9 @@ extension LayoutPresetsView {
                         Image(systemName: "chevron.left")
                         Text(preset.name)
                             .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(preset.name)
                     }
                 }
                 .buttonStyle(.plain)
@@ -349,7 +354,8 @@ extension LayoutPresetsView {
                         Text(state.imageName)
                             .font(.body)
                             .lineLimit(1)
-                            .truncationMode(.tail)
+                            .truncationMode(.middle)
+                            .help(state.imageName)
                         Text(
                             "\(FormatUtils.formatDimensions(width: state.width, height: state.height))"
                             + " · (\(FormatUtils.integerString(state.originX)), \(FormatUtils.integerString(state.originY)))"

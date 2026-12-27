@@ -43,6 +43,11 @@ final class ManagementPanelViewModel {
     }
     private(set) weak var highlightedSetWindow: ImageWindow?
     var setSearch = ""
+    var filteredSets: [ImageSet] {
+        let sets = imageManager.sets.collections
+        guard !setSearch.isEmpty else { return sets }
+        return sets.filter { $0.name.localizedCaseInsensitiveContains(setSearch) }
+    }
     var primaryPicture: UUID?
     var selectedPictures: Set<UUID> = []
     var setSection = 0

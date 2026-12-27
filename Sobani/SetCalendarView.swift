@@ -19,11 +19,14 @@ struct SetCalendarView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 14) {
-                HStack {
+                HStack(spacing: 5) {
                     ToolbarIconButton(systemImage: "chevron.left", help: weekly ? "前週" : "前月", action: setAction(-1, cursor.move))
-                    Text(date.formatted(.dateTime.year().month(.wide))).font(.title3.bold())
+                        .controlSize(.small)
+                    Text(date.formatted(.dateTime.year().month(.wide)))
+                        .font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.8)
                     ToolbarIconButton(systemImage: "chevron.right", help: weekly ? "翌週" : "翌月", action: setAction(1, cursor.move))
-                    Spacer()
+                        .controlSize(.small)
+                    Spacer(minLength: 0)
                     Picker("表示", selection: $cursor.weekly) {
                         Text("月").tag(false)
                         Text("週").tag(true)
@@ -35,25 +38,21 @@ struct SetCalendarView: View {
                 .foregroundStyle(Color(nsColor: .labelColor))
                 if weekly { week } else { month }
                 Text("各日の画像は、右側で選んだ時刻の予定です。").font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 DatePicker("プレビュー日時", selection: cursor.previewDate).labelsHidden()
-                if let item = set.selection(at: date),
-                   let image = SetImageRenderer.render(item, canvas: set.canvas, images: images, limit: 480) {
-                    Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
-                        .frame(maxWidth: .infinity, maxHeight: 185)
-                        .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
+                if let item = set.selection(at: date) {
+                    preview(item)
                     let reason = set.schedule.explanation(at: date)
                     HStack {
-                        Text(item.title).font(.headline).lineLimit(1)
+                        Text(item.title).font(.headline).lineLimit(1).truncationMode(.middle).help(item.title)
                         Spacer()
-                        Text(reason.title).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                        Text(reason.title).font(.callout).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(reason.title)
                     }
                     if let priority = reason.priority {
                         Label(priority, systemImage: "arrow.up.circle")
-                            .font(.callout).lineLimit(2).help(priority)
+                            .font(.callout).lineLimit(2).truncationMode(.middle).help(priority)
                     }
                 }
                 HStack {
@@ -79,25 +78,49 @@ struct SetCalendarView: View {
         .task(id: playing) { if playing { await cursor.play() } }
     }
 
+    @ViewBuilder
+    private func preview(_ item: SetPicture) -> some View {
+        if let image = SetImageRenderer.render(item, canvas: set.canvas, images: images, limit: 480) {
+            Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(item.title)
+                .frame(maxWidth: .infinity, maxHeight: 185)
+                .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
+        } else {
+            Label("予定の画像を読み込めません", systemImage: "exclamationmark.triangle")
+                .font(.callout).help(item.thumbnailHelp)
+        }
+    }
+
     private var week: some View {
         let first = 1 - calendar.component(.weekday, from: date)
-        return ScrollView {
-            ForEach(first..<(first + 7), id: \.self) { offset in
-                if let value = calendar.date(byAdding: .day, value: offset, to: date) {
-                    let item = set.selection(at: value)
-                    Button(action: setAction(value, cursor.select)) {
-                        HStack(spacing: 14) {
-                            Text(value.formatted(.dateTime.month().day().weekday())).frame(width: 106)
-                            SetThumbnail(item: item, images: images).frame(width: 50, height: 50)
-                            Text(item?.title ?? "画像なし").lineLimit(1)
-                            Spacer()
+        return GeometryReader { proxy in
+            // 土曜日を選んで週表示に切り替えたときも、選択行まで一度に見渡せる高さにする。
+            let spacing: CGFloat = 4
+            let height = min(62, max(32, floor((proxy.size.height - spacing * 6) / 7)))
+            ScrollView {
+                VStack(spacing: spacing) {
+                    ForEach(first..<(first + 7), id: \.self) { offset in
+                        if let value = calendar.date(byAdding: .day, value: offset, to: date) {
+                            weekRow(value, selected: offset == 0, height: height)
                         }
-                        .padding(6)
-                        .background(offset == 0 ? Color.accentColor.opacity(0.16) : .secondary.opacity(0.07), in: .rect(cornerRadius: 8))
-                    }.buttonStyle(.plain)
+                    }
                 }
             }
         }
+    }
+
+    private func weekRow(_ value: Date, selected: Bool, height: CGFloat) -> some View {
+        let item = set.selection(at: value)
+        return Button(action: setAction(value, cursor.select)) {
+            HStack(spacing: 14) {
+                Text(value.formatted(.dateTime.month().day().weekday())).frame(width: 106)
+                SetThumbnail(item: item, images: images).frame(width: 50, height: min(50, height - 8))
+                Text(item?.title ?? "画像なし").lineLimit(1).truncationMode(.middle)
+                Spacer()
+            }
+            .padding(.horizontal, 6)
+            .frame(height: height)
+            .background(selected ? Color.accentColor.opacity(0.16) : .secondary.opacity(0.07), in: .rect(cornerRadius: 8))
+        }.buttonStyle(.plain).help(item?.title ?? "画像なし")
     }
 
     private var month: some View {
@@ -108,7 +131,7 @@ struct SetCalendarView: View {
         let count = first.daysInMonth
         return GeometryReader { proxy in
             let rows = (count + blanks + 6) / 7
-            let height = max(40, (proxy.size.height - 24) / CGFloat(rows) - 5)
+            let height = Self.dayCellHeight(in: proxy.size.height, rows: rows)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(["日", "月", "火", "水", "木", "金", "土"], id: \.self) { Text($0).font(.caption) }
                 ForEach(0..<(count + blanks), id: \.self) { index in
@@ -120,6 +143,11 @@ struct SetCalendarView: View {
                 }
             }
         }
+    }
+
+    static func dayCellHeight(in height: CGFloat, rows: Int) -> CGFloat {
+        // 6 週の月でも、曜日の見出しと行間を含めて最終週を説明文の上に収める。
+        max(32, floor((height - 24) / CGFloat(rows)) - 4)
     }
 
     private func dayCell(_ value: Date, height: CGFloat) -> some View {
@@ -137,16 +165,22 @@ struct SetCalendarView: View {
         }.buttonStyle(.plain).help(item?.title ?? "画像なし")
     }
 
+    static func eventTime(_ time: Date) -> some View {
+        Text(time, format: .dateTime.hour(.twoDigits(amPM: .abbreviated)).minute())
+            .monospacedDigit().fixedSize()
+    }
+
     private func row(_ time: Date) -> some View {
         let reason = set.schedule.explanation(at: time)
         let item = set.selection(at: time)
+        let title = item?.title ?? "画像なし"
         return Button(action: setAction(time, cursor.select)) {
             HStack {
-                Text(time.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                Self.eventTime(time)
                 SetThumbnail(item: item, images: images).frame(width: 30, height: 30)
                 VStack(alignment: .leading) {
-                    Text(item?.title ?? "画像なし").lineLimit(1)
-                    Text(reason.title).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    Text(title).lineLimit(1).truncationMode(.middle).help(title)
+                    Text(reason.title).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(reason.title)
                 }
                 if let priority = reason.priority {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)

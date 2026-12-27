@@ -38,8 +38,8 @@ struct ManagementPanelView: View {
             }
         }
         .frame(
-            minWidth: AppConstants.managementPanelWidth,
-            minHeight: AppConstants.managementPanelHeight
+            minWidth: AppConstants.managementPanelMinimumContentSize.width, idealWidth: AppConstants.managementPanelWidth,
+            minHeight: AppConstants.managementPanelMinimumContentSize.height, idealHeight: AppConstants.managementPanelHeight
         )
     }
 
