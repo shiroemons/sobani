@@ -254,8 +254,7 @@ struct ImageSetDetail: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            addButtons
-            Spacer(minLength: 0)
+            addButtons.fixedSize()
             TimelineView(.everyMinute) { tick in
                 if let forecast = SetForecast(set: set, at: tick.date) {
                     SetForecastView(forecast: forecast, images: model.imageManager)
@@ -264,6 +263,7 @@ struct ImageSetDetail: View {
                         .foregroundStyle(.orange)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -309,7 +309,8 @@ struct SetForecastView: View {
 
     private func specialDay(_ rule: ScheduleException) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label("明日の特別日", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
+            Label("明日の特別日", systemImage: "calendar.badge.clock")
+                .font(.caption).foregroundStyle(.secondary).fixedSize()
             Text(rule.displayTitle).fontWeight(.medium).lineLimit(1)
         }
         .help("明日は「\(rule.displayTitle)」が普段の予定より優先されます。")
@@ -321,7 +322,12 @@ struct SetForecastView: View {
             SetThumbnail(item: item.picture, images: images).frame(width: 34, height: 34)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(heading).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(heading)
+                    Text(label).fixedSize()
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .accessibilityLabel(heading)
                 Text(item.picture.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             }
         }

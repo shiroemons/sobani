@@ -703,6 +703,31 @@ extension WindowSessionTests {
         #expect(window.displayedPicture == original)
     }
 
+    @Test func imageSetForecastReservesSpaceForTomorrowEvenWithLongNames() throws {
+        var set = try makeCats()
+        let day = set.schedule.anchor.date
+        let tomorrow = ScheduleDay(date: try #require(ScheduleDay.calendar.date(byAdding: .day, value: 1, to: day)))
+        let title = String(repeating: "長い名前の写真", count: 8)
+        for index in set.items.indices { set.items[index].name = title }
+        set.schedule.minute = 720
+        set.schedule.exceptions = [
+            ScheduleException(title: title, kind: .annual, startDay: tomorrow, endDay: tomorrow, start: 1080)
+        ]
+        func measure(at minute: Int, width: CGFloat) throws -> CGSize {
+            let forecast = try #require(SetForecast(set: set, at: ScheduleDay.clockTime(minute, on: day)))
+            let host = NSHostingController(rootView: SetForecastView(forecast: forecast, images: images))
+            return host.sizeThatFits(in: CGSize(width: width, height: 200))
+        }
+
+        // 正午を過ぎたら、同じ切り替え時刻に「明日」を添える幅が必要になる。
+        let morning = try measure(at: 600, width: 0)
+        let afternoon = try measure(at: 840, width: 0)
+        #expect(afternoon.width > morning.width)
+        let compact = try measure(at: 840, width: 360)
+        #expect(compact.width <= 360)
+        #expect(compact.height == (try measure(at: 840, width: 800).height))
+    }
+
     @Test func imageSetForecastShowsSpecialDaysWithoutSwitchingTheEditorSelection() async throws {
         var set = try makeCats()
         let today = set.schedule.anchor.date
