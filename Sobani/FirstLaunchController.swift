@@ -63,7 +63,7 @@ final class FirstLaunchController: NSObject, NSWindowDelegate {
 
     @objc private func refreshContent() {
         panel.title = L(showingTips ? "welcome.tips" : "onboarding.step1.title")
-        let content = FirstLaunchView(controller: self, showingTips: showingTips)
+        let content = FirstLaunchView(controller: self)
         let host = NSHostingView(rootView: content)
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
@@ -204,9 +204,15 @@ final class FirstLaunchController: NSObject, NSWindowDelegate {
 }
 
 private struct FirstLaunchView: View {
-    let controller: FirstLaunchController
-    let showingTips: Bool
-    @State private var targeted = false
+    private let controller: FirstLaunchController
+    private let showingTips: Bool
+    @State private var targeted: Bool
+
+    init(controller: FirstLaunchController) {
+        self.controller = controller
+        showingTips = controller.showingTips
+        _targeted = State(initialValue: false)
+    }
 
     var body: some View {
         Group {
