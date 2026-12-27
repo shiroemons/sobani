@@ -102,6 +102,14 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test(arguments: [4, 5, 6])
+    func imageSetCalendarFitsTheLastWeekAboveItsCaption(rows: Int) {
+        let available: CGFloat = 270
+        let height = SetCalendarView.dayCellHeight(in: available, rows: rows)
+        #expect(height >= 32)
+        #expect(24 + (height + 4) * CGFloat(rows) <= available)
+    }
+
     @Test func imageSetCalendarKeepsTimeColumnAlignedAcrossHours() {
         func width(at hour: Int) -> CGFloat {
             let time = ScheduleDay.clockTime(hour * 60, on: Date(timeIntervalSinceReferenceDate: 0))

@@ -19,11 +19,14 @@ struct SetCalendarView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 14) {
-                HStack {
+                HStack(spacing: 5) {
                     ToolbarIconButton(systemImage: "chevron.left", help: weekly ? "前週" : "前月", action: setAction(-1, cursor.move))
-                    Text(date.formatted(.dateTime.year().month(.wide))).font(.title3.bold())
+                        .controlSize(.small)
+                    Text(date.formatted(.dateTime.year().month(.wide)))
+                        .font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.8)
                     ToolbarIconButton(systemImage: "chevron.right", help: weekly ? "翌週" : "翌月", action: setAction(1, cursor.move))
-                    Spacer()
+                        .controlSize(.small)
+                    Spacer(minLength: 0)
                     Picker("表示", selection: $cursor.weekly) {
                         Text("月").tag(false)
                         Text("週").tag(true)
@@ -35,7 +38,6 @@ struct SetCalendarView: View {
                 .foregroundStyle(Color(nsColor: .labelColor))
                 if weekly { week } else { month }
                 Text("各日の画像は、右側で選んだ時刻の予定です。").font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
@@ -108,7 +110,7 @@ struct SetCalendarView: View {
         let count = first.daysInMonth
         return GeometryReader { proxy in
             let rows = (count + blanks + 6) / 7
-            let height = max(40, (proxy.size.height - 24) / CGFloat(rows) - 5)
+            let height = Self.dayCellHeight(in: proxy.size.height, rows: rows)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(["日", "月", "火", "水", "木", "金", "土"], id: \.self) { Text($0).font(.caption) }
                 ForEach(0..<(count + blanks), id: \.self) { index in
@@ -120,6 +122,11 @@ struct SetCalendarView: View {
                 }
             }
         }
+    }
+
+    static func dayCellHeight(in height: CGFloat, rows: Int) -> CGFloat {
+        // 6 週の月でも、曜日の見出しと行間を含めて最終週を説明文の上に収める。
+        max(32, floor((height - 24) / CGFloat(rows)) - 4)
     }
 
     private func dayCell(_ value: Date, height: CGFloat) -> some View {
