@@ -357,6 +357,7 @@ enum MenuItemTag: Int, CaseIterable, Sendable {
     case hideWindowToggle = 1037
     case managementPanel = 1038
     case quitWithoutSaving = 1039
+    case settingsContext = 1040
 }
 
 // MARK: - SF Symbol Utils

@@ -352,7 +352,7 @@ sequenceDiagram
 
 | プロパティ | 型 | 説明 |
 |---|---|---|
-| `selectedTab` | `ManagementTab?` | 現在選択中のタブ（`.images` / `.layouts` / `.registeredImages` / `.settings`） |
+| `selectedTab` | `ManagementTab?` | 現在選択中のタブ（`.images` / `.layouts` / `.registeredImages` / `.sets` / `.logs` / `.defaultImage` / `.settings`） |
 | `selectedWindowIds` | `Set<Int>` | ウィンドウリストで選択中のウィンドウ ID 集合（複数選択対応） |
 | `selectedRegisteredImageName` | `String?` | Registered Images タブで選択中の画像名 |
 | `windows` | `[WindowInfo]` | `zOrderedWindows` から生成したスナップショット配列 |

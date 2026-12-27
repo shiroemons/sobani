@@ -65,7 +65,7 @@ import os.log
 
     /// MenuItemTagのケース数が想定通りであることを検証
     @Test func menuItemTag_CaseCount() {
-        #expect(MenuItemTag.allCases.count == 38)
+        #expect(MenuItemTag.allCases.count == 39)
     }
 
     // MARK: - Screen Restoration / Wake Retry 定数検証

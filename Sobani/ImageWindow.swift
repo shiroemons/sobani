@@ -607,6 +607,7 @@ protocol ImageWindowDelegate: AnyObject {
     func imageWindowDidClose(_ sender: ImageWindow)
     func imageWindowDidDeleteImage(named name: String, in manager: ImageManager)
     func imageWindowDidBecomeActive(_ sender: ImageWindow)
+    func showSettingsTab()
     func requestQuit()
     func requestQuitWithoutSaving()
 }

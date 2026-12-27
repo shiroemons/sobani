@@ -150,7 +150,7 @@ import Testing
         #expect(model.activeTab == .images)
     }
 
-    @Test func sidebarOpensLogsAndSettings() async throws {
+    @Test func sidebarShowsSettingsInDetailPane() async throws {
         configurePreferences()
         session.hotkeyManager = editor.manager
         let model = ManagementPanelViewModel(appDelegate: session)
@@ -163,7 +163,9 @@ import Testing
         let tabs = ManagementPanelViewModel.ManagementTab.allCases
         var sidebar: NSTableView?
         try await host.waitForLayout {
-            sidebar = host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == tabs.count + 1 }
+            sidebar = host.view.descendants(of: NSTableView.self).first {
+                $0.numberOfRows == tabs.count
+            }
             return sidebar != nil
         }
         let list = try #require(sidebar)
@@ -171,13 +173,21 @@ import Testing
         // NSTableView は環境によって mouseDown の中で次のイベントを待つため、行選択を直接送る。
         list.selectRowIndexes(IndexSet(integer: logs), byExtendingSelection: false)
         try await host.waitForLayout { model.selectedTab == .logs }
-        try host.clickRow(tabs.count, in: list)
-        let panel = session.settingsPanel
-        defer { panel.close() }
-        try await host.waitForLayout { panel.isVisible }
-        let settingsHost = ManagementPanelTestHost(panel: panel, view: try #require(panel.contentView))
-        _ = try await toggle("management.launch_at_login", in: settingsHost)
-        #expect(model.selectedTab == .logs)
+        let settings = try #require(tabs.firstIndex(of: .settings))
+        try host.clickRow(settings, in: list)
+        try await host.waitForLayout { host.panel.title == L("management.settings") }
+        #expect(model.selectedTab == .settings)
+        #expect(list.selectedRow == settings)
+        let split = try #require(host.view.descendants(of: NSSplitView.self).first)
+        let detail = try #require(split.arrangedSubviews.last)
+        let snap = try await toggle("management.snap_enabled", in: host)
+        #expect(detail.descendants(of: NSSwitch.self).contains(snap))
+        #expect(!session.settingsPanel.isVisible)
+        snap.state = .on
+        try #require(snap.sendAction(snap.action, to: snap.target))
+        try await host.waitForLayout { self.session.preferences.isSnapEnabled }
+        list.selectRowIndexes(IndexSet(integer: logs), byExtendingSelection: false)
+        try await host.waitForLayout { model.selectedTab == .logs && snap.window == nil }
         #expect(recorder.ids.isEmpty)
     }
 
@@ -303,6 +313,46 @@ import Testing
 }
 
 extension SettingsViewTests {
+    @Test func imageContextMenuOpensSettingsInTheSameManagementPanel() async throws {
+        configurePreferences()
+        session.hotkeyManager = editor.manager
+        let window = session.makeImageWindow(
+            image: NSImage(size: CGSize(width: 32, height: 32)),
+            displayName: "sample.png",
+            windowId: 1
+        )
+        defer { window.dismiss() }
+        let menu = try #require(window.imageView.menu)
+        window.menuNeedsUpdate(menu)
+        let item = try #require(menu.item(withMenuTag: .settingsContext))
+        let index = menu.index(of: item)
+        let other = try #require(menu.item(withMenuTag: .otherSubmenu))
+        let close = try #require(menu.item(withMenuTag: .close))
+        #expect(menu.index(of: other) < index && index < menu.index(of: close))
+        #expect(menu.item(at: index + 1)?.isSeparatorItem == true)
+        #expect(item.title == L("menu.settings"))
+        #expect(item.keyEquivalent == "," && item.keyEquivalentModifierMask == .command)
+        item.title = "旧言語"
+        window.menuNeedsUpdate(menu)
+        #expect(item.title == L("menu.settings"))
+
+        menu.performActionForItem(at: index)
+        let editor = try #require(NSApp.windows.compactMap {
+            $0.contentViewController as? NSHostingController<ManagementPanelView>
+        }.first { $0.rootView.viewModel.appDelegate === session })
+        let panel = try #require(editor.view.window as? NSPanel)
+        defer { panel.performClose(nil) }
+        let host = ManagementPanelTestHost(panel: panel, view: editor.view)
+        let model = editor.rootView.viewModel
+        try await host.waitForLayout { panel.isVisible && model.selectedTab == .settings }
+        _ = try await toggle("management.snap_enabled", in: host)
+        model.selectedTab = .logs
+        try await host.waitForLayout { panel.title == L("management.logs") }
+        menu.performActionForItem(at: index)
+        try await host.waitForLayout { panel.isVisible && panel.title == L("management.settings") }
+        #expect(!session.settingsPanel.isVisible)
+    }
+
     @Test func statusMenuOpensOneSettingsWindowAndFollowsLanguage() async throws {
         configurePreferences()
         session.hotkeyManager = editor.manager
@@ -333,15 +383,12 @@ extension SettingsViewTests {
         #expect(host.view.bounds.width == 480)
     }
 
-    @Test func commandCommaOpensSettingsWithHiddenSidebar() async throws {
+    @Test func commandCommaShowsSettingsInPanelWithHiddenSidebar() async throws {
         configurePreferences()
         session.hotkeyManager = editor.manager
         let controller = ManagementPanelController(appDelegate: session)
         controller.show()
-        defer {
-            session.settingsPanel.close()
-            controller.close()
-        }
+        defer { controller.close() }
         let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
         let host = ManagementPanelTestHost(panel: panel, view: try #require(panel.contentView))
         try await host.waitForLayout { !host.view.descendants(of: NSSplitView.self).isEmpty }
@@ -356,7 +403,9 @@ extension SettingsViewTests {
             isARepeat: false, keyCode: UInt16(kVK_ANSI_Comma)
         ))
         try #require(panel.performKeyEquivalent(with: event))
-        try await host.waitForLayout { session.settingsPanel.isVisible }
+        try await host.waitForLayout { panel.title == L("management.settings") }
+        _ = try await toggle("management.launch_at_login", in: host)
+        #expect(!session.settingsPanel.isVisible)
         #expect(split.isSubviewCollapsed(sidebar))
     }
 
