@@ -75,11 +75,23 @@ final class ManagementPanelController: NSObject, NSWindowDelegate {
         panel.level = SobaniWindowLevel.management
         panel.configureForFloating()
         panel.isMovableByWindowBackground = true
+        Self.sizeForFirstDisplay(panel, available: panel.visibleScreenFrame.size)
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate()
         self.panel = panel
         logger.info("Management panel opened")
+    }
+
+    static func sizeForFirstDisplay(_ panel: NSPanel, available: CGSize) {
+        // タイトルバーの高さは OS やツールバーにより異なるため、実際に使える編集領域から求める。
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let toolbar = panel.frame.height - panel.contentLayoutRect.height
+        let size = CGSize(
+            width: max(panel.minSize.width, min(AppConstants.managementPanelWidth, available.width - 32)),
+            height: max(panel.minSize.height, min(AppConstants.managementPanelHeight + toolbar, available.height - 32))
+        )
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: size), display: false)
     }
 
     // MARK: - NSWindowDelegate

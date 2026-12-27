@@ -41,7 +41,7 @@ struct ImageSetsView: View {
                     }
                 }
             }
-            .frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 630, maxWidth: .infinity, maxHeight: .infinity)
             .modifier(PanelSurface())
         }
         .onAppear {

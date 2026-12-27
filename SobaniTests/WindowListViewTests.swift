@@ -67,6 +67,33 @@ extension ManagementPanelHostingTests {
 }
 
 extension WindowSessionTests {
+    @Test func imageSetPanelFitsTheVisibleScreenAndKeepsTheChosenSizeOnReopen() async throws {
+        let set = try makeCats()
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.first?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let view = try #require(panel.contentView)
+        let host = ManagementPanelTestHost(panel: panel, view: view)
+        try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
+
+        ManagementPanelController.sizeForFirstDisplay(panel, available: CGSize(width: 1600, height: 1000))
+        #expect(panel.contentLayoutRect.width == AppConstants.managementPanelWidth)
+        #expect(panel.contentLayoutRect.height == AppConstants.managementPanelHeight)
+        let available = CGSize(width: 1080, height: 660)
+        ManagementPanelController.sizeForFirstDisplay(panel, available: available)
+        view.layoutSubtreeIfNeeded()
+        #expect(panel.frame.width <= available.width)
+        #expect(panel.frame.height <= available.height)
+        let canvas = try #require(view.descendants(of: PictureDragView.self).first)
+        #expect(panel.contentLayoutRect.contains(canvas.convert(canvas.bounds, to: nil)))
+        let compact = panel.frame.size
+        controller.close()
+        controller.show()
+        try await host.waitForLayout { !view.descendants(of: PictureDragView.self).isEmpty }
+        #expect(panel.frame.size == compact)
+    }
+
     @Test func managementSplitKeepsWindowControlsInsideBothPanes() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         session.addSetWindow(try makeCats())
