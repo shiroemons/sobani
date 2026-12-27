@@ -116,6 +116,37 @@ extension WindowSessionTests {
         try await host.waitForLayout(until: lastThumbnailIsVisible)
     }
 
+    @Test func openingASetOutsideTheVisibleListRevealsItsRow() async throws {
+        let set = try makeCats()
+        let others = (1...22).map { ImageSet(name: "思い出 \($0)") }
+        try #require(images.sets.save(others + [set]))
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: set.items.last?.id)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        let parent = ManagementPanelTestHost(panel: panel, view: host.view)
+        let table = try #require(host.view.descendants(of: NSTableView.self).first { $0.numberOfRows == others.count + 1 })
+        func selectedRowIsVisible(_ row: Int) -> Bool {
+            guard table.selectedRow == row, row < table.numberOfRows else { return false }
+            let rect = table.rect(ofRow: row)
+            return rect.minY >= table.visibleRect.minY && rect.maxY <= table.visibleRect.maxY
+        }
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        model.setSearch = "ねこ"
+        try await parent.waitForLayout { table.numberOfRows == 1 && selectedRowIsVisible(0) }
+        let list = ImageSetsView(model: model)
+        list.clearSearch()
+        try await parent.waitForLayout { selectedRowIsVisible(others.count) }
+        controller.showSet(others[0].id, picture: nil)
+        try await parent.waitForLayout { selectedRowIsVisible(0) }
+        list.create()
+        try await parent.waitForLayout { selectedRowIsVisible(others.count + 1) }
+    }
+
     @Test func customScheduleFitsThePanelFromBothWindowSettingsButtons() async throws {
         let set = try makeCats()
         session.addSetWindow(set)
