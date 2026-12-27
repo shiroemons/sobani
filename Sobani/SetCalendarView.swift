@@ -92,23 +92,35 @@ struct SetCalendarView: View {
 
     private var week: some View {
         let first = 1 - calendar.component(.weekday, from: date)
-        return ScrollView {
-            ForEach(first..<(first + 7), id: \.self) { offset in
-                if let value = calendar.date(byAdding: .day, value: offset, to: date) {
-                    let item = set.selection(at: value)
-                    Button(action: setAction(value, cursor.select)) {
-                        HStack(spacing: 14) {
-                            Text(value.formatted(.dateTime.month().day().weekday())).frame(width: 106)
-                            SetThumbnail(item: item, images: images).frame(width: 50, height: 50)
-                            Text(item?.title ?? "画像なし").lineLimit(1).truncationMode(.middle)
-                            Spacer()
+        return GeometryReader { proxy in
+            // 土曜日を選んで週表示に切り替えたときも、選択行まで一度に見渡せる高さにする。
+            let spacing: CGFloat = 4
+            let height = min(62, max(32, floor((proxy.size.height - spacing * 6) / 7)))
+            ScrollView {
+                VStack(spacing: spacing) {
+                    ForEach(first..<(first + 7), id: \.self) { offset in
+                        if let value = calendar.date(byAdding: .day, value: offset, to: date) {
+                            weekRow(value, selected: offset == 0, height: height)
                         }
-                        .padding(6)
-                        .background(offset == 0 ? Color.accentColor.opacity(0.16) : .secondary.opacity(0.07), in: .rect(cornerRadius: 8))
-                    }.buttonStyle(.plain).help(item?.title ?? "画像なし")
+                    }
                 }
             }
         }
+    }
+
+    private func weekRow(_ value: Date, selected: Bool, height: CGFloat) -> some View {
+        let item = set.selection(at: value)
+        return Button(action: setAction(value, cursor.select)) {
+            HStack(spacing: 14) {
+                Text(value.formatted(.dateTime.month().day().weekday())).frame(width: 106)
+                SetThumbnail(item: item, images: images).frame(width: 50, height: min(50, height - 8))
+                Text(item?.title ?? "画像なし").lineLimit(1).truncationMode(.middle)
+                Spacer()
+            }
+            .padding(.horizontal, 6)
+            .frame(height: height)
+            .background(selected ? Color.accentColor.opacity(0.16) : .secondary.opacity(0.07), in: .rect(cornerRadius: 8))
+        }.buttonStyle(.plain).help(item?.title ?? "画像なし")
     }
 
     private var month: some View {

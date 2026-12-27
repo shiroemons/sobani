@@ -492,6 +492,25 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func compactWeekShowsThroughSaturdayWithoutScrolling() async throws {
+        let set = try makeCats()
+        let cursor = SetCalendarCursor()
+        let saturday = try #require(ScheduleDay.calendar.date(from: DateComponents(year: 2026, month: 8, day: 15)))
+        cursor.select(saturday)
+        let calendar = SetCalendarView(set: set, images: images, cursor: cursor)
+        let host = ManagementPanelTestHost(calendar, size: CGSize(width: 598, height: 350))
+        defer { host.panel.close() }
+        cursor.weekly = true
+        try await host.waitForLayout {
+            host.view.descendants(of: NSScrollView.self).contains { scroll in
+                guard scroll.convert(scroll.bounds, to: host.view).midX < host.view.bounds.midX,
+                      let document = scroll.documentView, document.bounds.height > 0 else { return false }
+                return document.bounds.height <= scroll.contentSize.height
+            }
+        }
+        #expect(cursor.date == saturday)
+    }
+
     @Test func picturePreviewClipsTheImageButKeepsCornerHandlesOutsideTheFrame() throws {
         let image = try #require(NSImage(data: createTestPNGData()))
         let size = CGSize(width: 200, height: 200)
