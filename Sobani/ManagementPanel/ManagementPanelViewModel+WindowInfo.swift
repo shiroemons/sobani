@@ -10,6 +10,7 @@ extension ManagementPanelViewModel {
         var id: Int { windowId }
         let displayName: String
         let subtitle: String
+        var listSubtitle: String { "ID \(id) · \(subtitle)" }
         let isHidden: Bool
         let isGhostMode: Bool
         let opacityLevel: CGFloat

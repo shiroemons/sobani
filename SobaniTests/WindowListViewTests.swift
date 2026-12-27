@@ -124,6 +124,23 @@ extension WindowSessionTests {
         #expect(detail.bounds.width >= minimumWidth(of: WindowDetailView(viewModel: model)))
     }
 
+    @Test func windowListDistinguishesTwoWindowsShowingTheSamePicture() throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        session.addSetWindow(set)
+        let model = ManagementPanelViewModel(appDelegate: session)
+        model.setPanelVisible(true)
+        defer { model.setPanelVisible(false) }
+        let windows = model.windows(using: set.id)
+        try #require(windows.count == 2)
+        #expect(windows[0].displayName == windows[1].displayName)
+        #expect(windows[0].listSubtitle != windows[1].listSubtitle)
+        for window in windows {
+            #expect(window.listSubtitle.hasPrefix("ID \(window.id)"))
+            #expect(window.listSubtitle.contains(window.subtitle))
+        }
+    }
+
     @Test func pendingMoveReleasesClosedImagesAndIgnoresHiddenLists() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         model.setPanelVisible(true)

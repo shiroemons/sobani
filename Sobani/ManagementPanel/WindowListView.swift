@@ -300,10 +300,11 @@ struct WindowListRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(windowInfo.displayName)
-            Text(windowInfo.subtitle)
+            Text(windowInfo.listSubtitle)
                 .font(.caption)
                 .foregroundStyle(PanelPalette.supportingText)
                 .lineLimit(1)
+                .help(windowInfo.listSubtitle)
         }
     }
 
@@ -392,6 +393,7 @@ struct WindowListRow: View {
         .accessibilityLabel(
             [
                 windowInfo.displayName,
+                windowInfo.listSubtitle,
                 windowInfo.isHidden ? L("status.hidden") : L("status.showing"),
                 windowInfo.isGhostMode ? L("ghost.toggle") : nil
             ]
