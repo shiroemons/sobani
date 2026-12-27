@@ -102,6 +102,18 @@ extension WindowSessionTests {
         editor.flush()
     }
 
+    @Test func imageSetCalendarKeepsTimeColumnAlignedAcrossHours() {
+        func width(at hour: Int) -> CGFloat {
+            let time = ScheduleDay.clockTime(hour * 60, on: Date(timeIntervalSinceReferenceDate: 0))
+            let label = SetCalendarView.eventTime(time).environment(\.locale, Locale(identifier: "ja_JP"))
+            return NSHostingController(rootView: label).sizeThatFits(in: CGSize(width: 180, height: 40)).width
+        }
+        let noon = width(at: 12)
+        #expect(noon > 0)
+        #expect(abs(width(at: 7) - noon) <= 1)
+        #expect(abs(width(at: 0) - noon) <= 1)
+    }
+
     @Test func imageSetEmptyCalendarStillNavigatesDays() async throws {
         let set = ImageSet(name: "空")
         let cursor = SetCalendarCursor()

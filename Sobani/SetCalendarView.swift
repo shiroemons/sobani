@@ -47,9 +47,9 @@ struct SetCalendarView: View {
                         .background(.secondary.opacity(0.07), in: .rect(cornerRadius: 12))
                     let reason = set.schedule.explanation(at: date)
                     HStack {
-                        Text(item.title).font(.headline).lineLimit(1)
+                        Text(item.title).font(.headline).lineLimit(1).truncationMode(.middle).help(item.title)
                         Spacer()
-                        Text(reason.title).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                        Text(reason.title).font(.callout).lineLimit(1).foregroundStyle(.secondary).help(reason.title)
                     }
                     if let priority = reason.priority {
                         Label(priority, systemImage: "arrow.up.circle")
@@ -89,12 +89,12 @@ struct SetCalendarView: View {
                         HStack(spacing: 14) {
                             Text(value.formatted(.dateTime.month().day().weekday())).frame(width: 106)
                             SetThumbnail(item: item, images: images).frame(width: 50, height: 50)
-                            Text(item?.title ?? "画像なし").lineLimit(1)
+                            Text(item?.title ?? "画像なし").lineLimit(1).truncationMode(.middle)
                             Spacer()
                         }
                         .padding(6)
                         .background(offset == 0 ? Color.accentColor.opacity(0.16) : .secondary.opacity(0.07), in: .rect(cornerRadius: 8))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).help(item?.title ?? "画像なし")
                 }
             }
         }
@@ -137,16 +137,22 @@ struct SetCalendarView: View {
         }.buttonStyle(.plain).help(item?.title ?? "画像なし")
     }
 
+    static func eventTime(_ time: Date) -> some View {
+        Text(time, format: .dateTime.hour(.twoDigits(amPM: .abbreviated)).minute())
+            .monospacedDigit().fixedSize()
+    }
+
     private func row(_ time: Date) -> some View {
         let reason = set.schedule.explanation(at: time)
         let item = set.selection(at: time)
+        let title = item?.title ?? "画像なし"
         return Button(action: setAction(time, cursor.select)) {
             HStack {
-                Text(time.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                Self.eventTime(time)
                 SetThumbnail(item: item, images: images).frame(width: 30, height: 30)
                 VStack(alignment: .leading) {
-                    Text(item?.title ?? "画像なし").lineLimit(1)
-                    Text(reason.title).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    Text(title).lineLimit(1).truncationMode(.middle).help(title)
+                    Text(reason.title).font(.caption).lineLimit(1).foregroundStyle(.secondary).help(reason.title)
                 }
                 if let priority = reason.priority {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
