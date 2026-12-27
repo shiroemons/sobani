@@ -411,8 +411,12 @@ struct SetNumberField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title).foregroundStyle(.secondary)
+            Text(title)
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 26, alignment: .trailing)
             TextField(title, text: $input)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
                 .focused($focused)
                 .onChange(of: value, initial: true) { input = FormatUtils.integerString(value) }
                 .onSubmit(submit)
@@ -449,14 +453,24 @@ struct PictureFields: View {
             }
             HStack {
                 Slider(value: $adjustment.scale, in: 0.01...4).accessibilityLabel("拡大率")
-                SetNumberField(title: "%", value: factor($adjustment.scale, 100), range: 1...4000).frame(width: 76)
+                adjustmentField("倍率", unit: "%", value: factor($adjustment.scale, 100), range: 1...4000)
             }
             HStack {
                 SetRotationDial(angle: $adjustment.angle).frame(width: 64, height: 64)
-                SetNumberField(title: "回転 °", value: $adjustment.angle, range: -360...360)
+                    .frame(maxWidth: .infinity)
+                adjustmentField("回転", unit: "°", value: $adjustment.angle, range: -360...360)
             }
             Toggle("左右反転", isOn: $adjustment.flipped)
             Slider(value: $adjustment.opacity, in: 0.01...1) { Text("不透明度") }
+        }
+    }
+
+    private func adjustmentField(
+        _ title: String, unit: String, value: Binding<CGFloat>, range: ClosedRange<CGFloat>
+    ) -> some View {
+        HStack(spacing: 4) {
+            SetNumberField(title: title, value: value, range: range)
+            Text(unit).foregroundStyle(.secondary).frame(width: 12, alignment: .leading)
         }
     }
 

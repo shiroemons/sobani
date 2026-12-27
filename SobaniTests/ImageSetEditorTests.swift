@@ -177,6 +177,26 @@ extension WindowSessionTests {
         #expect(change.offset == CGPoint(x: 0.25, y: -0.5))
     }
 
+    @Test func imageSetPositionAndSizeFieldsShareColumns() throws {
+        let size = CGSize(width: 6000, height: 4000)
+        let editor = PictureFields(adjustment: .constant(PictureAdjustment()), canvas: size, size: size)
+        let host = ManagementPanelTestHost(editor, size: CGSize(width: 224, height: 320))
+        defer { host.panel.close() }
+        let fields = host.view.descendants(of: NSTextField.self)
+        func frame(_ title: String) throws -> CGRect {
+            let field = try #require(fields.first { $0.placeholderString == title })
+            return field.convert(field.bounds, to: host.view)
+        }
+
+        for (upperTitle, lowerTitle) in [("X", "幅"), ("Y", "高さ"), ("倍率", "回転")] {
+            let upper = try frame(upperTitle)
+            let lower = try frame(lowerTitle)
+            #expect(abs(upper.minX - lower.minX) <= 1)
+            #expect(abs(upper.maxX - lower.maxX) <= 1)
+            #expect(upper.maxY < lower.minY)
+        }
+    }
+
     @Test func imageSetSizeInputPreservesAspectRatioAndCanBeUndone() throws {
         let set = try makeCats()
         let model = ManagementPanelViewModel(appDelegate: session)
