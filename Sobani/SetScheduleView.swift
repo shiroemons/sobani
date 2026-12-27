@@ -289,7 +289,7 @@ struct SetWindowPicker: View {
         let windows = model.windows(using: set.id)
         if let target = windows.first(where: { $0.id == request.windowID }),
            let window = model.findImageWindow(by: target.id), let options = window.playback, options.setID == set.id {
-            WindowScheduleSheet(window: window, set: set, options: options)
+            WindowScheduleSheet(window: window, set: set, options: options, panel: model.presentingWindow)
                 .id(target.id)
                 .onAppear(perform: setAction(window, model.highlightSetWindow))
         } else {
@@ -369,12 +369,14 @@ struct SetWindowControls: View {
     let window: ImageWindow
     let set: ImageSet
     let options: SetPlayback
+    private weak var panel: NSWindow?
     @State private var editing: Bool
 
-    init(window: ImageWindow, set: ImageSet, options: SetPlayback) {
+    init(window: ImageWindow, set: ImageSet, options: SetPlayback, panel: NSWindow? = nil) {
         self.window = window
         self.set = set
         self.options = options
+        self.panel = panel
         _editing = State(initialValue: false)
     }
 
@@ -420,7 +422,7 @@ struct SetWindowControls: View {
     private var settingsButton: some View { Button("個別設定…", action: $editing.present) }
 
     func editor() -> some View {
-        WindowScheduleSheet(window: window, set: set, options: options)
+        WindowScheduleSheet(window: window, set: set, options: options, panel: panel)
             .onAppear(perform: window.showHighlightBorder)
             .onDisappear(perform: window.hideHighlightBorder)
     }
@@ -433,17 +435,22 @@ struct SetWindowControls: View {
 struct WindowScheduleSheet: View {
     let window: ImageWindow
     let set: ImageSet
+    private static let preferredHeight: CGFloat = 650
+    private let scheduleHeight: CGFloat
     @State private var options: SetPlayback
     @Environment(\.dismiss) private var dismiss
 
-    init(window: ImageWindow, set: ImageSet, options: SetPlayback) {
+    init(window: ImageWindow, set: ImageSet, options: SetPlayback, panel: NSWindow? = nil) {
         self.window = window
         self.set = set
+        // 表示中の画像と管理パネルが別画面にある場合も、シートを開く側の高さに合わせる。
+        scheduleHeight = min(Self.preferredHeight, panel?.contentLayoutRect.height ?? .infinity)
         _options = State(initialValue: options)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let compact = options.customSchedule != nil && scheduleHeight < Self.preferredHeight
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             HStack {
                 Text("個別設定 · ウィンドウ ID \(window.windowId)").font(.title2.bold()).fixedSize()
                 Spacer()
@@ -488,7 +495,9 @@ struct WindowScheduleSheet: View {
                 Button("このウィンドウに適用", action: confirm).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22).frame(width: 680, height: options.customSchedule == nil ? nil : 650)
+        .padding(.horizontal, 22)
+        .padding(.vertical, compact ? 16 : 22)
+        .frame(width: 680, height: options.customSchedule == nil ? nil : scheduleHeight)
     }
 
     func confirm() {

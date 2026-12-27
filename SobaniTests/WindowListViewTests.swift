@@ -94,6 +94,39 @@ extension WindowSessionTests {
         #expect(panel.frame.size == compact)
     }
 
+    @Test func customScheduleFitsThePanelFromBothWindowSettingsButtons() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        var options = try #require(window.playback)
+        options.customSchedule = ImageSchedule(mode: .times)
+        options.transition = SetTransition(style: .slide)
+        window.configureSet(options)
+        let controller = ManagementPanelController(appDelegate: session)
+        controller.showSet(set.id, picture: nil)
+        defer { controller.close() }
+        let panel = try #require(NSApp.windows.first { $0.delegate === controller } as? NSPanel)
+        let host = try #require(panel.contentViewController as? NSHostingController<ManagementPanelView>)
+        let model = host.rootView.viewModel
+        let controls = SetWindowControls(window: window, set: set, options: options, panel: panel)
+        panel.setFrame(CGRect(origin: panel.frame.origin, size: panel.minSize), display: true)
+        let available = panel.contentLayoutRect.size
+        let details = NSHostingController(rootView: controls.editor())
+        #expect(details.sizeThatFits(in: available).height <= available.height)
+
+        let parent = ManagementPanelTestHost(panel: panel, view: host.view)
+        model.setWindowRequest = .init(windowID: window.windowId)
+        defer { model.setWindowRequest = nil }
+        try await parent.waitForLayout {
+            panel.attachedSheet?.contentView?.descendants(of: NSScrollView.self).isEmpty == false
+        }
+        let sheet = try #require(panel.attachedSheet)
+        #expect(sheet.frame.height <= available.height)
+        let form = try #require(sheet.contentView?.descendants(of: NSScrollView.self).first)
+        #expect(form.contentSize.height > 100)
+        #expect(try #require(form.documentView).bounds.height > form.contentSize.height)
+    }
+
     @Test func managementSplitKeepsWindowControlsInsideBothPanes() throws {
         let model = ManagementPanelViewModel(appDelegate: session)
         session.addSetWindow(try makeCats())

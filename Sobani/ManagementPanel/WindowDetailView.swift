@@ -54,7 +54,7 @@ struct WindowDetailView: View {
                 if let options = windowInfo.playback, let window = viewModel.findImageWindow(by: windowInfo.id),
                    let set = window.currentSet {
                     Divider()
-                    SetWindowControls(window: window, set: set, options: options)
+                    SetWindowControls(window: window, set: set, options: options, panel: viewModel.presentingWindow)
                 }
 
                 Divider()
