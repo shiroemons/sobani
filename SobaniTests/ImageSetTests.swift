@@ -492,6 +492,26 @@ extension WindowSessionTests {
         #expect(editor.rootView.viewModel.selectedPictures == [set.items[1].id])
     }
 
+    @Test func picturePreviewClipsTheImageButKeepsCornerHandlesOutsideTheFrame() throws {
+        let image = try #require(NSImage(data: createTestPNGData()))
+        let size = CGSize(width: 200, height: 200)
+        func render(_ adjustment: PictureAdjustment) throws -> NSBitmapImageRep {
+            let canvas = PictureCanvas(image: image, canvas: size, adjustment: .constant(adjustment))
+            let renderer = ImageRenderer(content: canvas.preview(in: size))
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        }
+
+        let inset = Int(PictureDragView.inset)
+        let center = inset + Int(size.height) / 2
+        for change in [PictureAdjustment(offset: CGPoint(x: -0.25, y: 0)), PictureAdjustment(scale: 1.5), PictureAdjustment(angle: 30)] {
+            let bitmap = try render(change)
+            #expect(try #require(bitmap.colorAt(x: inset - 6, y: center)).alphaComponent == 0)
+            #expect(try #require(bitmap.colorAt(x: inset + 6, y: center)).alphaComponent > 0.9)
+        }
+        let fitted = try render(PictureAdjustment())
+        #expect(try #require(fitted.colorAt(x: inset - 3, y: inset - 3)).alphaComponent > 0.9)
+    }
+
     @Test func missingPictureKeepsItsScheduleAndAllowsSelectingAReadablePicture() async throws {
         var set = try makeCats()
         set.items[0].file = "未登録.png"

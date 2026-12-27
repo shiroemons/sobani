@@ -189,7 +189,7 @@ struct SetInspector: View {
             VStack {
                 if let image {
                     PictureCanvas(image: image, canvas: canvas, adjustment: $item.adjustment)
-                    Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅で拡大・縮小")
+                    Text("表示枠 \(Int(canvas.width)) × \(Int(canvas.height)) pt   ·   ドラッグで移動、四隅か倍率で拡大・縮小")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     ContentUnavailableView(
@@ -376,32 +376,44 @@ struct PictureCanvas: View {
         GeometryReader { proxy in
             let zoom = max(0.001, min((proxy.size.width - 28) / canvas.width, (proxy.size.height - 28) / canvas.height))
             let size = CGSize(width: canvas.width * zoom, height: canvas.height * zoom)
-            let frame = adjustment.frame(for: image.size, in: canvas)
-            ZStack {
-                Rectangle().fill(.secondary.opacity(0.08))
-                Image(nsImage: image)
-                    .resizable().accessibilityHidden(true)
-                    .scaleEffect(x: adjustment.flipped ? -1 : 1)
-                    .opacity(adjustment.opacity)
-                    .frame(width: frame.width * zoom, height: frame.height * zoom)
-                    .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1).allowsHitTesting(false) }
-                    .overlay(alignment: .topLeading) { handle.offset(x: -6, y: -6) }
-                    .overlay(alignment: .bottomLeading) { handle.offset(x: -6, y: 6) }
-                    .overlay(alignment: .topTrailing) { handle.offset(x: 6, y: -6) }
-                    .overlay(alignment: .bottomTrailing) { handle.offset(x: 6, y: 6) }
-                    .rotationEffect(.degrees(adjustment.angle))
-                    .position(x: frame.midX * zoom, y: frame.midY * zoom)
-            }
-            .frame(width: size.width, height: size.height)
-            .overlay { Rectangle().stroke(.secondary, style: StrokeStyle(dash: [4])).allowsHitTesting(false) }
-            .padding(PictureDragView.inset).clipped()
-            .overlay {
-                PictureGesture(image: image.size, canvas: size, adjustment: $adjustment)
-                    .frame(width: size.width + 2 * PictureDragView.inset, height: size.height + 2 * PictureDragView.inset)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            preview(in: size)
+                .overlay {
+                    PictureGesture(image: image.size, canvas: size, adjustment: $adjustment)
+                        .frame(width: size.width + 2 * PictureDragView.inset, height: size.height + 2 * PictureDragView.inset)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityLabel("画像の位置とサイズのプレビュー")
+    }
+
+    func preview(in size: CGSize) -> some View {
+        let frame = adjustment.frame(for: image.size, in: size)
+        let picture = Image(nsImage: image)
+            .resizable().accessibilityHidden(true)
+            .scaleEffect(x: adjustment.flipped ? -1 : 1)
+            .opacity(adjustment.opacity)
+            .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1) }
+        let handles = Color.clear
+            .overlay(alignment: .topLeading) { handle.offset(x: -6, y: -6) }
+            .overlay(alignment: .bottomLeading) { handle.offset(x: -6, y: 6) }
+            .overlay(alignment: .topTrailing) { handle.offset(x: 6, y: -6) }
+            .overlay(alignment: .bottomTrailing) { handle.offset(x: 6, y: 6) }
+
+        // 実際のウィンドウと同じ範囲で画像を切り、四隅の操作用の余白にはハンドルだけを描く。
+        return Rectangle().fill(.secondary.opacity(0.08))
+            .frame(width: size.width, height: size.height)
+            .overlay { position(picture, in: frame) }
+            .clipped()
+            .overlay { Rectangle().stroke(.secondary, style: StrokeStyle(dash: [4])) }
+            .overlay { position(handles, in: frame) }
+            .padding(PictureDragView.inset).clipped()
+            .allowsHitTesting(false)
+    }
+
+    private func position(_ content: some View, in frame: CGRect) -> some View {
+        content.frame(width: frame.width, height: frame.height)
+            .rotationEffect(.degrees(adjustment.angle))
+            .position(x: frame.midX, y: frame.midY)
     }
 
     private var handle: some View {
