@@ -52,6 +52,84 @@ struct DailySlot: Codable, Equatable, Identifiable, Sendable {
     var minute: Int
     var selection = PictureSelection()
     var title = ""
+
+    static var dayParts: [Self] {
+        [Self(minute: 420, title: "朝"), Self(minute: 720, title: "昼"), Self(minute: 1080, title: "夜")]
+    }
+}
+
+/// 適用するまでは、編集途中の時刻や候補を表示中のウィンドウに反映しない。
+struct ScheduleTemplateDraft {
+    enum Kind: String, CaseIterable {
+        case dayParts = "朝・昼・夜"
+        case daily = "日替わり"
+        case shuffle = "シャッフル"
+        case anniversary = "記念日"
+    }
+
+    var kind = Kind.dayParts
+    var slots: [DailySlot]
+    var minute = 0
+    var anniversary: ScheduleException
+    let pictures: [SetPicture]
+    private let anchor: ScheduleDay
+    private let daily = PictureSelection()
+
+    init(items: [SetPicture], preferred: UUID?, now: Date = Date()) {
+        let active = items.filter(\.enabled)
+        let day = ScheduleDay(date: now)
+        anchor = day
+        pictures = active
+        slots = DailySlot.dayParts
+        if !active.isEmpty {
+            for index in slots.indices {
+                slots[index].selection = .init(order: .fixed, ids: [active[index % active.count].id])
+            }
+        }
+        let chosen = active.first { $0.id == preferred } ?? active.first
+        anniversary = ScheduleException(
+            title: "記念日", kind: .annual, startDay: day, endDay: day,
+            selection: .init(order: .fixed, ids: Set([chosen?.id].compactMap { $0 }))
+        )
+    }
+
+    var timesAreOrdered: Bool {
+        zip(slots, slots.dropFirst()).allSatisfy { $0.minute < $1.minute }
+    }
+
+    var canApply: Bool { !pictures.isEmpty && (kind != .dayParts || timesAreOrdered) }
+
+    private var dailySelection: PictureSelection {
+        var selection = daily
+        selection.order = kind == .shuffle ? .shuffle : .sequential
+        return selection
+    }
+
+    var firstPictures: [SetPicture] {
+        (0..<min(3, pictures.count)).compactMap { index in
+            PictureSlot(selection: dailySelection, ordinal: index, rule: nil).picture(in: pictures, seed: 0)
+        }
+    }
+
+    func applying(to original: ImageSchedule) -> ImageSchedule {
+        guard canApply else { return original }
+        var updated = original
+        switch kind {
+        case .dayParts:
+            updated.mode = .times
+            updated.times = slots
+        case .daily, .shuffle:
+            updated.mode = .daily
+            updated.anchor = anchor
+            updated.minute = minute
+            updated.selection = dailySelection
+        case .anniversary:
+            var rule = anniversary
+            if rule.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { rule.title = "記念日" }
+            updated.exceptions.insert(rule, at: 0)
+        }
+        return updated
+    }
 }
 
 struct ScheduleException: Codable, Equatable, Identifiable, Sendable {
@@ -194,7 +272,7 @@ struct ImageSchedule: Codable, Equatable, Sendable {
         didSet { interval = min(10080, max(1, interval)) }
     }
     var selection = PictureSelection()
-    var times: [DailySlot] = [DailySlot(minute: 420), DailySlot(minute: 720), DailySlot(minute: 1080)]
+    var times = DailySlot.dayParts
     var exceptions: [ScheduleException] = []
 
     mutating func moveException(_ id: UUID, by delta: Int) {

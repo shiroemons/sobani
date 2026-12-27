@@ -34,7 +34,7 @@ struct ImageSetsView: View {
                     ContentUnavailableView {
                         Label("画像セットを作成", systemImage: "photo.stack")
                     } description: {
-                        Text("お気に入りの画像をまとめて、毎日違う1枚を表示できます。\n画像を追加したら、切り替える時刻を選びましょう。")
+                        Text("お気に入りの画像をまとめて、1枚ずつ表示できます。\n画像を追加したら、テンプレートで朝・昼・夜の予定を作れます。")
                     } actions: {
                         Button("新しいセット", action: create).buttonStyle(.borderedProminent)
                         Button("ファイルから読み込む", action: setDialogAction(load))
@@ -137,6 +137,7 @@ struct ImageSetDetail: View {
     @State private var options = false
     private var set: ImageSet { editor.set }
     private var draft: Binding<ImageSet> { Bindable(editor).set }
+    private var pictures: SetPictureEditor { SetPictureEditor(set: draft, model: model) }
 
     init(model: ManagementPanelViewModel, set: ImageSet) {
         self.model = model
@@ -146,19 +147,26 @@ struct ImageSetDetail: View {
     var body: some View {
         VStack(spacing: 12) {
             header
-            Picker("編集内容", selection: $model.setSection) {
-                Text("画像（\(set.items.count)）").tag(0)
-                Text("スケジュール").tag(1)
-                Text("カレンダー").tag(2)
-            }
-            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
             if set.items.isEmpty {
                 ContentUnavailableView {
                     Label("ここに画像をドロップ", systemImage: "square.and.arrow.down")
                 } description: {
-                    Text("複数の画像をまとめて追加できます。最初は毎日0時に順番に切り替わります。")
+                    Text("最初は毎日0時に順番に切り替わります。\n3枚まとめて追加すると、朝・昼・夜のテンプレートをすぐに使えます。")
                 } actions: { addButtons }
             } else {
+                HStack {
+                    Picker("編集内容", selection: $model.setSection) {
+                        Text("画像（\(set.items.count)）").tag(0)
+                        Text("スケジュール").tag(1)
+                        Text("カレンダー").tag(2)
+                    }
+                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 410)
+                    Spacer()
+                    ScheduleTemplateButton(
+                        schedule: set.schedule, items: set.items, preferred: pictures.current?.id,
+                        images: model.imageManager, apply: editor.applySchedule
+                    )
+                }
                 content
             }
             Divider()
@@ -185,7 +193,7 @@ struct ImageSetDetail: View {
         case 2:
             SetCalendarView(set: set, images: model.imageManager)
         default:
-            SetPictureEditor(set: draft, model: model)
+            pictures
         }
     }
 
@@ -289,6 +297,14 @@ final class ImageSetEditor {
     func flush() { saveDelay.flush() }
 
     func saveBeforeQuit(_ notification: Notification) { flush() }
+
+    func applySchedule(_ schedule: ImageSchedule) {
+        // 直前の画像編集とまとめず、テンプレートだけを一度で取り消せるようにする。
+        flush()
+        set.schedule = schedule
+        flush()
+        model.setSection = 1
+    }
 
     func canvasSettings() -> SetCanvasSettings { SetCanvasSettings(set: Bindable(self).set) }
 

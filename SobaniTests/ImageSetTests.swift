@@ -71,6 +71,71 @@ import Testing
         #expect(set.schedule.times[0].selection.ids == [black.id])
     }
 
+    @Test func dayPartsTemplateUsesEnabledPicturesAndSupportsReplacingEachChoice() throws {
+        var set = try cats()
+        let monday = try date(4)
+        var draft = ScheduleTemplateDraft(items: set.items, preferred: nil, now: monday)
+        #expect(draft.slots.map(\.title) == ["朝", "昼", "夜"])
+        set.schedule = draft.applying(to: set.schedule)
+        #expect(try set.selection(at: date(4, 6)) == calico)
+        #expect(try set.selection(at: date(4, 7)) == white)
+        #expect(try set.selection(at: date(5, 12)) == black)
+        #expect(try set.selection(at: date(6, 18)) == calico)
+        draft.slots[0].minute = 720
+        #expect(!draft.canApply)
+        #expect(draft.applying(to: set.schedule) == set.schedule)
+        draft.slots[0].minute = 480
+        draft.slots[0].selection.toggle(calico.id)
+        set.schedule = draft.applying(to: set.schedule)
+        #expect(try set.selection(at: date(4, 8)) == calico)
+        set.items[1].enabled = false
+        let pair = ScheduleTemplateDraft(items: set.items, preferred: black.id)
+        #expect(pair.slots.map(\.selection.ids) == [[white.id], [calico.id], [white.id]])
+        #expect(pair.anniversary.selection.ids == [white.id])
+        #expect(!ScheduleTemplateDraft(items: [set.items[1]], preferred: nil).canApply)
+    }
+
+    @Test func dailyTemplatesKeepSpecialDaysAndMatchTheFirstCyclePreview() throws {
+        var set = try cats()
+        let start = try date(4)
+        let special = ScheduleException(kind: .weekly, weekdays: [1])
+        set.schedule.exceptions = [special]
+        var draft = ScheduleTemplateDraft(items: set.items, preferred: nil, now: start)
+        draft.minute = 540
+        for kind in [ScheduleTemplateDraft.Kind.daily, .shuffle] {
+            draft.kind = kind
+            let preview = draft.firstPictures
+            set.schedule = draft.applying(to: set.schedule)
+            #expect(set.schedule.exceptions == [special])
+            #expect(set.schedule.selection.order == (kind == .daily ? .sequential : .shuffle))
+            #expect(set.schedule.minute == 540)
+            let pictures = try (4...6).compactMap { try set.selection(at: date($0, 9)) }
+            #expect(pictures == preview)
+            #expect(Set(pictures.map(\.id)).count == 3)
+        }
+    }
+
+    @Test func anniversaryTemplateAddsOneDayWithoutReplacingOtherRules() throws {
+        var set = try cats()
+        let day = ScheduleDay(date: try date(4))
+        set.schedule.mode = .times
+        let other = ScheduleException(kind: .annual, startDay: day, endDay: day)
+        let override = ScheduleException(kind: .period, startDay: day, endDay: day, selection: .init(ids: [black.id]))
+        set.schedule.exceptions = [other, override]
+        let initial = set.schedule
+        var draft = ScheduleTemplateDraft(items: set.items, preferred: calico.id, now: try date(1))
+        draft.kind = .anniversary
+        draft.anniversary.title = "  "
+        draft.anniversary.startDay.date = day.date
+        set.schedule = draft.applying(to: initial)
+        #expect(set.schedule.exceptions.first?.title == "記念日")
+        #expect(set.selection(at: day.date) == black)
+        #expect(try set.selection(at: date(4, 23, year: 2028)) == calico)
+        #expect(try set.schedule.matches(at: date(5, year: 2028)).isEmpty)
+        set.schedule.exceptions.removeFirst()
+        #expect(set.schedule == initial)
+    }
+
     @Test func overnightWeekdayAnnualAndOneOffHaveStablePrecedence() throws {
         var set = try cats()
         let friday = try date(1, 22)

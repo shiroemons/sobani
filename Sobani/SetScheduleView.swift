@@ -169,29 +169,38 @@ struct SelectionPicker: View {
     @Binding var value: PictureSelection
     let items: [SetPicture]
     let images: ImageManager
+    var showsOrder = true
     @State private var choosing = false
 
     private var candidates: [SetPicture] { items.filter { $0.enabled && value.includes($0.id) } }
 
     var body: some View {
         HStack {
-            Picker("選び方", selection: $value.order) {
-                ForEach(PictureSelection.Order.allCases, id: \.self) { Text($0.rawValue) }
-            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
+            if showsOrder {
+                Picker("選び方", selection: $value.order) {
+                    ForEach(PictureSelection.Order.allCases, id: \.self) { Text($0.rawValue) }
+                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
+            }
             Spacer()
             if let first = candidates.first {
-                SetThumbnail(item: first, images: images).frame(width: 30, height: 30)
+                SetThumbnail(item: first, images: images).frame(width: 34, height: 34)
             }
-            Button(selectionTitle, action: $choosing.present)
-                .lineLimit(1)
-                .popover(isPresented: $choosing, content: choices)
+            Button(action: $choosing.present) {
+                HStack {
+                    Text(selectionTitle).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
+                }.frame(maxWidth: 170)
+            }
+            .accessibilityLabel("画像を選ぶ、\(selectionTitle)")
+            .help("表示する画像を選ぶ")
+            .popover(isPresented: $choosing, content: choices)
         }
     }
 
     private var selectionTitle: String {
         guard let first = candidates.first else { return "候補なし・全画像を使用" }
         if value.order == .fixed { return first.title }
-        return value.ids.isEmpty ? "すべて（\(candidates.count)枚）" : "選択した\(candidates.count)枚"
+        return value.ids.isEmpty ? "画像を選ぶ（全\(candidates.count)枚）" : "選択した\(candidates.count)枚"
     }
 
     func choices() -> some View {

@@ -17,6 +17,44 @@ extension ManagementPanelTestHost {
 }
 
 extension WindowSessionTests {
+    @Test func imageSetTemplatesApplyOnceAndUndoKeepsThePictureEdit() async throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let editor = ImageSetEditor(model: model, set: set)
+        editor.set.items[0].name = "朝の白ねこ"
+        let button = ScheduleTemplateButton(
+            schedule: set.schedule, items: set.items, preferred: set.items[1].id, images: images, apply: editor.applySchedule
+        )
+        let sheet = ManagementPanelTestHost(button.editor(), size: CGSize(width: 604, height: 410))
+        defer { sheet.panel.close() }
+        #expect(editor.set.schedule == set.schedule)
+        try sheet.confirmSetDialog()
+        try await sheet.waitForLayout { editor.set.schedule.mode == .times }
+        #expect(images.sets[set.id]?.schedule == editor.set.schedule)
+        #expect(model.setSection == 1)
+        editor.undo()
+        #expect(images.sets[set.id]?.schedule == set.schedule)
+        #expect(editor.set.items.first?.name == "朝の白ねこ")
+        editor.undo()
+        #expect(editor.set == set)
+    }
+
+    @Test func imageSetTemplatePreviewsDoNotChangeTheScheduleUntilApplied() throws {
+        let set = try makeCats()
+        let model = ManagementPanelViewModel(appDelegate: session)
+        let editor = ImageSetEditor(model: model, set: set)
+        for kind in ScheduleTemplateDraft.Kind.allCases {
+            var draft = ScheduleTemplateDraft(items: set.items, preferred: nil)
+            draft.kind = kind
+            draft.slots[0].minute = 720
+            let preview = ScheduleTemplateView(schedule: set.schedule, draft: draft, images: images, apply: editor.applySchedule)
+            let host = ManagementPanelTestHost(preview, size: CGSize(width: 604, height: 410))
+            host.panel.close()
+            #expect(editor.set == set)
+            #expect(images.sets[set.id] == set)
+        }
+    }
+
     @Test func imageSetScheduleControlsKeepValidDatesAndPriorities() throws {
         let set = try makeCats()
         @Bindable var model = ManagementPanelViewModel(appDelegate: session)
