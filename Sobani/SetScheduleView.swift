@@ -377,8 +377,7 @@ struct SetWindowControls: View {
     }
 
     func forecast(at date: Date) -> SetForecast? {
-        let manual = window.manualSlot == nil ? nil : window.displayedPicture
-        return SetForecast(set: set, at: date, playback: options, manualPicture: manual)
+        window.setForecast(in: set, at: date, settings: options)
     }
 }
 
@@ -422,7 +421,7 @@ struct WindowScheduleSheet: View {
             }
             Divider()
             TimelineView(.everyMinute) { tick in
-                if let forecast = SetForecast(set: set, at: tick.date, playback: options) {
+                if let forecast = window.setForecast(in: set, at: tick.date, settings: options) {
                     SetForecastView(forecast: forecast, images: window.imageManager, currentLabel: "適用後")
                 }
             }
@@ -439,10 +438,8 @@ struct WindowScheduleSheet: View {
 
     func confirm() {
         defer { dismiss() }
-        guard let current = window.playback, current.setID == set.id else { return }
-        // 編集中のホットキー操作による一時停止を、開いた時点の状態に巻き戻さない。
-        var updated = options
-        updated.paused = current.paused
-        if updated != current { window.configureSet(updated) }
+        guard options.setID == set.id, let updated = window.pendingSetSettings(options),
+              updated != window.playback else { return }
+        window.configureSet(updated)
     }
 }

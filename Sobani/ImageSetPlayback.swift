@@ -45,10 +45,32 @@ extension ImageWindow {
 
     func configureSet(_ configuration: SetPlayback) {
         guard imageManager.sets[configuration.setID] != nil else { return }
+        if !keepsManualPicture(configuration) { manualSlot = nil }
         playback = configuration
-        manualSlot = nil
         refreshSet(at: Date())
         notifyStateDidChange(.image)
+    }
+
+    func pendingSetSettings(_ draft: SetPlayback) -> SetPlayback? {
+        guard let playback, playback.setID == draft.setID else { return nil }
+        // 編集中のホットキー操作による一時停止を、開いた時点の状態に巻き戻さない。
+        var updated = draft
+        updated.paused = playback.paused
+        return updated
+    }
+
+    func setForecast(in set: ImageSet, at date: Date, settings: SetPlayback) -> SetForecast? {
+        guard set.id == settings.setID, let updated = pendingSetSettings(settings) else { return nil }
+        let plan = updated.customSchedule ?? set.schedule
+        let manual = keepsManualPicture(updated) && manualSlot == plan.slot(at: date)
+        return SetForecast(set: set, at: date, playback: updated, manualPicture: manual ? displayedPicture : nil)
+    }
+
+    private func keepsManualPicture(_ settings: SetPlayback) -> Bool {
+        // 演出の変更だけなら「次の画像」で選んだ画像を予定の境界まで維持する。
+        guard manualSlot != nil, var current = playback else { return false }
+        current.transition = settings.transition
+        return current == settings
     }
 
     @objc func selectSet(_ sender: NSMenuItem) {

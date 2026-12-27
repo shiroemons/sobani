@@ -541,6 +541,31 @@ extension WindowSessionTests {
         #expect(left.window.contentView?.layer?.borderWidth == 0)
     }
 
+    @Test func imageSetManualPreviewSurvivesTransitionChangesOnlyUntilTheNextSlot() async throws {
+        let set = try makeCats()
+        session.addSetWindow(set)
+        let window = try #require(session.zOrderedWindows.first)
+        window.nextPicture()
+        let now = Date()
+        var draft = try #require(window.playback)
+        let manual = try #require(window.displayedPicture)
+        draft.transition = SetTransition(style: .slide)
+        let preview = try #require(window.setForecast(in: set, at: now, settings: draft))
+        #expect(preview.current.picture == manual)
+        #expect(preview.current.reason.title == "手動で表示中")
+        let host = ManagementPanelTestHost(WindowScheduleSheet(window: window, set: set, options: draft))
+        defer { host.panel.close() }
+        try host.confirmSetDialog()
+        try await host.waitForLayout { window.playback == draft }
+        #expect(window.displayedPicture == manual)
+        let next = try #require(preview.next)
+        let future = try #require(window.setForecast(in: set, at: next.date, settings: draft))
+        #expect(future.current.reason.title == next.reason.title)
+        window.refreshSet(at: next.date, animated: false)
+        #expect(window.displayedPicture == next.picture)
+        #expect(window.manualSlot == nil)
+    }
+
     @Test func imageSetWindowSettingsRespectManualSelectionPauseAndChangingSets() async throws {
         let set = try makeCats()
         session.addSetWindow(set)
@@ -551,11 +576,18 @@ extension WindowSessionTests {
         #expect(controls.forecast(at: Date())?.current.picture == window.displayedPicture)
         #expect(controls.forecast(at: Date())?.current.reason.title == "手動で表示中")
         let options = SetPlayback(setID: set.id, independentSeed: 2, customSchedule: ImageSchedule(mode: .times))
+        let preview = try #require(window.setForecast(in: set, at: Date(), settings: options))
+        #expect(preview.current.reason.title != "手動で表示中")
+        #expect(preview.current.picture == set.selection(at: preview.current.date, playback: options))
         let custom = WindowScheduleSheet(window: window, set: set, options: options)
         let host = ManagementPanelTestHost(custom, size: CGSize(width: 680, height: 650))
         defer { host.panel.close() }
         window.toggleSetPause()
         let paused = try #require(window.playback?.paused)
+        let forecast = try #require(window.setForecast(in: set, at: Date(), settings: options))
+        #expect(forecast.current.picture.id == paused)
+        #expect(forecast.current.reason.title == "一時停止中")
+        #expect(forecast.next == nil)
         try host.confirmSetDialog()
         try await host.waitForLayout { window.playback?.customSchedule == options.customSchedule }
         let applied = try #require(window.playback)
@@ -569,6 +601,7 @@ extension WindowSessionTests {
         try await resetHost.waitForLayout { window.playback == reset }
         #expect(window.displayedPicture?.id == paused)
         #expect(window.selectRegisteredImage(named: set.items[0].file))
+        #expect(window.setForecast(in: set, at: Date(), settings: options) == nil)
         try host.confirmSetDialog()
         #expect(window.playback == nil)
     }
